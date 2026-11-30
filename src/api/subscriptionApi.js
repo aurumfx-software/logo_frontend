@@ -292,6 +292,7 @@ export async function subscribeToPackage({
   audience = 'USER',
   renew = false,
   upgrade = false,
+  cash_in_hand = false,
 }) {
   const body = { package_id: Number(package_id), renew: Boolean(renew), upgrade: Boolean(upgrade) };
   if (merchant_profile_id) body.merchant_profile_id = Number(merchant_profile_id);
