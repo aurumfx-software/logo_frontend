@@ -167,11 +167,11 @@ export function mergeMerchantGrants(activeSubData, selectedShop, userSubData) {
     activeSubData?.merchant_grants,
     selectedShop?.merchant_grants,
     userSubData?.merchant_grants,
+    activeSubData?.grants ? resolvePackageMerchantGrants(activeSubData.grants) : null,
+    selectedShop?.grants ? resolvePackageMerchantGrants(selectedShop.grants) : null,
   ];
-  let foundAnyGrantMap = false;
   sources.forEach((src) => {
     if (src && typeof src === 'object' && Object.keys(src).length > 0) {
-      foundAnyGrantMap = true;
       MERCHANT_PERMISSION_KEYS.forEach((k) => {
         if (src[k]) merged[k] = true;
       });

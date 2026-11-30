@@ -1176,6 +1176,10 @@ export default function MerchantPortal() {
 
   const currentShopId = Number(formData.id || selectedShop?.id || 0);
   const merchantGrants = mergeMerchantGrants(activeSubData, selectedShop, userSubData);
+  const storeApprovalStatus = String(
+    formData.approval_status || selectedShop?.approval_status || formData.status || selectedShop?.status || ''
+  ).toUpperCase();
+  const isStorePendingApproval = storeApprovalStatus === 'PENDING';
   const canUploadProfilePhotos = Boolean(merchantGrants.merchant_profile_photos);
   const canUploadProfileVideo = Boolean(merchantGrants.merchant_profile_video);
   const canStoreImageTextAd = Boolean(merchantGrants.merchant_store_ad);
@@ -1868,6 +1872,11 @@ export default function MerchantPortal() {
                   )}
                 </div>
 
+                {isStorePendingApproval && canUploadProfilePhotos && (
+                  <div style={{ padding: '10px 12px', borderRadius: 9, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', fontSize: 12.5, fontWeight: 700, marginBottom: 12 }}>
+                    Your store is pending admin approval — you can upload profile photos now. Ads, promotions, and public listing features unlock after approval.
+                  </div>
+                )}
                 {!canUploadProfilePhotos && (
                   <div style={{ padding: '10px 12px', borderRadius: 9, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: 12.5, fontWeight: 700, marginBottom: 12 }}>
                     🔒 Adding or replacing shop gallery photos requires an active subscription with &quot;Store Profile Photos&quot; enabled.
