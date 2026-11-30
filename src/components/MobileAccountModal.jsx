@@ -66,7 +66,10 @@ import {
   startCustomerRazorpaySubscription,
   computeDaysRemaining,
 } from '../api/subscriptionApi';
-import { getUnlockedPermissionItems } from '../utils/merchantPermissions';
+import {
+  getPackagePermissionStatusList,
+  normalizeSubscriptionPackage,
+} from '../utils/merchantPermissions';
 import { useAuth } from '../context/AuthContext';
 
 const KERALA_DISTRICTS = [
@@ -238,9 +241,9 @@ export default function MobileAccountModal({
     setLoadingRegPkgs(true);
     try {
       const pkgs = await fetchAdminSubscriptionPackages({ audience: 'MERCHANT', activeOnly: true }).catch(() => []);
-      const filtered = (Array.isArray(pkgs) ? pkgs : []).filter(
-        (p) => String(p.code || '').toUpperCase() !== 'MERCHANT_REGISTER_1000'
-      );
+      const filtered = (Array.isArray(pkgs) ? pkgs : [])
+        .map((p) => normalizeSubscriptionPackage(p))
+        .filter((p) => String(p.code || '').toUpperCase() !== 'MERCHANT_REGISTER_1000');
       setRegPackages(filtered);
       if (filtered.length > 0) {
         setSelectedRegPkgId((prev) =>
@@ -2221,7 +2224,8 @@ export default function MobileAccountModal({
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 260, overflowY: 'auto', paddingRight: 2 }}>
                         {regPackages.map((pkg) => {
                           const isSelected = String(selectedRegPkgId) === String(pkg.id);
-                          const unlocked = getUnlockedPermissionItems(pkg);
+                          const permissionRows = getPackagePermissionStatusList(pkg);
+                          const unlockedRows = permissionRows.filter((row) => row.unlocked);
                           const priceNum = Number(pkg.price ?? pkg.amount ?? 0);
                           return (
                             <div
@@ -2274,25 +2278,36 @@ export default function MobileAccountModal({
                                   {pkg.description}
                                 </div>
                               )}
-                              {unlocked.length > 0 && (
-                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, paddingLeft: 23 }}>
-                                  {unlocked.map((item) => (
+                              <div style={{ paddingLeft: 23, marginTop: 4 }}>
+                                <div style={{ fontSize: 10, fontWeight: 800, color: '#64748B', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                                  Unlocked {unlockedRows.length} / {permissionRows.length}
+                                </div>
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                                  {permissionRows.map((item) => (
                                     <span
                                       key={item.key}
+                                      title={item.description}
                                       style={{
                                         fontSize: 10.5,
                                         fontWeight: 700,
                                         padding: '2px 7px',
                                         borderRadius: 6,
-                                        background: isSelected ? '#DBEAFE' : '#F1F5F9',
-                                        color: isSelected ? '#1E40AF' : '#334155',
+                                        background: item.unlocked
+                                          ? isSelected
+                                            ? '#DCFCE7'
+                                            : '#ECFDF5'
+                                          : isSelected
+                                          ? '#FEF2F2'
+                                          : '#F8FAFC',
+                                        color: item.unlocked ? '#166534' : '#94A3B8',
+                                        border: item.unlocked ? '1px solid #A7F3D0' : '1px solid #E2E8F0',
                                       }}
                                     >
-                                      ✓ {item.label}
+                                      {item.unlocked ? '✓ Unlocked:' : '🔒'} {item.label}
                                     </span>
                                   ))}
                                 </div>
-                              )}
+                              </div>
                             </div>
                           );
                         })}

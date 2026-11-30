@@ -101,11 +101,35 @@ const LEGACY_AD_KEYS = [
   'ad_square_poster',
 ];
 
+function parseGrantsField(grants) {
+  if (!grants) return {};
+  if (typeof grants === 'string') {
+    try {
+      const parsed = JSON.parse(grants);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return typeof grants === 'object' ? grants : {};
+}
+
+/** Normalize API package payloads so grants are always a usable object. */
+export function normalizeSubscriptionPackage(pkg) {
+  if (!pkg || typeof pkg !== 'object') return {};
+  const grants = parseGrantsField(pkg.grants ?? pkg.merchant_grants);
+  return { ...pkg, grants };
+}
+
 export function resolvePackageMerchantGrants(pkgOrGrants) {
+  const normalized =
+    pkgOrGrants && typeof pkgOrGrants === 'object' && ('grants' in pkgOrGrants || 'merchant_grants' in pkgOrGrants)
+      ? normalizeSubscriptionPackage(pkgOrGrants)
+      : pkgOrGrants;
   const raw =
-    pkgOrGrants && typeof pkgOrGrants === 'object' && 'grants' in pkgOrGrants
-      ? pkgOrGrants.grants || {}
-      : pkgOrGrants || {};
+    normalized && typeof normalized === 'object' && 'grants' in normalized
+      ? normalized.grants || {}
+      : normalized || {};
   const resolved = {};
   MERCHANT_PERMISSION_KEYS.forEach((k) => {
     resolved[k] = false;
@@ -154,8 +178,17 @@ export function countEnabledMerchantGrants(grants) {
 }
 
 export function getUnlockedPermissionItems(pkg) {
-  const resolved = resolvePackageMerchantGrants(pkg);
+  const resolved = resolvePackageMerchantGrants(normalizeSubscriptionPackage(pkg));
   return MERCHANT_PERMISSION_ITEMS.filter((item) => resolved[item.key]);
+}
+
+/** Full permission matrix for plan cards (unlocked vs locked). */
+export function getPackagePermissionStatusList(pkg) {
+  const resolved = resolvePackageMerchantGrants(normalizeSubscriptionPackage(pkg));
+  return MERCHANT_PERMISSION_ITEMS.map((item) => ({
+    ...item,
+    unlocked: Boolean(resolved[item.key]),
+  }));
 }
 
 export function mergeMerchantGrants(activeSubData, selectedShop, userSubData, merchantPackages = []) {

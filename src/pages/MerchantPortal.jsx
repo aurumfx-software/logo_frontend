@@ -85,8 +85,51 @@ import {
   mergeMerchantGrants,
   hasAnyAdGrant,
   getUnlockedPermissionItems,
+  getPackagePermissionStatusList,
+  normalizeSubscriptionPackage,
   getRequiredAdPermissionKey,
 } from '../utils/merchantPermissions';
+
+function MerchantPlanPermissionBadges({ pkg, subscribed = false, isSelected = false }) {
+  const permissionRows = getPackagePermissionStatusList(pkg);
+  const unlockedRows = permissionRows.filter((row) => row.unlocked);
+  return (
+    <>
+      <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+        Unlocked {unlockedRows.length} / {permissionRows.length}
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+        {permissionRows.map((item) => (
+          <span
+            key={item.key}
+            title={item.description}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              fontSize: 11,
+              fontWeight: 700,
+              padding: '3px 7px',
+              borderRadius: 6,
+              background: item.unlocked
+                ? subscribed
+                  ? '#dcfce7'
+                  : isSelected
+                  ? '#dbeafe'
+                  : '#ecfdf5'
+                : '#f8fafc',
+              color: item.unlocked ? (subscribed ? '#166534' : '#1d4ed8') : '#94a3b8',
+              border: item.unlocked ? '1px solid #a7f3d0' : '1px solid #e2e8f0',
+            }}
+          >
+            {item.unlocked ? <HiOutlineCheckCircle size={12} /> : <HiOutlineLockClosed size={12} />}
+            {item.unlocked ? 'Unlocked:' : 'Locked:'} {item.label}
+          </span>
+        ))}
+      </div>
+    </>
+  );
+}
 
 const COMPLAINT_CATEGORIES = [
   'Promotion & Banner Issue',
@@ -496,7 +539,7 @@ export default function MerchantPortal() {
         setPromotions(Array.isArray(promosRes) ? promosRes : []);
         setComplaints(Array.isArray(compRes) ? compRes : []);
         setComplaintCounts(countsRes || { all: 0, open: 0, 'in-progress': 0, resolved: 0 });
-        setSubPackages(Array.isArray(pkgsRes) ? pkgsRes : []);
+        setSubPackages(Array.isArray(pkgsRes) ? pkgsRes.map((p) => normalizeSubscriptionPackage(p)) : []);
         setActiveSubData(activeSubRes);
         if (sliderRes) {
           const mSec = Number(
@@ -1848,6 +1891,25 @@ export default function MerchantPortal() {
                   <label style={{ ...labelStyle, fontSize: 13.5, marginBottom: 0 }}>
                     Storefront &amp; Business Photos (Up to 4)
                   </label>
+                  {canUploadProfilePhotos && (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '5px 11px',
+                        borderRadius: 8,
+                        border: '1px solid #a7f3d0',
+                        background: '#ecfdf5',
+                        color: '#166534',
+                        fontSize: 12,
+                        fontWeight: 800,
+                      }}
+                    >
+                      <HiOutlineCheckCircle size={14} />
+                      Store Profile Photos — Unlocked
+                    </span>
+                  )}
                   {!canUploadProfilePhotos && (
                     <button
                       type="button"
@@ -2053,7 +2115,6 @@ export default function MerchantPortal() {
                 ) : (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(275px, 1fr))', gap: 14 }}>
                     {merchantFeaturePackages.map((pkg, idx) => {
-                      const unlocked = getUnlockedPermissionItems(pkg);
                       const subscribed = isPkgSubscribed(pkg);
                       return (
                         <div key={pkg.id || idx} style={{ padding: 18, borderRadius: 14, border: subscribed ? '2px solid #16a34a' : '1.5px solid #cbd5e1', background: subscribed ? '#f0fdf4' : '#ffffff', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}>
@@ -2068,29 +2129,7 @@ export default function MerchantPortal() {
                             {pkg.duration_days && (
                               <div style={{ fontSize: 11.5, fontWeight: 700, color: '#64748b', marginBottom: 10 }}>Duration: {pkg.duration_days} Days</div>
                             )}
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                              {unlocked.length === 0 ? (
-                                <span style={{ fontSize: 11, color: '#94a3b8' }}>No permissions configured</span>
-                              ) : unlocked.map((item) => (
-                                <span
-                                  key={item.key}
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 4,
-                                    fontSize: 11,
-                                    fontWeight: 700,
-                                    padding: '3px 7px',
-                                    borderRadius: 6,
-                                    background: subscribed ? '#dcfce7' : '#eff6ff',
-                                    color: subscribed ? '#166534' : '#1d4ed8',
-                                  }}
-                                >
-                                  <HiOutlineCheckCircle size={12} />
-                                  {item.label}
-                                </span>
-                              ))}
-                            </div>
+                            <MerchantPlanPermissionBadges pkg={pkg} subscribed={subscribed} />
                           </div>
                           {subscribed ? (
                             <button
@@ -3186,7 +3225,6 @@ export default function MerchantPortal() {
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(275px, 1fr))', gap: 14 }}>
                 {merchantFeaturePackages.map((pkg, idx) => {
-                  const unlocked = getUnlockedPermissionItems(pkg);
                   const subscribed = isPkgSubscribed(pkg);
                   const activeSub = activePlanSummaryList.find(
                     (s) =>
@@ -3209,27 +3247,7 @@ export default function MerchantPortal() {
                             {subscribed && activeSub?.daysLeft !== null && activeSub?.daysLeft !== undefined ? ` • ${activeSub.daysLeft} days left` : ''}
                           </div>
                         )}
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                          {unlocked.map((item) => (
-                            <span
-                              key={item.key}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                                fontSize: 11,
-                                fontWeight: 700,
-                                padding: '3px 7px',
-                                borderRadius: 6,
-                                background: subscribed ? '#dcfce7' : '#eff6ff',
-                                color: subscribed ? '#166534' : '#1d4ed8',
-                              }}
-                            >
-                              <HiOutlineCheckCircle size={12} />
-                              {item.label}
-                            </span>
-                          ))}
-                        </div>
+                        <MerchantPlanPermissionBadges pkg={pkg} subscribed={subscribed} />
                       </div>
                       {subscribed ? (
                         <button
@@ -3622,7 +3640,6 @@ export default function MerchantPortal() {
                   ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: 16 }}>
                       {upgradePackages.map((pkg, idx) => {
-                        const unlocked = getUnlockedPermissionItems(pkg);
                         const pPrice = Number(pkg.price ?? pkg.amount ?? 0);
                         return (
                           <div key={pkg.id || idx} style={{ padding: 20, borderRadius: 16, border: '1.5px solid #ddd6fe', background: '#ffffff', boxShadow: '0 6px 20px rgba(79, 70, 229, 0.08)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14 }}>
@@ -3643,16 +3660,7 @@ export default function MerchantPortal() {
                               {pkg.description && (
                                 <p style={{ margin: '0 0 12px', fontSize: 13, color: '#475569', lineHeight: 1.5 }}>{pkg.description}</p>
                               )}
-                              <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', color: '#64748b', marginBottom: 7, letterSpacing: '0.04em' }}>
-                                Included Unlocks ({unlocked.length})
-                              </div>
-                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                                {unlocked.map((item) => (
-                                  <span key={item.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 700, padding: '4px 9px', borderRadius: 7, background: '#f5f3ff', color: '#5b21b6', border: '1px solid #e9d5ff' }}>
-                                    ✓ {item.label}
-                                  </span>
-                                ))}
-                              </div>
+                              <MerchantPlanPermissionBadges pkg={pkg} isSelected />
                             </div>
                             <button
                               type="button"
@@ -3717,7 +3725,6 @@ export default function MerchantPortal() {
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
                       {merchantFeaturePackages.map((pkg, idx) => {
-                        const unlocked = getUnlockedPermissionItems(pkg);
                         const subscribed = isPkgSubscribed(pkg);
                         return (
                           <div key={pkg.id || idx} style={{ padding: 18, borderRadius: 14, border: subscribed ? '2px solid #16a34a' : '1px solid #cbd5e1', background: subscribed ? '#f0fdf4' : '#ffffff', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}>
@@ -3729,13 +3736,7 @@ export default function MerchantPortal() {
                               {pkg.duration_days && (
                                 <div style={{ fontSize: 11.5, fontWeight: 700, color: '#64748b', marginBottom: 8 }}>Duration: {pkg.duration_days} Days</div>
                               )}
-                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                                {unlocked.map((item) => (
-                                  <span key={item.key} style={{ fontSize: 11, fontWeight: 700, padding: '3px 7px', borderRadius: 6, background: subscribed ? '#dcfce7' : '#eff6ff', color: subscribed ? '#166534' : '#1d4ed8' }}>
-                                    ✓ {item.label}
-                                  </span>
-                                ))}
-                              </div>
+                              <MerchantPlanPermissionBadges pkg={pkg} subscribed={subscribed} />
                             </div>
                             {subscribed ? (
                               <button
