@@ -68,6 +68,7 @@ import {
   fetchMyActiveSubscriptions,
   hasActiveSellerSubscription,
   startCustomerRazorpaySubscription,
+  fetchSubscriptionUpgradeQuote,
   cancelMySubscription,
   computeDaysRemaining,
 } from '../api/subscriptionApi';
@@ -378,6 +379,7 @@ export default function MerchantPortal() {
   const [sellerAccountUser, setSellerAccountUser] = useState(() => user || null);
   const [subscribingId, setSubscribingId] = useState(null);
   const [planActionModal, setPlanActionModal] = useState(null); // null | 'upgrade' | 'renew'
+  const [upgradeQuotes, setUpgradeQuotes] = useState({});
 
   // Merchant Product Selling State (Exact Customer Dashboard Parity)
   const [ordersSubTab, setOrdersSubTab] = useState('seller');
@@ -617,6 +619,51 @@ export default function MerchantPortal() {
   useEffect(() => {
     loadMerchantSellerData(activePanel);
   }, [activePanel]);
+
+  useEffect(() => {
+    if (planActionModal !== 'upgrade') {
+      setUpgradeQuotes({});
+      return;
+    }
+    const targetId = selectedShop?.id || formData?.id;
+    if (!targetId || !Array.isArray(subPackages) || subPackages.length === 0) return;
+
+    const subs = Array.isArray(activeSubData?.merchant_subscriptions) ? activeSubData.merchant_subscriptions : [];
+    const maxPrice = subs.reduce((mx, s) => {
+      const matched = subPackages.find(
+        (p) =>
+          String(p.id) === String(s.package_id) ||
+          (s.package_code && String(p.code || '').toUpperCase() === String(s.package_code).toUpperCase())
+      );
+      const val = Number(matched?.price ?? matched?.amount ?? s.price ?? s.amount_paid ?? 0);
+      return val > mx ? val : mx;
+    }, 0);
+    const candidates = subPackages.filter(
+      (pkg) =>
+        String(pkg.code || '').toUpperCase() !== 'MERCHANT_REGISTER_1000' &&
+        Number(pkg.price ?? pkg.amount ?? 0) > maxPrice
+    );
+    if (candidates.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      const entries = await Promise.all(
+        candidates.map(async (pkg) => {
+          if (!pkg?.id) return [String(pkg.code || pkg.name), null];
+          try {
+            const quote = await fetchSubscriptionUpgradeQuote(Number(pkg.id), Number(targetId), 'MERCHANT');
+            return [String(pkg.id), quote];
+          } catch {
+            return [String(pkg.id), null];
+          }
+        })
+      );
+      if (!cancelled) setUpgradeQuotes(Object.fromEntries(entries));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [planActionModal, selectedShop?.id, formData?.id, subPackages, activeSubData]);
 
   const handleSelectShop = async (shopId) => {
     const match = shops.find((s) => String(s.id) === String(shopId));
@@ -1035,7 +1082,7 @@ export default function MerchantPortal() {
   };
 
   // Growth Subscription Handler (Mobile audience=MERCHANT)
-  const handleSubscribePlan = async (pkg, { renew = false } = {}) => {
+  const handleSubscribePlan = async (pkg, { renew = false, upgrade = false } = {}) => {
     const targetShop = selectedShop || formData;
     setSubscribingId(pkg.id || pkg.code);
     setErrorMsg('');
@@ -1050,14 +1097,18 @@ export default function MerchantPortal() {
         audience: 'MERCHANT',
         merchantProfileId: targetShop?.id ? Number(targetShop.id) : null,
         renew: Boolean(renew),
+        upgrade: Boolean(upgrade) && !renew,
         onSuccess: async (subRes) => {
           if (subRes?.cancelled) return;
           showNotice(
             renew
               ? `"${pkg.name}" renewed & validity extended!`
+              : upgrade
+              ? `"${pkg.name}" upgraded — remaining plan balance was applied as credit.`
               : 'Merchant Growth Subscription activated!'
           );
           await loadMerchantWorkspace(true);
+          if (upgrade) setPlanActionModal(null);
         },
         onError: (payErr) => setErrorMsg(payErr?.message || 'Subscription activation failed.'),
       });
@@ -3594,7 +3645,7 @@ export default function MerchantPortal() {
                 </h3>
                 <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,0.88)' }}>
                   {planActionModal === 'upgrade'
-                    ? 'Only higher-tier plans above your current plan are shown below.'
+                    ? 'Higher-tier plans only. Unused days on your current plan are credited pro-rata toward the new plan price.'
                     : 'Check remaining validity days, renew your active plan, or subscribe to another plan.'}
                 </p>
               </div>
@@ -3641,6 +3692,10 @@ export default function MerchantPortal() {
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: 16 }}>
                       {upgradePackages.map((pkg, idx) => {
                         const pPrice = Number(pkg.price ?? pkg.amount ?? 0);
+                        const quote = upgradeQuotes[String(pkg.id)] || null;
+                        const payNow = quote ? Number(quote.amount_due ?? pPrice) : pPrice;
+                        const credit = quote ? Number(quote.upgrade_credit ?? 0) : 0;
+                        const discountPct = quote ? Number(quote.discount_percent ?? 0) : 0;
                         return (
                           <div key={pkg.id || idx} style={{ padding: 20, borderRadius: 16, border: '1.5px solid #ddd6fe', background: '#ffffff', boxShadow: '0 6px 20px rgba(79, 70, 229, 0.08)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14 }}>
                             <div>
@@ -3654,9 +3709,21 @@ export default function MerchantPortal() {
                                   )}
                                 </div>
                                 <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                                  <span style={{ fontSize: 22, fontWeight: 900, color: '#4f46e5' }}>₹{pPrice.toLocaleString('en-IN')}</span>
+                                  {credit > 0 ? (
+                                    <>
+                                      <div style={{ fontSize: 12, color: '#64748b', textDecoration: 'line-through' }}>₹{pPrice.toLocaleString('en-IN')}</div>
+                                      <span style={{ fontSize: 22, fontWeight: 900, color: '#4f46e5' }}>₹{payNow.toLocaleString('en-IN')}</span>
+                                    </>
+                                  ) : (
+                                    <span style={{ fontSize: 22, fontWeight: 900, color: '#4f46e5' }}>₹{pPrice.toLocaleString('en-IN')}</span>
+                                  )}
                                 </div>
                               </div>
+                              {credit > 0 && (
+                                <div style={{ marginBottom: 10, padding: '8px 10px', borderRadius: 8, background: '#eef2ff', border: '1px solid #c7d2fe', fontSize: 12, fontWeight: 700, color: '#3730a3' }}>
+                                  Plan credit ₹{credit.toLocaleString('en-IN', { maximumFractionDigits: 2 })} ({discountPct.toFixed(1)}% off) from remaining days
+                                </div>
+                              )}
                               {pkg.description && (
                                 <p style={{ margin: '0 0 12px', fontSize: 13, color: '#475569', lineHeight: 1.5 }}>{pkg.description}</p>
                               )}
@@ -3665,7 +3732,7 @@ export default function MerchantPortal() {
                             <button
                               type="button"
                               disabled={subscribingId === (pkg.id || pkg.code)}
-                              onClick={() => handleSubscribePlan(pkg)}
+                              onClick={() => handleSubscribePlan(pkg, { upgrade: true })}
                               className="logo-upgrade-btn"
                               style={{ width: '100%', justifyContent: 'center', padding: '12px 16px', fontSize: 13.5, whiteSpace: 'nowrap' }}
                             >
@@ -3673,7 +3740,7 @@ export default function MerchantPortal() {
                               <span>
                                 {subscribingId === (pkg.id || pkg.code)
                                   ? 'Processing Razorpay...'
-                                  : `Upgrade Plan • ₹${pPrice.toLocaleString('en-IN')} →`}
+                                  : `Upgrade • Pay ₹${payNow.toLocaleString('en-IN')}`}
                               </span>
                             </button>
                           </div>

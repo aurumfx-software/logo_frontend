@@ -203,14 +203,29 @@ export function computeDaysRemaining(sub) {
 /**
  * Customer/Merchant: Subscribe to package
  */
+export async function fetchSubscriptionUpgradeQuote(packageId, merchantProfileId = null, audience = 'USER') {
+  const query = new URLSearchParams({ package_id: String(packageId) });
+  if (merchantProfileId) query.append('merchant_profile_id', String(merchantProfileId));
+  const response = await apiFetch(`/api/v1/subscriptions/upgrade-quote?${query.toString()}`, {
+    method: 'GET',
+    headers: _getSubscriberHeaders(audience),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to calculate upgrade quote');
+  }
+  return data.data || data;
+}
+
 export async function subscribeToPackage({
   package_id,
   merchant_profile_id = null,
   payment_reference = null,
   audience = 'USER',
   renew = false,
+  upgrade = false,
 }) {
-  const body = { package_id: Number(package_id), renew: Boolean(renew) };
+  const body = { package_id: Number(package_id), renew: Boolean(renew), upgrade: Boolean(upgrade) };
   if (merchant_profile_id) body.merchant_profile_id = Number(merchant_profile_id);
   if (payment_reference) body.payment_reference = String(payment_reference);
 
@@ -290,6 +305,7 @@ export async function startCustomerRazorpaySubscription({
   audience = 'USER',
   merchantProfileId = null,
   renew = false,
+  upgrade = false,
   onSuccess,
   onError,
   onDismiss,
@@ -317,7 +333,27 @@ export async function startCustomerRazorpaySubscription({
     }
   }
 
-  if (pkgPrice <= 0) {
+  if (upgrade && !renew) {
+    try {
+      const quote = await fetchSubscriptionUpgradeQuote(targetPackageId, merchantProfileId, audience);
+      if (quote && Number(quote.amount_due) <= 0) {
+        const subRes = await subscribeToPackage({
+          package_id: targetPackageId,
+          merchant_profile_id: merchantProfileId,
+          audience,
+          upgrade: true,
+          payment_reference: 'UPGRADE-CREDIT',
+        });
+        if (onSuccess) await onSuccess(subRes);
+        return subRes;
+      }
+    } catch (quoteErr) {
+      if (onError) onError(quoteErr);
+      throw quoteErr;
+    }
+  }
+
+  if (pkgPrice <= 0 && !upgrade) {
     const subRes = await subscribeToPackage({
       package_id: targetPackageId,
       merchant_profile_id: merchantProfileId,
@@ -345,6 +381,7 @@ export async function startCustomerRazorpaySubscription({
       package_code: pkg.code || undefined,
       merchant_profile_id: merchantProfileId ? Number(merchantProfileId) : undefined,
       renew: Boolean(renew),
+      upgrade: Boolean(upgrade),
     }),
   });
   if (orderRes.status === 404) {
@@ -372,6 +409,7 @@ export async function startCustomerRazorpaySubscription({
         package_code: orderData.package_code || pkg.code || undefined,
         merchant_profile_id: orderData.merchant_profile_id || (merchantProfileId ? Number(merchantProfileId) : undefined),
         renew: Boolean(renew),
+        upgrade: Boolean(upgrade),
         razorpay_order_id: rzpPayload.razorpay_order_id,
         razorpay_payment_id: rzpPayload.razorpay_payment_id,
         razorpay_signature: rzpPayload.razorpay_signature,
@@ -416,7 +454,9 @@ export async function startCustomerRazorpaySubscription({
       amount: orderData.amount_paise || Math.round(pkgPrice * 100),
       currency: orderData.currency || 'INR',
       name: 'Logo Kerala Marketplace',
-      description: `${pkg?.name || 'Seller Plan'} (₹${pkgPrice})`,
+      description: orderData.upgrade_credit
+        ? `${pkg?.name || 'Plan'} — credit ₹${Number(orderData.upgrade_credit).toLocaleString('en-IN')} applied`
+        : `${pkg?.name || 'Seller Plan'} (₹${Number(orderData.amount ?? pkgPrice).toLocaleString('en-IN')})`,
       order_id: orderData.razorpay_order_id,
       prefill: {
         name: customerUser?.name || '',
