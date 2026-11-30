@@ -201,6 +201,74 @@ export function computeDaysRemaining(sub) {
 }
 
 /**
+ * Filter active paid subscriptions for a given audience (excludes registration fee & free tier).
+ */
+export function getActivePaidSubscriptions(activeSubData, audience = 'USER', fallbackSubs = []) {
+  const isMerchant = String(audience || 'USER').toUpperCase() === 'MERCHANT';
+  const rawList = isMerchant
+    ? Array.isArray(activeSubData?.merchant_subscriptions) && activeSubData.merchant_subscriptions.length > 0
+      ? activeSubData.merchant_subscriptions
+      : Array.isArray(fallbackSubs)
+      ? fallbackSubs
+      : []
+    : Array.isArray(activeSubData?.user_subscriptions) && activeSubData.user_subscriptions.length > 0
+    ? activeSubData.user_subscriptions
+    : Array.isArray(activeSubData?.subscriptions)
+    ? activeSubData.subscriptions
+    : Array.isArray(fallbackSubs)
+    ? fallbackSubs
+    : [];
+
+  return rawList.filter((s) => {
+    const code = String(s.package_code || s.code || '').toUpperCase();
+    const st = String(s.status || 'ACTIVE').toUpperCase();
+    if (isMerchant && code === 'MERCHANT_REGISTER_1000') return false;
+    if (!isMerchant && code === 'USER_FREE') return false;
+    if (st !== 'ACTIVE' && st !== 'PAID') return false;
+    if (s.expires_at && new Date(s.expires_at).getTime() < Date.now()) return false;
+    return true;
+  });
+}
+
+/**
+ * Determine single-plan-at-a-time action state for a package card.
+ */
+export function getPlanActionState(pkg, activeSubs = [], allPackages = []) {
+  const activeList = Array.isArray(activeSubs) ? activeSubs : [];
+  const pkgList = Array.isArray(allPackages) ? allPackages : [];
+
+  const isSubscribed = activeList.some(
+    (s) =>
+      (pkg?.id && String(s.package_id || s.package?.id || '') === String(pkg.id)) ||
+      (pkg?.code && String(s.package_code || '').toUpperCase() === String(pkg.code).toUpperCase())
+  );
+
+  const maxActivePrice = activeList.reduce((mx, s) => {
+    const matched = pkgList.find(
+      (p) =>
+        String(p.id) === String(s.package_id || s.package?.id) ||
+        (s.package_code && String(p.code || '').toUpperCase() === String(s.package_code).toUpperCase())
+    );
+    const val = Number(matched?.price ?? matched?.amount ?? s.price ?? s.amount_paid ?? 0);
+    return val > mx ? val : mx;
+  }, 0);
+
+  const hasActivePlan = activeList.length > 0;
+  const pkgPrice = Number(pkg?.price ?? pkg?.amount ?? 0);
+  const canUpgrade = hasActivePlan && !isSubscribed && pkgPrice > maxActivePrice;
+  const isBlockedByActivePlan = hasActivePlan && !isSubscribed && pkgPrice <= maxActivePrice;
+
+  return {
+    isSubscribed,
+    hasActivePlan,
+    maxActivePrice,
+    pkgPrice,
+    canUpgrade,
+    isBlockedByActivePlan,
+  };
+}
+
+/**
  * Customer/Merchant: Subscribe to package
  */
 export async function fetchSubscriptionUpgradeQuote(packageId, merchantProfileId = null, audience = 'USER') {
@@ -333,6 +401,17 @@ export async function startCustomerRazorpaySubscription({
     }
   }
 
+  // Enforce single active package at a time for non-renew, non-upgrade purchases
+  if (!renew && !upgrade) {
+    const currentActive = await fetchMyActiveSubscriptions(audience, merchantProfileId).catch(() => null);
+    const activePaidSubs = getActivePaidSubscriptions(currentActive, audience);
+    if (activePaidSubs.length > 0) {
+      throw new Error(
+        'Multiple active packages are not allowed at a time. Please upgrade to a higher plan or renew/cancel your current active plan.'
+      );
+    }
+  }
+
   if (upgrade && !renew) {
     try {
       const quote = await fetchSubscriptionUpgradeQuote(targetPackageId, merchantProfileId, audience);
@@ -429,6 +508,7 @@ export async function startCustomerRazorpaySubscription({
         payment_reference: rzpPayload.razorpay_payment_id || rzpPayload.razorpay_order_id,
         audience,
         renew: Boolean(renew),
+        upgrade: Boolean(upgrade),
       });
     }
     const vErr = await verifyRes.json().catch(() => ({}));

@@ -65,6 +65,8 @@ import {
   hasActiveSellerSubscription,
   startCustomerRazorpaySubscription,
   computeDaysRemaining,
+  getActivePaidSubscriptions,
+  getPlanActionState,
 } from '../api/subscriptionApi';
 import {
   getPackagePermissionStatusList,
@@ -920,13 +922,20 @@ export default function MobileAccountModal({
   };
 
   // ── Subscription Handlers ──────────────────────────────────────────────────
-  const handleSubscribePkg = async (pkg) => {
+  const handleSubscribePkg = async (pkg, { upgrade = false } = {}) => {
     setError('');
     setSuccess('');
     const targetUser = subAudience === 'MERCHANT' ? (merchantUser || customerUser) : customerUser;
     if (!targetUser) {
       setSection(subAudience === 'MERCHANT' ? 'merchant-auth' : 'customer-auth');
       setError('Please sign in first to purchase this subscription plan.');
+      return;
+    }
+    const existingActiveSubs = getActivePaidSubscriptions(activeSubData, subAudience);
+    if (existingActiveSubs.length > 0 && !upgrade) {
+      setError(
+        'Multiple active packages are not allowed at a time. Please upgrade to a higher plan or cancel your current plan first.'
+      );
       return;
     }
     setSubscribingId(pkg.id);
@@ -936,8 +945,13 @@ export default function MobileAccountModal({
         customerUser: targetUser,
         audience: subAudience,
         merchantProfileId: subAudience === 'MERCHANT' ? merchantUser?.id : null,
+        upgrade: Boolean(upgrade),
         onSuccess: async () => {
-          setSuccess(`✓ Activated ${pkg.name}! You can now create and sell products!`);
+          setSuccess(
+            upgrade
+              ? `✓ Upgraded to ${pkg.name}! Remaining plan balance was applied as credit.`
+              : `✓ Activated ${pkg.name}! You can now create and sell products!`
+          );
           await syncSessions();
           await loadSubscriptionData(subAudience);
         },
@@ -2458,17 +2472,16 @@ export default function MobileAccountModal({
                     </div>
                   ) : (
                     subPackages.map((pkg) => {
-                      const activeList =
-                        subAudience === 'MERCHANT'
-                          ? (activeSubData?.merchant_subscriptions || []).filter(
-                              (s) => String(s.package_code || '').toUpperCase() !== 'MERCHANT_REGISTER_1000'
-                            )
-                          : activeSubData?.user_subscriptions || activeSubData?.subscriptions || [];
+                      const activeList = getActivePaidSubscriptions(activeSubData, subAudience);
                       const activeSub = activeList.find(
                         (s) =>
-                          String(s.package_id || s.package?.id) === String(pkg.id) &&
-                          String(s.status || 'ACTIVE').toUpperCase() === 'ACTIVE' &&
-                          (!s.expires_at || new Date(s.expires_at).getTime() >= Date.now())
+                          String(s.package_id || s.package?.id) === String(pkg.id) ||
+                          (pkg.code && String(s.package_code || '').toUpperCase() === String(pkg.code).toUpperCase())
+                      );
+                      const { canUpgrade, isBlockedByActivePlan } = getPlanActionState(
+                        pkg,
+                        activeList,
+                        subPackages
                       );
                       const daysLeft = activeSub ? computeDaysRemaining(activeSub) : null;
                       return (
@@ -2528,6 +2541,35 @@ export default function MobileAccountModal({
                                 </button>
                               </div>
                             </div>
+                          ) : canUpgrade ? (
+                            <button
+                              type="button"
+                              disabled={subscribingId === pkg.id}
+                              onClick={() => handleSubscribePkg(pkg, { upgrade: true })}
+                              style={{
+                                ...primaryBtnStyle,
+                                background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
+                              }}
+                            >
+                              <HiSparkles size={15} />
+                              <span>{subscribingId === pkg.id ? 'Processing...' : `Upgrade to ₹${Number(pkg.price || 0)}`}</span>
+                            </button>
+                          ) : isBlockedByActivePlan ? (
+                            <button
+                              type="button"
+                              disabled
+                              title="Only one active subscription package is allowed at a time."
+                              style={{
+                                ...primaryBtnStyle,
+                                background: '#F1F5F9',
+                                color: '#64748B',
+                                border: '1px solid #CBD5E1',
+                                cursor: 'not-allowed',
+                              }}
+                            >
+                              <HiLockClosed size={14} />
+                              <span>Only 1 Plan at a Time</span>
+                            </button>
                           ) : (
                             <button
                               type="button"

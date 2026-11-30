@@ -71,6 +71,8 @@ import {
   fetchSubscriptionUpgradeQuote,
   cancelMySubscription,
   computeDaysRemaining,
+  getActivePaidSubscriptions,
+  getPlanActionState,
 } from '../api/subscriptionApi';
 import {
   getStatesList,
@@ -1084,6 +1086,17 @@ export default function MerchantPortal() {
   // Growth Subscription Handler (Mobile audience=MERCHANT)
   const handleSubscribePlan = async (pkg, { renew = false, upgrade = false } = {}) => {
     const targetShop = selectedShop || formData;
+    const currentActiveSubs = getActivePaidSubscriptions(
+      activeSubData,
+      'MERCHANT',
+      selectedShop?.active_subscriptions
+    );
+    if (currentActiveSubs.length > 0 && !renew && !upgrade) {
+      setErrorMsg(
+        'Multiple active packages are not allowed at a time. Please upgrade to a higher plan or renew/cancel your current plan.'
+      );
+      return;
+    }
     setSubscribingId(pkg.id || pkg.code);
     setErrorMsg('');
     try {
@@ -1114,6 +1127,23 @@ export default function MerchantPortal() {
       });
     } catch (err) {
       setErrorMsg(err?.message || 'Subscription failed.');
+    } finally {
+      setSubscribingId(null);
+    }
+  };
+
+  const handleCancelMerchantPlan = async (sub) => {
+    if (!sub?.id) return;
+    const label = sub.planName || sub.package_name || 'active subscription';
+    if (!window.confirm(`Cancel "${label}"? You can subscribe to another package after cancelling.`)) return;
+    setSubscribingId(`cancel-${sub.id}`);
+    setErrorMsg('');
+    try {
+      await cancelMySubscription(sub.id, 'MERCHANT');
+      showNotice(`Cancelled "${label}". You can now choose a new subscription plan.`);
+      await loadMerchantWorkspace(true);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to cancel subscription.');
     } finally {
       setSubscribingId(null);
     }
@@ -1160,64 +1190,81 @@ export default function MerchantPortal() {
     }
   };
 
-  const renderSellerPlanLockCard = (title) => (
-    <div style={{ textAlign: 'center', padding: '44px 24px', background: '#f8fafc', borderRadius: 16, border: '1.5px dashed #cbd5e1' }}>
-      <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#fef3c7', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px' }}>
-        <HiOutlineLockClosed size={26} />
-      </div>
-      <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
-        {title} Requires a Merchant Plan
-      </h3>
-      <p style={{ margin: '0 auto 20px', maxWidth: 460, fontSize: 13.5, color: '#475569', lineHeight: 1.6 }}>
-        Subscribe to an Admin-configured Merchant Plan that includes <strong>Product Selling &amp; Storefront Orders</strong> to unlock My Products, Sell / Post an Ad, Customer Orders, and Dispatched tracking.
-      </p>
-      <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
-        {productUnlockPkg && (
+  const renderSellerPlanLockCard = (title) => {
+    const unlockState = productUnlockPkg
+      ? getPlanActionState(productUnlockPkg, activeMerchantSubs, merchantFeaturePackages)
+      : null;
+    const canUnlockViaUpgrade = Boolean(unlockState?.canUpgrade);
+    const blockedByActive = Boolean(unlockState?.isBlockedByActivePlan);
+
+    return (
+      <div style={{ textAlign: 'center', padding: '44px 24px', background: '#f8fafc', borderRadius: 16, border: '1.5px dashed #cbd5e1' }}>
+        <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#fef3c7', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px' }}>
+          <HiOutlineLockClosed size={26} />
+        </div>
+        <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
+          {title} Requires a Merchant Plan
+        </h3>
+        <p style={{ margin: '0 auto 20px', maxWidth: 460, fontSize: 13.5, color: '#475569', lineHeight: 1.6 }}>
+          {activeMerchantSubs.length > 0
+            ? 'Only one active package is allowed at a time. Upgrade your current plan to one that includes Product Selling & Storefront Orders to unlock My Products, Sell / Post an Ad, Customer Orders, and Dispatched tracking.'
+            : 'Subscribe to an Admin-configured Merchant Plan that includes Product Selling & Storefront Orders to unlock My Products, Sell / Post an Ad, Customer Orders, and Dispatched tracking.'}
+        </p>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {productUnlockPkg && !blockedByActive && (
+            <button
+              type="button"
+              disabled={Boolean(subscribingId)}
+              onClick={() => handleSubscribePlan(productUnlockPkg, { upgrade: canUnlockViaUpgrade })}
+              className={canUnlockViaUpgrade ? 'logo-upgrade-btn' : undefined}
+              style={
+                canUnlockViaUpgrade
+                  ? { padding: '11px 22px', fontSize: 13.5 }
+                  : {
+                      background: '#2563eb',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: 10,
+                      padding: '11px 22px',
+                      fontSize: 13.5,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                    }
+              }
+            >
+              {canUnlockViaUpgrade ? <HiOutlineSparkles size={18} /> : <HiOutlineCreditCard size={18} />}
+              <span>
+                {subscribingId
+                  ? 'Processing Razorpay...'
+                  : canUnlockViaUpgrade
+                  ? `Upgrade to ${productUnlockPkg.name} (₹${Number(productUnlockPkg.price ?? productUnlockPkg.amount ?? 0).toLocaleString('en-IN')})`
+                  : `Unlock with ${productUnlockPkg.name} (₹${Number(productUnlockPkg.price ?? productUnlockPkg.amount ?? 0).toLocaleString('en-IN')})`}
+              </span>
+            </button>
+          )}
           <button
             type="button"
-            disabled={Boolean(subscribingId)}
-            onClick={() => handleSubscribePlan(productUnlockPkg)}
+            onClick={() => setTab('subscriptions')}
             style={{
-              background: '#2563eb',
-              color: '#fff',
-              border: 'none',
+              background: '#ffffff',
+              color: '#1d4ed8',
+              border: '1.5px solid #2563eb',
               borderRadius: 10,
-              padding: '11px 22px',
+              padding: '11px 18px',
               fontSize: 13.5,
               fontWeight: 800,
               cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
             }}
           >
-            <HiOutlineCreditCard size={18} />
-            <span>
-              {subscribingId
-                ? 'Processing Razorpay...'
-                : `Unlock with ${productUnlockPkg.name} (₹${Number(productUnlockPkg.price ?? productUnlockPkg.amount ?? 0).toLocaleString('en-IN')})`}
-            </span>
+            View Merchant Plans
           </button>
-        )}
-        <button
-          type="button"
-          onClick={() => setTab('subscriptions')}
-          style={{
-            background: '#ffffff',
-            color: '#1d4ed8',
-            border: '1.5px solid #2563eb',
-            borderRadius: 10,
-            padding: '11px 18px',
-            fontSize: 13.5,
-            fontWeight: 800,
-            cursor: 'pointer',
-          }}
-        >
-          View Merchant Plans
-        </button>
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   // Complaints & Grievance Submission Handler
   const handleCreateComplaint = async (e, isGrievance = false) => {
@@ -1410,25 +1457,13 @@ export default function MerchantPortal() {
   const merchantFeaturePackages = subPackages.filter(
     (p) => String(p.code || '').toUpperCase() !== 'MERCHANT_REGISTER_1000'
   );
-  const rawMerchantSubs =
-    Array.isArray(activeSubData?.merchant_subscriptions) && activeSubData.merchant_subscriptions.length > 0
-      ? activeSubData.merchant_subscriptions
-      : Array.isArray(selectedShop?.active_subscriptions)
-      ? selectedShop.active_subscriptions
-      : [];
-  const activeMerchantSubs = rawMerchantSubs.filter((s) => {
-    const code = String(s.package_code || '').toUpperCase();
-    const st = String(s.status || 'ACTIVE').toUpperCase();
-    if (code === 'MERCHANT_REGISTER_1000' || st !== 'ACTIVE') return false;
-    if (s.expires_at && new Date(s.expires_at).getTime() < Date.now()) return false;
-    return true;
-  });
+  const activeMerchantSubs = getActivePaidSubscriptions(
+    activeSubData,
+    'MERCHANT',
+    selectedShop?.active_subscriptions
+  );
   const isPkgSubscribed = (pkg) =>
-    activeMerchantSubs.some(
-      (s) =>
-        String(s.package_id || '') === String(pkg?.id || '') ||
-        (pkg?.code && String(s.package_code || '').toUpperCase() === String(pkg.code).toUpperCase())
-    );
+    getPlanActionState(pkg, activeMerchantSubs, merchantFeaturePackages).isSubscribed;
   const maxSubscribedPrice = activeMerchantSubs.reduce((mx, s) => {
     const matchedPkg = merchantFeaturePackages.find(
       (p) =>
@@ -1443,6 +1478,107 @@ export default function MerchantPortal() {
     const price = Number(pkg.price ?? pkg.amount ?? 0);
     return price > maxSubscribedPrice;
   });
+
+  const renderMerchantPlanCardAction = (pkg, subscribeLabel = 'Subscribe via Razorpay') => {
+    const { isSubscribed, canUpgrade, isBlockedByActivePlan } = getPlanActionState(
+      pkg,
+      activeMerchantSubs,
+      merchantFeaturePackages
+    );
+    const isBusy = subscribingId === (pkg.id || pkg.code);
+    if (isSubscribed) {
+      return (
+        <button
+          type="button"
+          disabled
+          style={{
+            width: '100%',
+            padding: '11px',
+            borderRadius: 10,
+            border: 'none',
+            background: '#16a34a',
+            color: '#fff',
+            fontSize: 13.5,
+            fontWeight: 800,
+            cursor: 'not-allowed',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+          }}
+        >
+          <HiOutlineCheckCircle size={17} />
+          <span>Subscribed</span>
+        </button>
+      );
+    }
+    if (canUpgrade) {
+      return (
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => handleSubscribePlan(pkg, { upgrade: true })}
+          className="logo-upgrade-btn"
+          style={{
+            width: '100%',
+            padding: '11px',
+            justifyContent: 'center',
+            fontSize: 13.5,
+          }}
+        >
+          <HiOutlineSparkles size={16} />
+          <span>{isBusy ? 'Processing...' : 'Upgrade via Razorpay'}</span>
+        </button>
+      );
+    }
+    if (isBlockedByActivePlan) {
+      return (
+        <button
+          type="button"
+          disabled
+          title="Multiple active packages are not allowed at a time. Upgrade to a higher plan or wait until your current plan expires."
+          style={{
+            width: '100%',
+            padding: '11px',
+            borderRadius: 10,
+            border: '1px solid #cbd5e1',
+            background: '#f1f5f9',
+            color: '#64748b',
+            fontSize: 13,
+            fontWeight: 800,
+            cursor: 'not-allowed',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+          }}
+        >
+          <HiOutlineLockClosed size={15} />
+          <span>Only 1 Plan at a Time</span>
+        </button>
+      );
+    }
+    return (
+      <button
+        type="button"
+        disabled={isBusy}
+        onClick={() => handleSubscribePlan(pkg)}
+        style={{
+          width: '100%',
+          padding: '11px',
+          borderRadius: 10,
+          border: 'none',
+          background: '#2563eb',
+          color: '#fff',
+          fontSize: 13.5,
+          fontWeight: 800,
+          cursor: 'pointer',
+        }}
+      >
+        {isBusy ? 'Processing...' : subscribeLabel}
+      </button>
+    );
+  };
   const activePlanSummaryList = activeMerchantSubs.map((s) => {
     const matchedPkg = merchantFeaturePackages.find(
       (p) =>
@@ -2155,7 +2291,9 @@ export default function MerchantPortal() {
                         Advertisement Section Locked — Choose a Merchant Plan
                       </h3>
                       <p style={{ margin: '3px 0 0', fontSize: 13, color: '#92400e' }}>
-                        Only features ticked inside your active Admin-configured Merchant Plan unlock here. Subscribe to a plan below to unlock Store Ads, Video Ads, or Landing Page Banner placements.
+                        {activeMerchantSubs.length > 0
+                          ? `You currently have an active plan (${primaryActivePlanLabel}). Only one active package is allowed at a time — upgrade to a higher plan (unused days credited pro-rata) to unlock advertisements.`
+                          : 'Only features ticked inside your active Admin-configured Merchant Plan unlock here. Subscribe to a plan below to unlock Store Ads, Video Ads, or Landing Page Banner placements.'}
                       </p>
                     </div>
                   </div>
@@ -2182,26 +2320,9 @@ export default function MerchantPortal() {
                             )}
                             <MerchantPlanPermissionBadges pkg={pkg} subscribed={subscribed} />
                           </div>
-                          {subscribed ? (
-                            <button
-                              type="button"
-                              disabled
-                              style={{ width: '100%', padding: '11px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontSize: 13.5, fontWeight: 800, cursor: 'not-allowed', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
-                            >
-                              <HiOutlineCheckCircle size={17} />
-                              <span>Subscribed</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={subscribingId === (pkg.id || pkg.code)}
-                              onClick={() => handleSubscribePlan(pkg)}
-                              style={{ width: '100%', padding: '11px', borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontSize: 13.5, fontWeight: 800, cursor: 'pointer' }}
-                            >
-                              {subscribingId === (pkg.id || pkg.code)
-                                ? 'Processing...'
-                                : `Pay ₹${Number(pkg.price ?? pkg.amount ?? 0).toLocaleString('en-IN')} & Unlock via Razorpay`}
-                            </button>
+                          {renderMerchantPlanCardAction(
+                            pkg,
+                            `Pay ₹${Number(pkg.price ?? pkg.amount ?? 0).toLocaleString('en-IN')} & Unlock via Razorpay`
                           )}
                         </div>
                       );
@@ -3215,10 +3336,13 @@ export default function MerchantPortal() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
                   <div>
                     <div style={{ fontSize: 11, fontWeight: 800, color: '#047857', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      Your Current Active Plan(s)
+                      Your Current Active Plan
                     </div>
                     <div style={{ fontSize: 16, fontWeight: 900, color: '#065f46', marginTop: 2 }}>
                       {primaryActivePlanLabel || 'Active Merchant Plan'}
+                    </div>
+                    <div style={{ fontSize: 11.5, fontWeight: 600, color: '#047857', marginTop: 3 }}>
+                      Only one active package is allowed at a time. Upgrade to a higher tier to switch plans with pro-rata credit.
                     </div>
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -3300,39 +3424,7 @@ export default function MerchantPortal() {
                         )}
                         <MerchantPlanPermissionBadges pkg={pkg} subscribed={subscribed} />
                       </div>
-                      {subscribed ? (
-                        <button
-                          type="button"
-                          disabled
-                          style={{
-                            width: '100%',
-                            padding: '11px',
-                            borderRadius: 10,
-                            border: 'none',
-                            background: '#16a34a',
-                            color: '#fff',
-                            fontSize: 13.5,
-                            fontWeight: 800,
-                            cursor: 'not-allowed',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: 6,
-                          }}
-                        >
-                          <HiOutlineCheckCircle size={17} />
-                          <span>Subscribed</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={subscribingId === (pkg.id || pkg.code)}
-                          onClick={() => handleSubscribePlan(pkg)}
-                          style={{ width: '100%', padding: '11px', borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontSize: 13.5, fontWeight: 800, cursor: 'pointer' }}
-                        >
-                          {subscribingId === (pkg.id || pkg.code) ? 'Processing...' : 'Subscribe via Razorpay'}
-                        </button>
-                      )}
+                      {renderMerchantPlanCardAction(pkg, 'Subscribe via Razorpay')}
                     </div>
                   );
                 })}
@@ -3751,10 +3843,10 @@ export default function MerchantPortal() {
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                  {/* Section 1: Currently Active Plans + Remaining Days */}
+                  {/* Section 1: Currently Active Plan + Remaining Days */}
                   <div style={{ padding: 16, borderRadius: 14, background: '#ecfdf5', border: '1px solid #a7f3d0' }}>
                     <div style={{ fontSize: 13, fontWeight: 900, color: '#065f46', marginBottom: 10 }}>
-                      Current Active Subscription(s) &amp; Remaining Validity
+                      Current Active Subscription &amp; Remaining Validity
                     </div>
                     {activePlanSummaryList.length === 0 ? (
                       <div style={{ fontSize: 13, color: '#047857', fontWeight: 600 }}>
@@ -3771,14 +3863,26 @@ export default function MerchantPortal() {
                                 {sub.expires_at ? ` • Expires ${new Date(sub.expires_at).toLocaleDateString('en-IN')}` : ''}
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              disabled={subscribingId === (sub.pkg?.id || sub.package_id)}
-                              onClick={() => handleSubscribePlan(sub.pkg, { renew: true })}
-                              style={{ padding: '8px 14px', borderRadius: 9, border: 'none', background: '#059669', color: '#fff', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap' }}
-                            >
-                              {subscribingId === (sub.pkg?.id || sub.package_id) ? 'Extending...' : 'Renew Now'}
-                            </button>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                              <button
+                                type="button"
+                                disabled={subscribingId === (sub.pkg?.id || sub.package_id)}
+                                onClick={() => handleSubscribePlan(sub.pkg, { renew: true })}
+                                style={{ padding: '8px 14px', borderRadius: 9, border: 'none', background: '#059669', color: '#fff', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                              >
+                                {subscribingId === (sub.pkg?.id || sub.package_id) ? 'Extending...' : 'Renew Now'}
+                              </button>
+                              {sub.id && (
+                                <button
+                                  type="button"
+                                  disabled={subscribingId === `cancel-${sub.id}`}
+                                  onClick={() => handleCancelMerchantPlan(sub)}
+                                  style={{ padding: '8px 11px', borderRadius: 9, border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', fontSize: 12, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                                >
+                                  {subscribingId === `cancel-${sub.id}` ? '...' : 'Cancel'}
+                                </button>
+                              )}
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -3805,25 +3909,7 @@ export default function MerchantPortal() {
                               )}
                               <MerchantPlanPermissionBadges pkg={pkg} subscribed={subscribed} />
                             </div>
-                            {subscribed ? (
-                              <button
-                                type="button"
-                                disabled
-                                style={{ width: '100%', padding: '10px', borderRadius: 9, border: 'none', background: '#16a34a', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'not-allowed', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
-                              >
-                                <HiOutlineCheckCircle size={16} />
-                                <span>Subscribed</span>
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={subscribingId === (pkg.id || pkg.code)}
-                                onClick={() => handleSubscribePlan(pkg)}
-                                style={{ width: '100%', padding: '10px', borderRadius: 9, border: 'none', background: '#2563eb', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}
-                              >
-                                {subscribingId === (pkg.id || pkg.code) ? 'Processing...' : 'Subscribe via Razorpay'}
-                              </button>
-                            )}
+                            {renderMerchantPlanCardAction(pkg, 'Subscribe via Razorpay')}
                           </div>
                         );
                       })}
