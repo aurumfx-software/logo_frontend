@@ -180,6 +180,8 @@ export default function MobileAccountModal({
   const [merchEmail, setMerchEmail] = useState('');
   const [merchPassword, setMerchPassword] = useState('');
   const [showMerchPass, setShowMerchPass] = useState(false);
+  const [showMerchRegPass, setShowMerchRegPass] = useState(false);
+  const [showMerchRegConfirmPass, setShowMerchRegConfirmPass] = useState(false);
   const [merchOtpEmail, setMerchOtpEmail] = useState('');
   const [merchOtpCode, setMerchOtpCode] = useState('');
   const [merchOtpSent, setMerchOtpSent] = useState(false);
@@ -2155,24 +2157,44 @@ export default function MobileAccountModal({
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                     <div>
                       <label style={labelStyle}>Password (min 8 chars) *</label>
-                      <input
-                        type="password"
-                        required
-                        minLength={8}
-                        value={merchReg.password}
-                        onChange={(e) => setMerchReg({ ...merchReg, password: e.target.value })}
-                        style={inputStyle}
-                      />
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          type={showMerchRegPass ? 'text' : 'password'}
+                          required
+                          minLength={8}
+                          value={merchReg.password}
+                          onChange={(e) => setMerchReg({ ...merchReg, password: e.target.value })}
+                          style={{ ...inputStyle, paddingRight: 38 }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowMerchRegPass(!showMerchRegPass)}
+                          style={eyeBtnStyle}
+                          aria-label={showMerchRegPass ? 'Hide password' : 'Show password'}
+                        >
+                          {showMerchRegPass ? <HiEyeOff size={18} /> : <HiEye size={18} />}
+                        </button>
+                      </div>
                     </div>
                     <div>
                       <label style={labelStyle}>Confirm Password *</label>
-                      <input
-                        type="password"
-                        required
-                        value={merchReg.confirm_password}
-                        onChange={(e) => setMerchReg({ ...merchReg, confirm_password: e.target.value })}
-                        style={inputStyle}
-                      />
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          type={showMerchRegConfirmPass ? 'text' : 'password'}
+                          required
+                          value={merchReg.confirm_password}
+                          onChange={(e) => setMerchReg({ ...merchReg, confirm_password: e.target.value })}
+                          style={{ ...inputStyle, paddingRight: 38 }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowMerchRegConfirmPass(!showMerchRegConfirmPass)}
+                          style={eyeBtnStyle}
+                          aria-label={showMerchRegConfirmPass ? 'Hide confirm password' : 'Show confirm password'}
+                        >
+                          {showMerchRegConfirmPass ? <HiEyeOff size={18} /> : <HiEye size={18} />}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
