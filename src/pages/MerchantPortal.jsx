@@ -1175,7 +1175,7 @@ export default function MerchantPortal() {
   }
 
   const currentShopId = Number(formData.id || selectedShop?.id || 0);
-  const merchantGrants = mergeMerchantGrants(activeSubData, selectedShop, userSubData);
+  const merchantGrants = mergeMerchantGrants(activeSubData, selectedShop, userSubData, subPackages);
   const storeApprovalStatus = String(
     formData.approval_status || selectedShop?.approval_status || formData.status || selectedShop?.status || ''
   ).toUpperCase();

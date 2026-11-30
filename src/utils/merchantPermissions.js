@@ -158,7 +158,7 @@ export function getUnlockedPermissionItems(pkg) {
   return MERCHANT_PERMISSION_ITEMS.filter((item) => resolved[item.key]);
 }
 
-export function mergeMerchantGrants(activeSubData, selectedShop, userSubData) {
+export function mergeMerchantGrants(activeSubData, selectedShop, userSubData, merchantPackages = []) {
   const merged = {};
   MERCHANT_PERMISSION_KEYS.forEach((k) => {
     merged[k] = false;
@@ -177,8 +177,46 @@ export function mergeMerchantGrants(activeSubData, selectedShop, userSubData) {
       });
     }
   });
+
+  const activeSubs = [
+    ...(Array.isArray(activeSubData?.merchant_subscriptions) ? activeSubData.merchant_subscriptions : []),
+    ...(Array.isArray(selectedShop?.active_subscriptions) ? selectedShop.active_subscriptions : []),
+  ];
+  const pkgById = new Map(
+    (Array.isArray(merchantPackages) ? merchantPackages : []).map((p) => [String(p.id), p])
+  );
+  const pkgByCode = new Map(
+    (Array.isArray(merchantPackages) ? merchantPackages : []).map((p) => [
+      String(p.code || '').toUpperCase(),
+      p,
+    ])
+  );
+  activeSubs.forEach((sub) => {
+    const code = String(sub.package_code || '').toUpperCase();
+    const pkg =
+      pkgById.get(String(sub.package_id || '')) ||
+      pkgByCode.get(code) ||
+      null;
+    if (pkg) {
+      const g = resolvePackageMerchantGrants(pkg.grants || pkg);
+      MERCHANT_PERMISSION_KEYS.forEach((k) => {
+        if (g[k]) merged[k] = true;
+      });
+    }
+    const name = String(sub.package_name || sub.planName || '').toLowerCase();
+    const isPhoto999 =
+      code === 'MERCHANT_PROMO_BASIC' ||
+      (name.includes('photo') && (name.includes('999') || String(sub.price || pkg?.price || '').includes('999')));
+    if (isPhoto999) {
+      merged.merchant_profile_photos = true;
+    }
+  });
+
   if (activeSubData?.can_sell_products || userSubData?.can_sell_products) {
     merged.merchant_product_section = true;
+  }
+  if (activeSubData?.access?.can_add_photos || userSubData?.access?.can_add_photos) {
+    merged.merchant_profile_photos = true;
   }
   return merged;
 }
