@@ -2,8 +2,8 @@ import React from 'react';
 import { computeDaysRemaining } from '../../api/subscriptionApi';
 
 /**
- * Visual horizontal duration scale showing Used Days vs Remaining (Unused) Days
- * in distinct colors for active user & merchant subscription cards.
+ * Visual horizontal duration scale showing Used Days + Used Credit (₹)
+ * vs Remaining (Unused) Days + Remaining Credit Balance (₹).
  */
 export default function SubscriptionDurationBar({ sub, pkg, compact = false }) {
   if (!sub) return null;
@@ -28,6 +28,11 @@ export default function SubscriptionDurationBar({ sub, pkg, compact = false }) {
   const usedPct = Math.min(100, Math.max(0, Math.round((usedDays / totalDays) * 100)));
   const remainingPct = Math.max(0, 100 - usedPct);
 
+  const planPrice = Number(sub.amount_paid ?? sub.price ?? pkg?.price ?? pkg?.amount ?? 0);
+  const hasPrice = Number.isFinite(planPrice) && planPrice > 0;
+  const usedAmount = hasPrice ? Math.round(((usedDays / totalDays) * planPrice) * 100) / 100 : 0;
+  const remainingAmount = hasPrice ? Math.max(0, Math.round((planPrice - usedAmount) * 100) / 100) : 0;
+
   return (
     <div
       style={{
@@ -37,7 +42,7 @@ export default function SubscriptionDurationBar({ sub, pkg, compact = false }) {
         background: '#f8fafc',
         border: '1px solid #e2e8f0',
       }}
-      title={`Used: ${usedDays} day(s) (${usedPct}%) • Remaining: ${remainingDays} day(s) (${remainingPct}%) • Total: ${totalDays} day(s)`}
+      title={`Used: ${usedDays}d${hasPrice ? ` (₹${usedAmount.toLocaleString('en-IN')})` : ''} • Remaining: ${remainingDays}d${hasPrice ? ` (₹${remainingAmount.toLocaleString('en-IN')})` : ''} • Total: ${totalDays}d`}
     >
       <div
         style={{
@@ -61,7 +66,7 @@ export default function SubscriptionDurationBar({ sub, pkg, compact = false }) {
               display: 'inline-block',
             }}
           />
-          Used: {usedDays}d
+          Used: {usedDays}d{hasPrice ? ` (₹${usedAmount.toLocaleString('en-IN')})` : ''}
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#059669' }}>
           <span
@@ -73,7 +78,7 @@ export default function SubscriptionDurationBar({ sub, pkg, compact = false }) {
               display: 'inline-block',
             }}
           />
-          Left: {remainingDays}d / {totalDays}d
+          Left: {remainingDays}d / {totalDays}d{hasPrice ? ` (₹${remainingAmount.toLocaleString('en-IN')})` : ''}
         </span>
       </div>
       <div

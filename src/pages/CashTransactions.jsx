@@ -17,6 +17,8 @@ import {
 import PageHeader from '../components/UI/PageHeader';
 import CircularSpinner from '../components/UI/CircularSpinner';
 import { fetchAdminRazorpayTransactions } from '../api/walletApi';
+import { fetchMerchantsList } from '../api/merchantApi';
+import { fetchUsersList } from '../api/userApi';
 
 const STATUS_BADGE_MAP = {
   PAID: { label: 'Paid', bg: '#dcfce7', color: '#15803d', border: '#86efac', icon: HiOutlineCheckCircle },
@@ -67,6 +69,67 @@ export default function CashTransactions() {
   const [error, setError] = useState('');
   const [copiedKey, setCopiedKey] = useState('');
   const [selectedTx, setSelectedTx] = useState(null);
+
+  // Main section tab: 'razorpay' | 'cash_in_hand'
+  const [mainSection, setMainSection] = useState('razorpay');
+  const [cashInHandItems, setCashInHandItems] = useState([]);
+  const [cashInHandLoading, setCashInHandLoading] = useState(false);
+  const [cashInHandRole, setCashInHandRole] = useState('ALL'); // 'ALL' | 'MERCHANT' | 'CUSTOMER'
+  const [cashInHandSearch, setCashInHandSearch] = useState('');
+
+  const loadCashInHandApproved = useCallback(async () => {
+    setCashInHandLoading(true);
+    try {
+      const [merchantsRes, usersRes] = await Promise.all([
+        fetchMerchantsList({ status: 'APPROVED', limit: 2000 }).catch(() => []),
+        fetchUsersList({ limit: 1000, sort: 'desc' }).catch(() => []),
+      ]);
+      const merchantRows = (Array.isArray(merchantsRes) ? merchantsRes : []).filter((m) => {
+        const st = String(m.status || m.approval_status || '').toUpperCase();
+        if (st !== 'APPROVED' && st !== 'ACTIVE') return false;
+        const subs = Array.isArray(m.active_subscriptions) ? m.active_subscriptions : [];
+        return Boolean(
+          m.accepts_cash_in_hand ||
+            m.raw?.accepts_cash_in_hand ||
+            subs.some((s) => String(s.payment_reference || '').toUpperCase().startsWith('CASH_IN_HAND'))
+        );
+      }).map((m) => ({
+        id: `M-${m.id}`,
+        roleType: 'MERCHANT',
+        loginId: m.login_id || m.raw?.login_id || m.user_code || `MRC_${m.id}`,
+        name: m.business_name || m.name || 'Merchant',
+        ownerName: m.owner_name || m.owner || '',
+        email: m.email || '',
+        phone: m.phone || m.contact_number || '',
+        planName: m.subscription_plan_name || m.raw?.subscription_plan_name || 'Registration / Cash in Hand',
+        amount: m.subscription_amount_paid ?? m.raw?.subscription_amount_paid ?? null,
+        date: m.approved_at || m.created_at || m.raw?.created_at || null,
+      }));
+
+      const customerRows = (Array.isArray(usersRes) ? usersRes : []).filter((u) => {
+        const r = String(u.role || '').toUpperCase();
+        if (r === 'ADMIN' || r === 'SUPER ADMIN' || r === 'MERCHANT') return false;
+        return Boolean(u.cash_in_hand);
+      }).map((u) => ({
+        id: `C-${u.rawId || u.id}`,
+        roleType: 'CUSTOMER',
+        loginId: u.login_id || u.user_code || u.id,
+        name: u.name || 'Customer',
+        ownerName: '',
+        email: u.email || '',
+        phone: u.phone || '',
+        planName: 'Customer Signup (Cash in Hand)',
+        amount: null,
+        date: u.joined || null,
+      }));
+
+      setCashInHandItems([...merchantRows, ...customerRows]);
+    } catch (_) {
+      setCashInHandItems([]);
+    } finally {
+      setCashInHandLoading(false);
+    }
+  }, []);
   const [verifiedMap, setVerifiedMap] = useState(() => {
     try {
       const saved = localStorage.getItem('admin_verified_razorpay_txs');
@@ -140,6 +203,24 @@ export default function CashTransactions() {
     loadTransactions();
   }, [loadTransactions]);
 
+  useEffect(() => {
+    if (mainSection === 'cash_in_hand') {
+      loadCashInHandApproved();
+    }
+  }, [mainSection, loadCashInHandApproved]);
+
+  const filteredCashInHandItems = React.useMemo(() => {
+    const q = cashInHandSearch.trim().toLowerCase();
+    return cashInHandItems.filter((row) => {
+      if (cashInHandRole !== 'ALL' && row.roleType !== cashInHandRole) return false;
+      if (q) {
+        const hay = `${row.loginId || ''} ${row.name || ''} ${row.ownerName || ''} ${row.email || ''} ${row.phone || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [cashInHandItems, cashInHandRole, cashInHandSearch]);
+
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     setPage(1);
@@ -171,8 +252,8 @@ export default function CashTransactions() {
         action={
           <button
             type="button"
-            onClick={loadTransactions}
-            disabled={loading}
+            onClick={() => (mainSection === 'cash_in_hand' ? loadCashInHandApproved() : loadTransactions())}
+            disabled={loading || cashInHandLoading}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -184,7 +265,7 @@ export default function CashTransactions() {
               color: '#0f172a',
               fontSize: 13.5,
               fontWeight: 700,
-              cursor: loading ? 'not-allowed' : 'pointer',
+              cursor: loading || cashInHandLoading ? 'not-allowed' : 'pointer',
             }}
           >
             <HiOutlineRefresh size={16} />
@@ -192,6 +273,192 @@ export default function CashTransactions() {
           </button>
         }
       />
+
+      {/* Main Section Switcher: Razorpay vs Cash in Hand */}
+      <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          onClick={() => setMainSection('razorpay')}
+          style={{
+            padding: '10px 18px',
+            borderRadius: 10,
+            border: mainSection === 'razorpay' ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+            background: mainSection === 'razorpay' ? '#2563eb' : '#ffffff',
+            color: mainSection === 'razorpay' ? '#ffffff' : '#334155',
+            fontSize: 13.5,
+            fontWeight: 800,
+            cursor: 'pointer',
+          }}
+        >
+          💳 Razorpay Transactions
+        </button>
+        <button
+          type="button"
+          onClick={() => setMainSection('cash_in_hand')}
+          style={{
+            padding: '10px 18px',
+            borderRadius: 10,
+            border: mainSection === 'cash_in_hand' ? '1.5px solid #ca8a04' : '1px solid #cbd5e1',
+            background: mainSection === 'cash_in_hand' ? 'linear-gradient(135deg, #facc15 0%, #eab308 100%)' : '#ffffff',
+            color: mainSection === 'cash_in_hand' ? '#422006' : '#334155',
+            fontSize: 13.5,
+            fontWeight: 800,
+            cursor: 'pointer',
+          }}
+        >
+          💵 Cash in Hand (Approved)
+        </button>
+      </div>
+
+      {mainSection === 'cash_in_hand' ? (
+        <div>
+          <div
+            style={{
+              background: '#ffffff',
+              border: '1px solid #e2e8f0',
+              borderRadius: 14,
+              padding: 16,
+              marginBottom: 16,
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 12,
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {[
+                { key: 'ALL', label: 'All (Customer & Merchant)' },
+                { key: 'MERCHANT', label: 'Merchants' },
+                { key: 'CUSTOMER', label: 'Customers' },
+              ].map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setCashInHandRole(t.key)}
+                  style={{
+                    padding: '7px 14px',
+                    borderRadius: 999,
+                    border: cashInHandRole === t.key ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                    background: cashInHandRole === t.key ? '#2563eb' : '#f8fafc',
+                    color: cashInHandRole === t.key ? '#ffffff' : '#334155',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: 380 }}>
+              <HiOutlineSearch
+                size={16}
+                style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }}
+              />
+              <input
+                type="text"
+                value={cashInHandSearch}
+                onChange={(e) => setCashInHandSearch(e.target.value)}
+                placeholder="Search by Login ID, name, email, phone..."
+                style={{
+                  width: '100%',
+                  padding: '8px 12px 8px 36px',
+                  borderRadius: 9,
+                  border: '1px solid #cbd5e1',
+                  fontSize: 13,
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+          </div>
+
+          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, overflow: 'hidden' }}>
+            {cashInHandLoading ? (
+              <div style={{ padding: 48, display: 'flex', justifyContent: 'center' }}>
+                <CircularSpinner />
+              </div>
+            ) : filteredCashInHandItems.length === 0 ? (
+              <div style={{ padding: 48, textAlign: 'center', color: '#64748b' }}>
+                <HiOutlineCash size={38} style={{ opacity: 0.45, marginBottom: 8 }} />
+                <div style={{ fontSize: 15, fontWeight: 700, color: '#334155' }}>No approved Cash in Hand registrations found</div>
+              </div>
+            ) : (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left' }}>
+                      <th style={{ padding: '12px 14px', fontWeight: 800, color: '#475569', fontSize: 11.5 }}>LOGIN ID</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 800, color: '#475569', fontSize: 11.5 }}>USER / STORE</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 800, color: '#475569', fontSize: 11.5 }}>TYPE</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 800, color: '#475569', fontSize: 11.5 }}>PLAN / AMOUNT</th>
+                      <th style={{ padding: '12px 14px', fontWeight: 800, color: '#475569', fontSize: 11.5 }}>STATUS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredCashInHandItems.map((row) => (
+                      <tr key={row.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '12px 14px', fontFamily: 'monospace', fontWeight: 800, color: '#2563eb' }}>
+                          {row.loginId}
+                        </td>
+                        <td style={{ padding: '12px 14px' }}>
+                          <div style={{ fontWeight: 800, color: '#0f172a' }}>{row.name}</div>
+                          <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                            {row.email}{row.phone ? ` • ${row.phone}` : ''}
+                          </div>
+                        </td>
+                        <td style={{ padding: '12px 14px' }}>
+                          <span
+                            style={{
+                              padding: '3px 9px',
+                              borderRadius: 999,
+                              fontSize: 11.5,
+                              fontWeight: 800,
+                              background: row.roleType === 'MERCHANT' ? '#eff6ff' : '#f3e8ff',
+                              color: row.roleType === 'MERCHANT' ? '#1d4ed8' : '#6b21a8',
+                            }}
+                          >
+                            {row.roleType === 'MERCHANT' ? 'Merchant' : 'Customer'}
+                          </span>
+                        </td>
+                        <td style={{ padding: '12px 14px' }}>
+                          <div style={{ fontWeight: 700, color: '#0f172a' }}>{row.planName}</div>
+                          {row.amount !== null && row.amount !== undefined && (
+                            <div style={{ fontSize: 12, fontWeight: 800, color: '#059669' }}>
+                              ₹{Number(row.amount).toLocaleString('en-IN')}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ padding: '12px 14px' }}>
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '4px 10px',
+                              borderRadius: 999,
+                              fontSize: 11.5,
+                              fontWeight: 800,
+                              background: '#fef3c7',
+                              color: '#92400e',
+                              border: '1px solid #fde68a',
+                            }}
+                          >
+                            <HiCheckCircle size={13} color="#16a34a" />
+                            <span>Approved • Cash in Hand</span>
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
 
       {/* Quick Summary Cards */}
       <div
@@ -730,6 +997,8 @@ export default function CashTransactions() {
           </div>
         </div>
       </div>
+        </>
+      )}
 
       {/* Transaction Details Modal */}
       {selectedTx && (

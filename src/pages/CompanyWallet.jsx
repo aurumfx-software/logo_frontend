@@ -74,7 +74,9 @@ export default function CompanyWallet() {
   const [withdrawalsPage, setWithdrawalsPage] = useState(1);
   const [withdrawalsPageSize] = useState(15);
   const [withdrawalsTotalPages, setWithdrawalsTotalPages] = useState(1);
-  const [withdrawalsStatusFilter, setWithdrawalsStatusFilter] = useState('ALL');
+  const [withdrawalsStatusFilter, setWithdrawalsStatusFilter] = useState('PENDING');
+  const [withdrawalsRoleFilter, setWithdrawalsRoleFilter] = useState('ALL');
+  const [withdrawalsSearch, setWithdrawalsSearch] = useState('');
   const [sendingTxGroupId, setSendingTxGroupId] = useState(null);
   const [rejectingTxGroupId, setRejectingTxGroupId] = useState(null);
 
@@ -201,9 +203,9 @@ export default function CompanyWallet() {
       try {
         if (activeTab === 'received') {
           const res = await fetchAdminWithdrawals({
-            status: withdrawalsStatusFilter || 'ALL',
-            page: targetWithdrawalsPage,
-            pageSize: withdrawalsPageSize,
+            status: 'ALL',
+            page: 1,
+            pageSize: 100,
           });
           const list = Array.isArray(res?.data)
             ? res.data
@@ -211,19 +213,17 @@ export default function CompanyWallet() {
           setWithdrawalsData(list);
           const totalCount = res?.total ?? list.length;
           setWithdrawalsTotal(totalCount);
-          setWithdrawalsPage(res?.page ?? targetWithdrawalsPage);
-          setWithdrawalsTotalPages(Math.max(1, Math.ceil(totalCount / withdrawalsPageSize)));
-          if (withdrawalsStatusFilter === 'ALL' || withdrawalsStatusFilter === 'PENDING') {
-            const pendingList = list.filter((w) => String(w.status || '').toUpperCase() === 'PENDING');
-            updatePendingWithdrawalsCount(pendingList.length);
-            const pendingSum = pendingList.reduce(
-              (acc, curr) => acc + (Number(curr.amount || curr.requested_amount) || 0),
-              0
-            );
-            setTotalReceived(
-              pendingSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-            );
-          }
+          setWithdrawalsPage(1);
+          setWithdrawalsTotalPages(1);
+          const pendingList = list.filter((w) => String(w.status || '').toUpperCase() === 'PENDING');
+          updatePendingWithdrawalsCount(pendingList.length);
+          const pendingSum = pendingList.reduce(
+            (acc, curr) => acc + (Number(curr.amount || curr.requested_amount) || 0),
+            0
+          );
+          setTotalReceived(
+            pendingSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+          );
         } else if (activeTab === 'commission') {
           const res = await fetchPlatformLedgerTransactions(targetLedgerPage, ledgerPageSize);
           const list = Array.isArray(res?.data)
@@ -725,6 +725,26 @@ export default function CompanyWallet() {
     const sum = cashSendEntries.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
     return sum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }, [cashSendEntries]);
+
+  // Filtered Withdrawals for Pending vs Approved History, Role (Customer/Merchant), and ID/Name search
+  const filteredWithdrawalsData = React.useMemo(() => {
+    const q = withdrawalsSearch.trim().toLowerCase();
+    return (Array.isArray(withdrawalsData) ? withdrawalsData : []).filter((w) => {
+      const st = String(w.status || '').toUpperCase();
+      if (withdrawalsStatusFilter === 'PENDING' && st !== 'PENDING') return false;
+      if (withdrawalsStatusFilter === 'COMPLETED' && st !== 'COMPLETED' && st !== 'SENT') return false;
+      if (withdrawalsStatusFilter === 'REJECTED' && st !== 'REJECTED' && st !== 'FAILED') return false;
+
+      const roleVal = String(w.user_role || w.role || 'customer').toUpperCase();
+      if (withdrawalsRoleFilter !== 'ALL' && roleVal !== withdrawalsRoleFilter) return false;
+
+      if (q) {
+        const hay = `${w.user_login_id || ''} ${w.user_code || ''} ${w.user_id || ''} ${w.account_holder_name || ''} ${w.user_name || ''} ${w.user_phone || ''} ${w.user_email || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [withdrawalsData, withdrawalsStatusFilter, withdrawalsRoleFilter, withdrawalsSearch]);
 
   // Remaining Pending Withdrawal Payouts (automatically deducted as requests are approved/rejected)
   const totalReceivedForWithdrawals = React.useMemo(() => {
@@ -1549,39 +1569,73 @@ export default function CompanyWallet() {
             )}
 
             {activeTab === 'received' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span
-                  style={{
-                    fontSize: 12,
-                    color: 'var(--text-secondary)',
-                    fontWeight: 600,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                  }}
-                >
-                  <HiOutlineFilter style={{ fontSize: 14 }} /> Status:
-                </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {/* Separate Table Tabs: Pending vs Approved History */}
+                <div style={{ display: 'inline-flex', background: '#F1F5F9', padding: 3, borderRadius: 9, border: '1px solid #E2E8F0' }}>
+                  {[
+                    { key: 'PENDING', label: `Pending (${withdrawalsData.filter((w) => String(w.status || '').toUpperCase() === 'PENDING').length})` },
+                    { key: 'COMPLETED', label: `Approved History (${withdrawalsData.filter((w) => ['COMPLETED', 'SENT'].includes(String(w.status || '').toUpperCase())).length})` },
+                    { key: 'REJECTED', label: 'Rejected' },
+                  ].map((tab) => {
+                    const active = withdrawalsStatusFilter === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => setWithdrawalsStatusFilter(tab.key)}
+                        style={{
+                          padding: '5px 11px',
+                          borderRadius: 7,
+                          border: 'none',
+                          background: active ? '#059669' : 'transparent',
+                          color: active ? '#FFFFFF' : '#475569',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Role Filter: Customer / Merchant */}
                 <select
-                  value={withdrawalsStatusFilter}
-                  onChange={(e) => setWithdrawalsStatusFilter(e.target.value)}
+                  value={withdrawalsRoleFilter}
+                  onChange={(e) => setWithdrawalsRoleFilter(e.target.value)}
                   className="input-select"
                   style={{
-                    padding: '6px 12px',
+                    padding: '6px 10px',
                     borderRadius: 8,
-                    fontSize: 13,
-                    border: '1px solid var(--border-light, #CBD5E1)',
-                    background: 'var(--card-bg, #FFFFFF)',
-                    color: 'var(--text, #0F172A)',
+                    fontSize: 12.5,
+                    border: '1px solid #CBD5E1',
+                    background: '#FFFFFF',
+                    color: '#0F172A',
                     fontWeight: 600,
                     cursor: 'pointer',
                   }}
                 >
-                  <option value="ALL">All Withdrawals</option>
-                  <option value="PENDING">Pending Payout</option>
-                  <option value="COMPLETED">Approved</option>
-                  <option value="REJECTED">Rejected</option>
+                  <option value="ALL">All (Customer &amp; Merchant)</option>
+                  <option value="CUSTOMER">Customers Only</option>
+                  <option value="MERCHANT">Merchants Only</option>
                 </select>
+
+                {/* ID / Name Search */}
+                <input
+                  type="text"
+                  value={withdrawalsSearch}
+                  onChange={(e) => setWithdrawalsSearch(e.target.value)}
+                  placeholder="Search by ID, name, phone..."
+                  style={{
+                    padding: '6px 11px',
+                    borderRadius: 8,
+                    fontSize: 12.5,
+                    border: '1px solid #CBD5E1',
+                    background: '#FFFFFF',
+                    minWidth: 190,
+                  }}
+                />
               </div>
             )}
           </div>
@@ -1614,7 +1668,7 @@ export default function CompanyWallet() {
           !tableError &&
           ((activeTab === 'added_fund' && addedFundEntries.length === 0) ||
             (activeTab === 'commission' && commissionRows.length === 0) ||
-            (activeTab === 'received' && withdrawalsData.length === 0) ||
+            (activeTab === 'received' && filteredWithdrawalsData.length === 0) ||
             (activeTab === 'cash_send' && cashSendEntries.length === 0)) && (
             <div style={{ padding: '60px 20px', textAlign: 'center', color: 'var(--text-secondary)' }}>
               <HiOutlineCash style={{ fontSize: 44, color: '#CBD5E1', marginBottom: 12 }} />
@@ -1965,11 +2019,12 @@ export default function CompanyWallet() {
         )}
 
         {/* ── TABLE 3: RECEIVED WITHDRAWAL PAYOUT REQUESTS ── */}
-        {!tableLoading && !tableError && activeTab === 'received' && withdrawalsData.length > 0 && (
+        {!tableLoading && !tableError && activeTab === 'received' && filteredWithdrawalsData.length > 0 && (
           <div className="table-container">
             <table className="data-table">
               <thead>
                 <tr>
+                  <th>ID</th>
                   <th>Beneficiary User / Merchant</th>
                   <th style={{ textAlign: 'right' }}>Requested Amount</th>
                   <th>Bank / Payment Details</th>
@@ -1980,13 +2035,15 @@ export default function CompanyWallet() {
                 </tr>
               </thead>
               <tbody>
-                {withdrawalsData.map((w) => {
+                {filteredWithdrawalsData.map((w) => {
                   const statusUpper = (w.status || '').toUpperCase();
                   const isPending = statusUpper === 'PENDING';
                   const isCompleted = statusUpper === 'COMPLETED' || statusUpper === 'SENT';
                   const isRejected = statusUpper === 'REJECTED' || statusUpper === 'FAILED';
                   const isSendingThis = sendingTxGroupId === (w.transaction_group_id || w.id);
                   const isRejectingThis = rejectingTxGroupId === (w.transaction_group_id || w.id);
+                  const roleLabel = String(w.user_role || w.role || 'customer').toUpperCase();
+                  const displayId = w.user_login_id || w.user_code || `USR_${w.user_id}`;
 
                   const dateStr = w.created_at
                     ? new Date(w.created_at).toLocaleString('en-IN', {
@@ -2001,25 +2058,28 @@ export default function CompanyWallet() {
                   return (
                     <tr key={w.id || w.transaction_group_id}>
                       <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: 12.5, color: '#2563EB' }}>
+                          {displayId}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                           <span style={{ fontWeight: 700, color: 'var(--text, #0F172A)' }}>
                             {w.account_holder_name || w.user_name || w.name || 'User'}
                           </span>
-                          {w.role && (
-                            <span
-                              style={{
-                                fontSize: 10,
-                                fontWeight: 800,
-                                textTransform: 'uppercase',
-                                padding: '1px 6px',
-                                borderRadius: 4,
-                                backgroundColor: String(w.role).toUpperCase() === 'MERCHANT' ? '#EFF6FF' : '#F1F5F9',
-                                color: String(w.role).toUpperCase() === 'MERCHANT' ? '#2563EB' : '#475569',
-                              }}
-                            >
-                              {String(w.role)}
-                            </span>
-                          )}
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 800,
+                              textTransform: 'uppercase',
+                              padding: '2px 7px',
+                              borderRadius: 5,
+                              backgroundColor: roleLabel === 'MERCHANT' ? '#EFF6FF' : '#F3E8FF',
+                              color: roleLabel === 'MERCHANT' ? '#1D4ED8' : '#6B21A8',
+                            }}
+                          >
+                            {roleLabel === 'MERCHANT' ? 'Merchant' : 'Customer'}
+                          </span>
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--text-secondary, #64748B)', marginTop: 2 }}>
                           {w.user_phone ? `📞 ${w.user_phone}` : ''}

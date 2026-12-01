@@ -668,35 +668,6 @@ export default function Customers() {
         }}
       >
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
-          {/* Search Input */}
-          <div style={{ flex: '1 1 260px', position: 'relative' }}>
-            <HiOutlineSearch
-              style={{
-                position: 'absolute',
-                left: 14,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                color: '#64748B',
-                fontSize: 18,
-              }}
-            />
-            <input
-              type="text"
-              placeholder="Search by customer name, phone, email, place..."
-              className="form-input"
-              style={{
-                paddingLeft: 42,
-                borderRadius: 10,
-                border: '1.5px solid #E2E8F0',
-                background: '#F8FAFC',
-                fontSize: 14,
-                height: 42,
-              }}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-
           {/* District Dropdown with Location Icon */}
           <div
             style={{
