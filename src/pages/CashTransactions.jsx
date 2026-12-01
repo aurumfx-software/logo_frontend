@@ -6,6 +6,7 @@ import {
   HiOutlineChevronLeft,
   HiOutlineChevronRight,
   HiOutlineCheckCircle,
+  HiCheckCircle,
   HiOutlineClock,
   HiOutlineExclamationCircle,
   HiOutlineClipboardCopy,
@@ -66,6 +67,35 @@ export default function CashTransactions() {
   const [error, setError] = useState('');
   const [copiedKey, setCopiedKey] = useState('');
   const [selectedTx, setSelectedTx] = useState(null);
+  const [verifiedMap, setVerifiedMap] = useState(() => {
+    try {
+      const saved = localStorage.getItem('admin_verified_razorpay_txs');
+      return saved ? JSON.parse(saved) : {};
+    } catch (_) {
+      return {};
+    }
+  });
+
+  const getTxVerifyKey = (tx) =>
+    String(tx?.razorpay_order_id || `${tx?.payment_type || 'TX'}-${tx?.id || ''}`);
+
+  const handleVerifyTx = (tx) => {
+    const key = getTxVerifyKey(tx);
+    if (!key || verifiedMap[key]) return;
+    const label = tx.user_name || tx.merchant_business_name || `Transaction #${tx.id}`;
+    const amtLabel = formatMoney(tx.amount, tx.currency);
+    const confirmed = window.confirm(
+      `Confirm verification for ${amtLabel} (${label})?`
+    );
+    if (!confirmed) return;
+    setVerifiedMap((prev) => {
+      const next = { ...prev, [key]: true };
+      try {
+        localStorage.setItem('admin_verified_razorpay_txs', JSON.stringify(next));
+      } catch (_) {}
+      return next;
+    });
+  };
 
   const handleCopy = (text, key) => {
     if (!text) return;
@@ -134,7 +164,7 @@ export default function CashTransactions() {
   const pageFailedCount = items.filter((t) => String(t.status || '').toUpperCase() === 'FAILED').length;
 
   return (
-    <div style={{ padding: '20px 24px', maxWidth: 1400, margin: '0 auto' }}>
+    <div style={{ width: '100%' }}>
       <PageHeader
         title="Cash Transactions"
         subtitle="All Razorpay subscription and wallet top-up transactions (Paid, Pending & Failed)"
@@ -421,6 +451,7 @@ export default function CashTransactions() {
                     color: '#334155',
                     border: '#cbd5e1',
                   };
+                  const isVerified = !!verifiedMap[getTxVerifyKey(tx)];
 
                   return (
                     <tr key={`${typeKey}-${tx.id}-${tx.razorpay_order_id}`} style={{ borderBottom: '1px solid #f1f5f9' }}>
@@ -475,8 +506,16 @@ export default function CashTransactions() {
                       </td>
 
                       <td style={{ padding: '12px 14px', whiteSpace: 'nowrap' }}>
-                        <div style={{ fontSize: 15, fontWeight: 900, color: '#0f172a' }}>
-                          {formatMoney(tx.amount, tx.currency)}
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 15, fontWeight: 900, color: '#0f172a' }}>
+                          <span>{formatMoney(tx.amount, tx.currency)}</span>
+                          {isVerified && (
+                            <HiCheckCircle
+                              size={17}
+                              color="#16a34a"
+                              title="Verified by Admin"
+                              style={{ flexShrink: 0 }}
+                            />
+                          )}
                         </div>
                         <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>{tx.currency || 'INR'}</div>
                       </td>
@@ -517,7 +556,7 @@ export default function CashTransactions() {
                         )}
                       </td>
 
-                      <td style={{ padding: '12px 14px' }}>
+                      <td style={{ padding: '12px 14px', maxWidth: 230 }}>
                         <span
                           style={{
                             display: 'inline-flex',
@@ -537,33 +576,86 @@ export default function CashTransactions() {
                           <span>{stInfo.label}</span>
                         </span>
                         {tx.failure_reason && (
-                          <div style={{ fontSize: 11, color: '#b91c1c', marginTop: 4, maxWidth: 200 }}>
+                          <div
+                            style={{
+                              fontSize: 11,
+                              color: '#b91c1c',
+                              marginTop: 4,
+                              maxWidth: 220,
+                              wordBreak: 'break-word',
+                              overflowWrap: 'anywhere',
+                              lineHeight: 1.35,
+                            }}
+                          >
                             {tx.failure_reason}
                           </div>
                         )}
                       </td>
 
-                      <td style={{ padding: '12px 14px', textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedTx(tx)}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            padding: '6px 10px',
-                            borderRadius: 8,
-                            border: '1px solid #cbd5e1',
-                            background: '#fff',
-                            color: '#334155',
-                            fontSize: 12,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <HiOutlineEye size={14} />
-                          <span>Details</span>
-                        </button>
+                      <td style={{ padding: '12px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTx(tx)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '6px 10px',
+                              borderRadius: 8,
+                              border: '1px solid #cbd5e1',
+                              background: '#fff',
+                              color: '#334155',
+                              fontSize: 12,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <HiOutlineEye size={14} />
+                            <span>Details</span>
+                          </button>
+
+                          {isVerified ? (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                padding: '6px 10px',
+                                borderRadius: 8,
+                                border: '1px solid #86efac',
+                                background: '#dcfce7',
+                                color: '#15803d',
+                                fontSize: 12,
+                                fontWeight: 800,
+                              }}
+                            >
+                              <HiCheckCircle size={14} />
+                              <span>Verified</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleVerifyTx(tx)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                padding: '6px 11px',
+                                borderRadius: 8,
+                                border: '1px solid #2563eb',
+                                background: '#2563eb',
+                                color: '#ffffff',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <HiOutlineCheckCircle size={14} />
+                              <span>Verify</span>
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
