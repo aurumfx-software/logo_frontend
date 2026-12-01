@@ -25,6 +25,7 @@ import {
 import CircularSpinner from '../components/UI/CircularSpinner';
 import GoogleMapsLocationInput from '../components/UI/GoogleMapsLocationInput';
 import ChangePasswordCard from '../components/UI/ChangePasswordCard';
+import SubscriptionDurationBar from '../components/UI/SubscriptionDurationBar';
 import PromotionImageCropperModal, { PLACEMENT_SPECS } from '../components/UI/PromotionImageCropperModal';
 import VideoAdCropModal from '../components/UI/VideoAdCropModal';
 import CustomerAddProductModal from '../components/products/CustomerAddProductModal';
@@ -3200,6 +3201,11 @@ export default function MerchantPortal() {
                             {subscribed && activeSub?.daysLeft !== null && activeSub?.daysLeft !== undefined ? ` • ${activeSub.daysLeft} days left` : ''}
                           </div>
                         )}
+                        {subscribed && activeSub && (
+                          <div style={{ marginBottom: 10 }}>
+                            <SubscriptionDurationBar sub={activeSub} pkg={pkg} />
+                          </div>
+                        )}
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                           {unlocked.map((item) => (
                             <span
@@ -3679,22 +3685,25 @@ export default function MerchantPortal() {
                     ) : (
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
                         {activePlanSummaryList.map((sub) => (
-                          <div key={sub.id || sub.package_id} style={{ padding: 14, borderRadius: 12, background: '#ffffff', border: '1px solid #6ee7b7', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                            <div>
-                              <div style={{ fontSize: 14.5, fontWeight: 800, color: '#0f172a' }}>{sub.planName}</div>
-                              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#059669', marginTop: 3 }}>
-                                {sub.daysLeft !== null ? `⏳ ${sub.daysLeft} Days Remaining` : 'Active Validity'}
-                                {sub.expires_at ? ` • Expires ${new Date(sub.expires_at).toLocaleDateString('en-IN')}` : ''}
+                          <div key={sub.id || sub.package_id} style={{ padding: 14, borderRadius: 12, background: '#ffffff', border: '1px solid #6ee7b7', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                              <div>
+                                <div style={{ fontSize: 14.5, fontWeight: 800, color: '#0f172a' }}>{sub.planName}</div>
+                                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#059669', marginTop: 3 }}>
+                                  {sub.daysLeft !== null ? `⏳ ${sub.daysLeft} Days Remaining` : 'Active Validity'}
+                                  {sub.expires_at ? ` • Expires ${new Date(sub.expires_at).toLocaleDateString('en-IN')}` : ''}
+                                </div>
                               </div>
+                              <button
+                                type="button"
+                                disabled={subscribingId === (sub.pkg?.id || sub.package_id)}
+                                onClick={() => handleSubscribePlan(sub.pkg, { renew: true })}
+                                style={{ padding: '8px 14px', borderRadius: 9, border: 'none', background: '#059669', color: '#fff', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap' }}
+                              >
+                                {subscribingId === (sub.pkg?.id || sub.package_id) ? 'Extending...' : 'Renew Now'}
+                              </button>
                             </div>
-                            <button
-                              type="button"
-                              disabled={subscribingId === (sub.pkg?.id || sub.package_id)}
-                              onClick={() => handleSubscribePlan(sub.pkg, { renew: true })}
-                              style={{ padding: '8px 14px', borderRadius: 9, border: 'none', background: '#059669', color: '#fff', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap' }}
-                            >
-                              {subscribingId === (sub.pkg?.id || sub.package_id) ? 'Extending...' : 'Renew Now'}
-                            </button>
+                            <SubscriptionDurationBar sub={sub} pkg={sub.pkg} compact />
                           </div>
                         ))}
                       </div>

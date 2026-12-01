@@ -27,6 +27,7 @@ import {
   HiOutlineChevronDown,
   HiOutlineChevronRight,
   HiOutlineShieldCheck,
+  HiOutlineCash,
 } from 'react-icons/hi';
 import { useAuth } from '../../context/AuthContext';
 import { normalizeRole, getRoleDisplayTitle, ROLES, getStaffPermissions } from '../../utils/rbac';
@@ -60,6 +61,7 @@ const ALL_NAV_ITEMS = [
       { key: 'subscribers', path: '/subscribers', icon: HiOutlineShieldCheck, label: 'Subscribers', adminOnly: true },
       { key: 'wallet', path: '/wallet', icon: HiOutlineCreditCard, label: 'Platform Wallet' },
       { key: 'withdrawals', path: '/withdrawals', icon: HiOutlineCreditCard, label: 'Withdrawals', adminOnly: true },
+      { key: 'cash_transactions', path: '/cash-transactions', icon: HiOutlineCash, label: 'Cash Transactions', adminOnly: true },
       { key: 'complaints', path: '/complaints', icon: HiOutlineExclamationCircle, label: 'Complaints' },
       { key: 'content', path: '/content', icon: HiOutlineDocumentText, label: 'Content' },
       { key: 'geography', path: '/geography', icon: HiOutlineGlobe, label: 'Geography' },

@@ -211,5 +211,42 @@ export async function rejectAdminWithdrawal(transactionGroupId, reason = '') {
   return data;
 }
 
+/**
+ * Admin: Fetch paginated Razorpay transactions (subscriptions & wallet top-ups)
+ * GET /api/v1/admin/razorpay/transactions
+ */
+export async function fetchAdminRazorpayTransactions({
+  page = 1,
+  pageSize = 20,
+  search = '',
+  paymentType = '',
+  status = '',
+  createdFrom = '',
+  createdTo = '',
+} = {}) {
+  const params = new URLSearchParams();
+  params.set('page', String(page));
+  params.set('page_size', String(pageSize));
+  if (search && search.trim()) params.set('search', search.trim());
+  if (paymentType && paymentType !== 'ALL') params.set('payment_type', paymentType);
+  if (status && status !== 'ALL') params.set('status', status);
+  if (createdFrom) params.set('created_from', createdFrom);
+  if (createdTo) params.set('created_to', createdTo);
+
+  const response = await apiFetch(`/api/v1/admin/razorpay/transactions?${params.toString()}`);
+  const json = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(json.detail || json.message || 'Failed to load Razorpay transactions');
+  }
+  const items = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
+  const meta = json?.meta || {
+    page,
+    page_size: pageSize,
+    total_items: items.length,
+    total_pages: 1,
+  };
+  return { items, meta };
+}
+
 
 

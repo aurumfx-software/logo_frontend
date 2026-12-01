@@ -24,6 +24,7 @@ import {
   HiLockClosed,
 } from 'react-icons/hi';
 import GoogleMapsLocationInput from './UI/GoogleMapsLocationInput';
+import SubscriptionDurationBar from './UI/SubscriptionDurationBar';
 import {
   getStatesList,
   getDistrictsForState,
@@ -2455,6 +2456,7 @@ export default function MobileAccountModal({
                           )}
                           {activeSub ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                              <SubscriptionDurationBar sub={activeSub} pkg={pkg} compact />
                               <button
                                 type="button"
                                 disabled

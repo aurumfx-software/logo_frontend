@@ -30,6 +30,7 @@ import Products from './pages/Products';
 import SellerPortal from './pages/SellerPortal';
 import CompanyWallet from './pages/CompanyWallet';
 import Withdrawals from './pages/Withdrawals';
+import CashTransactions from './pages/CashTransactions';
 import Subscriptions from './pages/Subscriptions';
 import Subscribers from './pages/Subscribers';
 import Customers from './pages/Customers';
@@ -268,6 +269,14 @@ function AppRoutes() {
           element={
             <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]}>
               <Withdrawals />
+            </RoleProtectedRoute>
+          }
+        />
+        <Route
+          path="/cash-transactions"
+          element={
+            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+              <CashTransactions />
             </RoleProtectedRoute>
           }
         />
