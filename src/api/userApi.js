@@ -213,9 +213,12 @@ export async function fetchUsersList(filters = {}) {
     return {
       id: idStr,
       rawId: rawId,
+      login_id: u.login_id || null,
+      user_code: u.user_code || null,
       name,
       email: u.email || 'N/A',
       phone: u.phone || u.phone_number || u.mobile || 'N/A',
+      district: u.district || '',
       city:
         u.city ||
         (u.address && u.address.toLowerCase() !== 'user' ? u.address : null) ||
