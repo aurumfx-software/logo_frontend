@@ -1023,12 +1023,13 @@ export default function MobileAccountModal({
           style={{
             background: 'linear-gradient(135deg, #3B82F6 0%, #2563EB 55%, #1E40AF 100%)',
             color: '#FFFFFF',
-            padding: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? '18px 24px' : '18px 22px',
+            padding: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? '10px 18px' : '16px 20px',
             flexShrink: 0,
+            boxSizing: 'border-box',
           }}
         >
-          <div style={{ maxWidth: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? 960 : '100%', margin: '0 auto' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+          <div style={{ maxWidth: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? 920 : '100%', margin: '0 auto', width: '100%' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               {section !== 'hub' && (
                 <button
@@ -1092,7 +1093,7 @@ export default function MobileAccountModal({
             </button>
           </div>
 
-          <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>
+          <h2 style={{ margin: 0, fontSize: 'clamp(16px, 2vw, 18.5px)', fontWeight: 800, lineHeight: 1.25 }}>
             {section === 'hub'
               ? customerUser
                 ? customerUser.name || 'Customer Account'
@@ -1151,23 +1152,27 @@ export default function MobileAccountModal({
         {/* Scrollable Modal Body */}
         <div
           style={{
-            padding: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? '24px 20px 36px' : '18px 22px',
+            padding: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? 'clamp(10px, 2vw, 20px) clamp(10px, 2vw, 20px) 28px' : '18px 22px',
             overflowY: 'auto',
+            overflowX: 'hidden',
             flex: 1,
             background: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? '#F1F5F9' : '#FFFFFF',
+            boxSizing: 'border-box',
           }}
         >
           <div
             style={
               (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register')
                 ? {
-                    maxWidth: section === 'customer-auth' ? 560 : 960,
+                    width: '100%',
+                    maxWidth: section === 'customer-auth' ? 540 : 920,
                     margin: '0 auto',
                     background: '#FFFFFF',
-                    borderRadius: 18,
-                    padding: '22px 24px',
+                    borderRadius: 16,
+                    padding: 'clamp(14px, 2.5vw, 22px)',
                     border: '1px solid #E2E8F0',
                     boxShadow: '0 8px 28px rgba(15, 23, 42, 0.06)',
+                    boxSizing: 'border-box',
                   }
                 : undefined
             }
@@ -1707,7 +1712,7 @@ export default function MobileAccountModal({
                       style={inputStyle}
                     />
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 8 }}>
                     <div>
                       <label style={labelStyle}>District *</label>
                       <select
@@ -1976,7 +1981,7 @@ export default function MobileAccountModal({
 
               {merchantTab === 'register' && (
                 <form onSubmit={handleMerchantRegisterSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 10 }}>
                     <div>
                       <label style={labelStyle}>Merchant / Store Name *</label>
                       <input
@@ -2084,7 +2089,7 @@ export default function MobileAccountModal({
                       </button>
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 10 }}>
                       <div>
                         <label style={labelStyle}>State</label>
                         <select
@@ -2182,7 +2187,7 @@ export default function MobileAccountModal({
                     />
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 10 }}>
                     <div>
                       <label style={labelStyle}>Website</label>
                       <input
@@ -2226,7 +2231,7 @@ export default function MobileAccountModal({
                   </div>
 
                   {/* Passwords */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 10 }}>
                     <div>
                       <label style={labelStyle}>Password (min 8 chars) *</label>
                       <div style={{ position: 'relative' }}>

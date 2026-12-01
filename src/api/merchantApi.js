@@ -524,6 +524,7 @@ export async function fetchRegistrationRequests(filters = {}) {
           active_subscriptions: Array.isArray(m.active_subscriptions) ? m.active_subscriptions : [],
           subscription_plan_name: m.subscription_plan_name || null,
           subscription_amount_paid: m.subscription_amount_paid !== undefined && m.subscription_amount_paid !== null ? Number(m.subscription_amount_paid) : null,
+          accepts_cash_in_hand: Boolean(m.accepts_cash_in_hand),
           merchant_grants: m.merchant_grants || {},
           login_id: m.login_id || m.linked_user?.login_id || m.user?.login_id || null,
           latitude: m.latitude ?? null,

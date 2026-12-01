@@ -405,23 +405,42 @@ export default function RegistrationRequests() {
           : [];
         const planTitle = val || row.raw?.subscription_plan_name || subs.map((s) => s.package_name).filter(Boolean).join(', ');
         const paidAmt = row.subscription_amount_paid ?? row.raw?.subscription_amount_paid ?? subs[0]?.amount_paid;
-        if (!planTitle) {
-          return (
-            <span style={{ fontSize: 11.5, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#FEF3C7', color: '#92400E' }}>
-              No Plan
-            </span>
-          );
-        }
+        const isCashInHand = Boolean(
+          row.accepts_cash_in_hand ||
+            row.raw?.accepts_cash_in_hand ||
+            subs.some((s) => String(s.payment_reference || '').toUpperCase().startsWith('CASH_IN_HAND'))
+        );
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontSize: 12, fontWeight: 800, color: '#065F46', background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '2px 8px', borderRadius: 6, display: 'inline-block', width: 'fit-content' }}>
-              {planTitle}
-            </span>
-            {paidAmt !== null && paidAmt !== undefined && (
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#2563EB' }}>
-                Paid: ₹{Number(paidAmt).toLocaleString('en-IN')}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            {planTitle ? (
+              <span style={{ fontSize: 12, fontWeight: 800, color: '#065F46', background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '2px 8px', borderRadius: 6, display: 'inline-block', width: 'fit-content' }}>
+                {planTitle}
+              </span>
+            ) : (
+              <span style={{ fontSize: 11.5, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: '#FEF3C7', color: '#92400E', width: 'fit-content' }}>
+                No Plan
               </span>
             )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+              <span
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 800,
+                  padding: '2px 7px',
+                  borderRadius: 6,
+                  background: isCashInHand ? '#FEF3C7' : '#EFF6FF',
+                  color: isCashInHand ? '#92400E' : '#1D4ED8',
+                  border: isCashInHand ? '1px solid #FDE68A' : '1px solid #BFDBFE',
+                }}
+              >
+                {isCashInHand ? '💵 Cash in Hand' : '💳 Online Payment'}
+              </span>
+              {!isCashInHand && paidAmt !== null && paidAmt !== undefined && (
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#2563EB' }}>
+                  ₹{Number(paidAmt).toLocaleString('en-IN')}
+                </span>
+              )}
+            </div>
           </div>
         );
       },
@@ -1486,6 +1505,11 @@ export default function RegistrationRequests() {
               const isApproved =
                 (selectedRequest.status || '').toLowerCase() === 'approved' ||
                 (selectedRequest.status || '').toLowerCase() === 'active';
+              const isCashInHand = Boolean(
+                selectedRequest.accepts_cash_in_hand ||
+                  selectedRequest.raw?.accepts_cash_in_hand ||
+                  subs.some((s) => String(s.payment_reference || '').toUpperCase().startsWith('CASH_IN_HAND'))
+              );
               return (
                 <div
                   style={{
@@ -1505,6 +1529,20 @@ export default function RegistrationRequests() {
                         {planName || 'No Subscription Plan Recorded'}
                       </div>
                     </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: 999,
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          background: isCashInHand ? '#FEF3C7' : '#DBEAFE',
+                          color: isCashInHand ? '#92400E' : '#1E40AF',
+                          border: isCashInHand ? '1px solid #FDE68A' : '1px solid #93C5FD',
+                        }}
+                      >
+                        {isCashInHand ? '💵 Cash in Hand' : '💳 Online Payment'}
+                      </span>
                     {planName && (
                       <span
                         style={{
@@ -1519,6 +1557,7 @@ export default function RegistrationRequests() {
                         {isApproved ? 'Features Active ✓' : 'Features Unlock on Approval'}
                       </span>
                     )}
+                    </div>
                   </div>
 
                   {subs.map((sub, idx) => (
