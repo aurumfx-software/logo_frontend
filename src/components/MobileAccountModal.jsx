@@ -174,6 +174,7 @@ export default function MobileAccountModal({
   const [custRegPassword, setCustRegPassword] = useState('');
   const [custRegDistrict, setCustRegDistrict] = useState('Ernakulam');
   const [custRegCity, setCustRegCity] = useState('Kochi');
+  const [custRegCashInHand, setCustRegCashInHand] = useState(false);
   const [detectingLoc, setDetectingLoc] = useState(false);
 
   const [custResetEmail, setCustResetEmail] = useState('');
@@ -222,6 +223,7 @@ export default function MobileAccountModal({
     instagram: '',
     facebook: '',
     youtube: '',
+    accepts_cash_in_hand: false,
   });
   const [merchPhotos, setMerchPhotos] = useState(['', '', '', '']);
   const [uploadingMedia, setUploadingMedia] = useState(false);
@@ -514,6 +516,7 @@ export default function MobileAccountModal({
         password: custRegPassword.trim(),
         district: custRegDistrict,
         city: custRegCity.trim() || custRegDistrict,
+        cash_in_hand: Boolean(custRegCashInHand),
       });
       const userObj = res.user || res.customer || getStoredCustomerUser();
       setCustomerUser(userObj);
@@ -780,8 +783,8 @@ export default function MobileAccountModal({
     }
   };
 
-  const handleMerchantRegisterSubmit = async (e) => {
-    e.preventDefault();
+  const handleMerchantRegisterSubmit = async (e, { cashInHand = false } = {}) => {
+    if (e && e.preventDefault) e.preventDefault();
     setError('');
     const storeName = merchReg.business_name.trim();
     const cleanPhone = merchReg.phone_number.replace(/[^0-9]/g, '');
@@ -803,69 +806,71 @@ export default function MobileAccountModal({
     const planPrice = Number(selectedRegPkg.price ?? selectedRegPkg.amount ?? 0);
     setLoading(true);
     try {
-      const regOrder = await createMerchantRegistrationOrder({
-        email: cleanEmail,
-        phone_number: cleanPhone,
-        business_name: storeName,
-        package_id: selectedRegPkg.id,
-        package_code: selectedRegPkg.code,
-      });
+      let paymentProof = {};
+      if (!cashInHand) {
+        const regOrder = await createMerchantRegistrationOrder({
+          email: cleanEmail,
+          phone_number: cleanPhone,
+          business_name: storeName,
+          package_id: selectedRegPkg.id,
+          package_code: selectedRegPkg.code,
+        });
 
-      let paymentProof = null;
-      const oid = String(regOrder?.razorpay_order_id || '');
-      if (planPrice <= 0 || oid.startsWith('order_free_mreg_')) {
-        paymentProof = {
-          razorpay_order_id: oid || `order_free_mreg_${selectedRegPkg.id}`,
-          razorpay_payment_id: `pay_free_${selectedRegPkg.code || selectedRegPkg.id}`,
-          razorpay_signature: 'free_plan_signature',
-        };
-      } else if (oid.startsWith('order_dev_')) {
-        paymentProof = {
-          razorpay_order_id: oid,
-          razorpay_payment_id: `pay_dev_mreg_${Date.now()}`,
-          razorpay_signature: 'dev_signature_ok',
-        };
-      } else {
-        if (!window.Razorpay) {
-          await new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-            script.onload = resolve;
-            script.onerror = () => reject(new Error('Failed to load Razorpay checkout SDK'));
-            document.body.appendChild(script);
+        const oid = String(regOrder?.razorpay_order_id || '');
+        if (planPrice <= 0 || oid.startsWith('order_free_mreg_')) {
+          paymentProof = {
+            razorpay_order_id: oid || `order_free_mreg_${selectedRegPkg.id}`,
+            razorpay_payment_id: `pay_free_${selectedRegPkg.code || selectedRegPkg.id}`,
+            razorpay_signature: 'free_plan_signature',
+          };
+        } else if (oid.startsWith('order_dev_')) {
+          paymentProof = {
+            razorpay_order_id: oid,
+            razorpay_payment_id: `pay_dev_mreg_${Date.now()}`,
+            razorpay_signature: 'dev_signature_ok',
+          };
+        } else {
+          if (!window.Razorpay) {
+            await new Promise((resolve, reject) => {
+              const script = document.createElement('script');
+              script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+              script.onload = resolve;
+              script.onerror = () => reject(new Error('Failed to load Razorpay checkout SDK'));
+              document.body.appendChild(script);
+            });
+          }
+          paymentProof = await new Promise((resolve, reject) => {
+            const rzp = new window.Razorpay({
+              key: regOrder.razorpay_key_id,
+              amount: regOrder.amount_paise || Math.round(planPrice * 100),
+              currency: regOrder.currency || 'INR',
+              name: 'Logo Kerala',
+              description: `${selectedRegPkg.name} — Merchant Registration`,
+              order_id: oid,
+              prefill: {
+                name: merchReg.owner_name.trim() || storeName,
+                email: cleanEmail,
+                contact: cleanPhone,
+              },
+              theme: { color: '#2563EB' },
+              handler: (rsp) =>
+                resolve({
+                  razorpay_order_id: rsp.razorpay_order_id || oid,
+                  razorpay_payment_id: rsp.razorpay_payment_id,
+                  razorpay_signature: rsp.razorpay_signature || 'verified_sdk_sig',
+                }),
+              modal: {
+                ondismiss: () =>
+                  reject(
+                    new Error(
+                      `Subscription payment for "${selectedRegPkg.name}" is required to submit your registration request.`
+                    )
+                  ),
+              },
+            });
+            rzp.open();
           });
         }
-        paymentProof = await new Promise((resolve, reject) => {
-          const rzp = new window.Razorpay({
-            key: regOrder.razorpay_key_id,
-            amount: regOrder.amount_paise || Math.round(planPrice * 100),
-            currency: regOrder.currency || 'INR',
-            name: 'Logo Kerala',
-            description: `${selectedRegPkg.name} — Merchant Registration`,
-            order_id: oid,
-            prefill: {
-              name: merchReg.owner_name.trim() || storeName,
-              email: cleanEmail,
-              contact: cleanPhone,
-            },
-            theme: { color: '#2563EB' },
-            handler: (rsp) =>
-              resolve({
-                razorpay_order_id: rsp.razorpay_order_id || oid,
-                razorpay_payment_id: rsp.razorpay_payment_id,
-                razorpay_signature: rsp.razorpay_signature || 'verified_sdk_sig',
-              }),
-            modal: {
-              ondismiss: () =>
-                reject(
-                  new Error(
-                    `Subscription payment for "${selectedRegPkg.name}" is required to submit your registration request.`
-                  )
-                ),
-            },
-          });
-          rzp.open();
-        });
       }
 
       const onbRes = await onboardMerchant({
@@ -903,6 +908,7 @@ export default function MobileAccountModal({
         merchant_videos: [],
         package_id: selectedRegPkg.id,
         package_code: selectedRegPkg.code,
+        accepts_cash_in_hand: cashInHand ? true : Boolean(merchReg.accepts_cash_in_hand),
         status: 'PENDING',
         ...paymentProof,
       });
@@ -992,7 +998,7 @@ export default function MobileAccountModal({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 16,
+        padding: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? 0 : 16,
         overflowY: 'auto',
       }}
       onClick={onClose}
@@ -1000,10 +1006,11 @@ export default function MobileAccountModal({
       <div
         style={{
           background: '#FFFFFF',
-          borderRadius: 22,
+          borderRadius: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? 0 : 22,
           width: '100%',
-          maxWidth: section === 'merchant-auth' && merchantTab === 'register' ? 760 : 480,
-          maxHeight: '92vh',
+          maxWidth: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? '100vw' : 480,
+          height: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? '100vh' : 'auto',
+          maxHeight: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? '100vh' : '92vh',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -1723,6 +1730,29 @@ export default function MobileAccountModal({
                     <HiLocationMarker size={15} />
                     <span>{detectingLoc ? 'Detecting GPS...' : 'Auto-Detect GPS Location'}</span>
                   </button>
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      border: '1px solid #CBD5E1',
+                      background: '#F8FAFC',
+                      cursor: 'pointer',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: '#0F172A',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={custRegCashInHand}
+                      onChange={(e) => setCustRegCashInHand(e.target.checked)}
+                      style={{ width: 16, height: 16, accentColor: '#2563EB' }}
+                    />
+                    <span>Cash in hand (Preferred payment option)</span>
+                  </label>
                   <button type="submit" disabled={loading} style={primaryBtnStyle}>
                     {loading ? 'Subscribing...' : 'Subscribe & Create Customer Account'}
                   </button>
@@ -2294,11 +2324,8 @@ export default function MobileAccountModal({
                                 </div>
                               )}
                               <div style={{ paddingLeft: 23, marginTop: 4 }}>
-                                <div style={{ fontSize: 10, fontWeight: 800, color: '#64748B', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                                  Unlocked {unlockedRows.length} / {permissionRows.length}
-                                </div>
                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                                  {permissionRows.map((item) => (
+                                  {unlockedRows.map((item) => (
                                     <span
                                       key={item.key}
                                       title={item.description}
@@ -2307,18 +2334,12 @@ export default function MobileAccountModal({
                                         fontWeight: 700,
                                         padding: '2px 7px',
                                         borderRadius: 6,
-                                        background: item.unlocked
-                                          ? isSelected
-                                            ? '#DCFCE7'
-                                            : '#ECFDF5'
-                                          : isSelected
-                                          ? '#FEF2F2'
-                                          : '#F8FAFC',
-                                        color: item.unlocked ? '#166534' : '#94A3B8',
-                                        border: item.unlocked ? '1px solid #A7F3D0' : '1px solid #E2E8F0',
+                                        background: isSelected ? '#DCFCE7' : '#ECFDF5',
+                                        color: '#166534',
+                                        border: '1px solid #A7F3D0',
                                       }}
                                     >
-                                      {item.unlocked ? '✓ Unlocked:' : '🔒'} {item.label}
+                                      ✓ {item.label}
                                     </span>
                                   ))}
                                 </div>
@@ -2330,8 +2351,32 @@ export default function MobileAccountModal({
                     )}
                   </div>
 
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      border: '1px solid #CBD5E1',
+                      background: '#F8FAFC',
+                      cursor: 'pointer',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: '#0F172A',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(merchReg.accepts_cash_in_hand)}
+                      onChange={(e) => setMerchReg({ ...merchReg, accepts_cash_in_hand: e.target.checked })}
+                      style={{ width: 16, height: 16, accentColor: '#2563EB' }}
+                    />
+                    <span>Accept cash in hand</span>
+                  </label>
+
                   <div style={{ padding: '10px 12px', borderRadius: 10, background: '#ECFDF5', border: '1px solid #A7F3D0', fontSize: 11.5, fontWeight: 700, color: '#065F46' }}>
-                    ⏳ After subscribing &amp; paying, your profile goes to Admin for approval. Selected plan features unlock once Admin approves your store.
+                    ⏳ After subscribing &amp; paying (or choosing Cash in Hand), your profile goes to Admin for approval. Selected plan features unlock once Admin approves your store.
                   </div>
 
                   {(() => {
@@ -2339,15 +2384,36 @@ export default function MobileAccountModal({
                       regPackages.find((p) => String(p.id) === String(selectedRegPkgId)) || regPackages[0];
                     const chosenPrice = Number(chosen?.price ?? chosen?.amount ?? 0);
                     return (
-                      <button type="submit" disabled={loading || loadingRegPkgs || !chosen} style={primaryBtnStyle}>
-                        {loading
-                          ? 'Processing Subscription & Registering...'
-                          : !chosen
-                          ? 'Select a Subscription Plan to Register'
-                          : chosenPrice > 0
-                          ? `Pay ₹${chosenPrice.toLocaleString('en-IN')} (${chosen.name}) & Register Store`
-                          : `Register Store with ${chosen.name}`}
-                      </button>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <button type="submit" disabled={loading || loadingRegPkgs || !chosen} style={primaryBtnStyle}>
+                          {loading
+                            ? 'Processing Subscription & Registering...'
+                            : !chosen
+                            ? 'Select a Subscription Plan to Register'
+                            : chosenPrice > 0
+                            ? `Pay ₹${chosenPrice.toLocaleString('en-IN')} (${chosen.name}) & Register Store`
+                            : `Register Store with ${chosen.name}`}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={loading || loadingRegPkgs || !chosen}
+                          onClick={(ev) => handleMerchantRegisterSubmit(ev, { cashInHand: true })}
+                          style={{
+                            width: '100%',
+                            padding: '13px',
+                            borderRadius: 11,
+                            border: '1.5px solid #059669',
+                            background: '#ECFDF5',
+                            color: '#065F46',
+                            fontSize: 14,
+                            fontWeight: 800,
+                            cursor: loading || loadingRegPkgs || !chosen ? 'not-allowed' : 'pointer',
+                            opacity: loading || loadingRegPkgs || !chosen ? 0.65 : 1,
+                          }}
+                        >
+                          {loading ? 'Submitting...' : 'Cash in Hand (Register & Send to Admin Approval)'}
+                        </button>
+                      </div>
                     );
                   })()}
                 </form>

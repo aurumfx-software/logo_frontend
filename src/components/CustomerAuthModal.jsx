@@ -62,6 +62,7 @@ export default function CustomerAuthModal({
     email: '',
     phone: '',
     password: '',
+    cash_in_hand: false,
     district: 'Kannur',
     city: 'Payyanur',
     location: '',
@@ -570,6 +571,33 @@ export default function CustomerAuthModal({
                 </div>
               )}
             </div>
+          )}
+
+          {mode === 'register' && (
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '10px 12px',
+                borderRadius: 10,
+                border: '1px solid #E2E8F0',
+                background: '#F8FAFC',
+                marginBottom: 14,
+                cursor: 'pointer',
+                fontSize: 13,
+                fontWeight: 600,
+                color: '#0F172A',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={Boolean(formData.cash_in_hand)}
+                onChange={(e) => setFormData((prev) => ({ ...prev, cash_in_hand: e.target.checked }))}
+                style={{ width: 16, height: 16, accentColor: '#4F46E5' }}
+              />
+              <span>Cash in hand (Preferred payment option)</span>
+            </label>
           )}
 
           <button

@@ -154,7 +154,7 @@ export async function customerVerifyOTP({ email, otp }) {
 /**
  * 4. Standard Customer Registration (POST /api/v1/customer/register -> fallback /api/v1/auth/register)
  */
-export async function customerRegister({ name, email, phone, password, district, city, address }) {
+export async function customerRegister({ name, email, phone, password, district, city, address, cash_in_hand = false }) {
   const cleanPhone = phone ? String(phone).trim().replace(/[^0-9]/g, '') : '';
   const cleanEmail = email && String(email).trim() ? String(email).trim().toLowerCase() : null;
   const cleanDistrict = district || 'Ernakulam';
@@ -170,6 +170,7 @@ export async function customerRegister({ name, email, phone, password, district,
       district: cleanDistrict,
       city: cleanCity,
       email: cleanEmail,
+      cash_in_hand: Boolean(cash_in_hand),
     }),
   });
   let data = await res.json().catch(() => ({}));
