@@ -41,14 +41,17 @@ import {
 } from '../api/customerApi';
 import ChangePasswordCard from '../components/UI/ChangePasswordCard';
 import SubscriptionDurationBar from '../components/UI/SubscriptionDurationBar';
-import { formatMediaUrl } from '../api/merchantApi';
+import { formatMediaUrl, getMerchantToken } from '../api/merchantApi';
 import {
   fetchAdminSubscriptionPackages,
   fetchMyActiveSubscriptions,
+  fetchSubscriptionUpgradeQuote,
   hasActiveSellerSubscription,
   startCustomerRazorpaySubscription,
   cancelMySubscription,
   computeDaysRemaining,
+  getActivePaidSubscriptions,
+  getPlanActionState,
 } from '../api/subscriptionApi';
 import {
   getBuyerOrders,
@@ -101,8 +104,20 @@ export default function FieldStaffDashboard() {
 
   const getLiveToken = () => getCustomerToken() || getAccessToken();
 
+  /** Wallet APIs: prefer merchant session when both merchant + customer tokens exist (backend parity with mobile). */
+  const getWalletToken = () => getMerchantToken() || getCustomerToken() || getAccessToken();
+
   const buildCustomerHeaders = (extra = {}) => {
     const tok = getLiveToken();
+    return {
+      'Content-Type': 'application/json',
+      ...(tok ? { Authorization: tok.startsWith('Bearer ') ? tok : `Bearer ${tok}` } : {}),
+      ...extra,
+    };
+  };
+
+  const buildWalletHeaders = (extra = {}) => {
+    const tok = getWalletToken();
     return {
       'Content-Type': 'application/json',
       ...(tok ? { Authorization: tok.startsWith('Bearer ') ? tok : `Bearer ${tok}` } : {}),
@@ -159,6 +174,7 @@ export default function FieldStaffDashboard() {
   const [subPackages, setSubPackages] = useState([]);
   const [subscribingId, setSubscribingId] = useState(null);
   const [planActionModal, setPlanActionModal] = useState(null); // null | 'upgrade' | 'renew'
+  const [upgradeQuotes, setUpgradeQuotes] = useState({});
 
   // Grievance / Support State
   const [complaints, setComplaints] = useState([]);
@@ -218,7 +234,7 @@ export default function FieldStaffDashboard() {
   };
 
   const loadWalletData = async () => {
-    const headers = buildCustomerHeaders();
+    const headers = buildWalletHeaders();
     const [meRes, txRes, rewRes] = await Promise.all([
       apiFetch('/api/v1/wallet/me', { method: 'GET', headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
       apiFetch('/api/v1/wallet/transactions?page=1&page_size=20', { method: 'GET', headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
@@ -244,6 +260,70 @@ export default function FieldStaffDashboard() {
     const rewList = Array.isArray(rewRes?.data) ? rewRes.data : Array.isArray(rewRes) ? rewRes : [];
     setPendingRewards(rewList);
   };
+
+  useEffect(() => {
+    if (planActionModal !== 'upgrade') {
+      setUpgradeQuotes({});
+      return;
+    }
+    const plans =
+      subPackages.length > 0
+        ? subPackages
+        : [
+            {
+              id: 'default-500',
+              code: 'USER_SELLER_500',
+              name: '₹500 Seller Plan',
+              price: 500,
+              duration_days: 30,
+            },
+          ];
+    const activeSubs = (activeSubData?.user_subscriptions || activeSubData?.subscriptions || []).filter((s) => {
+      const st = String(s.status || 'ACTIVE').toUpperCase();
+      if (st !== 'ACTIVE') return false;
+      if (s.expires_at && new Date(s.expires_at).getTime() < Date.now()) return false;
+      return true;
+    });
+    const maxPrice = activeSubs.reduce((mx, s) => {
+      const matched = plans.find(
+        (p) =>
+          String(p.id) === String(s.package_id) ||
+          (s.package_code && String(p.code || '').toUpperCase() === String(s.package_code).toUpperCase())
+      );
+      const val = Number(matched?.price ?? s.price ?? s.amount_paid ?? 0);
+      return val > mx ? val : mx;
+    }, 0);
+    const candidates = plans.filter((pkg) => {
+      const pkgPrice = Number(pkg.price ?? pkg.amount ?? 0);
+      const isSubscribed = activeSubs.some(
+        (s) =>
+          String(s.package_id || '') === String(pkg?.id || '') ||
+          (pkg?.code && String(s.package_code || '').toUpperCase() === String(pkg.code).toUpperCase())
+      );
+      if (isSubscribed) return false;
+      return pkgPrice > maxPrice;
+    });
+    if (candidates.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      const entries = await Promise.all(
+        candidates.map(async (pkg) => {
+          if (!pkg?.id || String(pkg.id).startsWith('default')) return [String(pkg.id || pkg.code), null];
+          try {
+            const quote = await fetchSubscriptionUpgradeQuote(Number(pkg.id), null, 'USER');
+            return [String(pkg.id), quote];
+          } catch {
+            return [String(pkg.id), null];
+          }
+        })
+      );
+      if (!cancelled) setUpgradeQuotes(Object.fromEntries(entries));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [planActionModal, subPackages, activeSubData]);
 
   const loadPanel = async (panel) => {
     setErrorMsg('');
@@ -377,7 +457,7 @@ export default function FieldStaffDashboard() {
           document.body.appendChild(script);
         });
       }
-      const headers = buildCustomerHeaders();
+      const headers = buildWalletHeaders();
       const orderRes = await apiFetch('/api/v1/wallet/topup/razorpay/order', {
         method: 'POST',
         headers,
@@ -467,7 +547,7 @@ export default function FieldStaffDashboard() {
 
       const res = await apiFetch('/api/v1/wallet/transfer', {
         method: 'POST',
-        headers: buildCustomerHeaders(),
+        headers: buildWalletHeaders(),
         body: JSON.stringify(body),
       });
       const json = await res.json().catch(() => ({}));
@@ -500,7 +580,7 @@ export default function FieldStaffDashboard() {
     try {
       const res = await apiFetch('/api/v1/wallet/withdrawals', {
         method: 'POST',
-        headers: buildCustomerHeaders(),
+        headers: buildWalletHeaders(),
         body: JSON.stringify({
           amount: amt,
           account_holder_name: withdrawForm.account_holder_name.trim(),
@@ -523,7 +603,14 @@ export default function FieldStaffDashboard() {
   };
 
   // Subscriptions Handler
-  const handleSubscribePlan = async (pkg, { renew = false } = {}) => {
+  const handleSubscribePlan = async (pkg, { renew = false, upgrade = false } = {}) => {
+    const currentActiveSubs = getActivePaidSubscriptions(activeSubData, 'USER');
+    if (currentActiveSubs.length > 0 && !renew && !upgrade) {
+      setErrorMsg(
+        'Multiple active packages are not allowed at a time. Please upgrade to a higher plan or renew/cancel your current plan.'
+      );
+      return;
+    }
     setSubscribingId(pkg.id || pkg.code);
     setErrorMsg('');
     setNoticeMsg('');
@@ -531,14 +618,19 @@ export default function FieldStaffDashboard() {
       await startCustomerRazorpaySubscription({
         packageItem: pkg,
         customerUser,
+        audience: 'USER',
         renew: Boolean(renew),
+        upgrade: Boolean(upgrade) && !renew,
         onSuccess: async (subRes) => {
           if (subRes?.cancelled) return;
           setNoticeMsg(
             renew
               ? `"${pkg.name}" renewed & validity extended!`
+              : upgrade
+              ? `"${pkg.name}" upgraded — remaining plan balance was applied as credit.`
               : `${pkg.name || 'Subscription Plan'} activated! Features are now unlocked.`
           );
+          if (upgrade) setPlanActionModal(null);
           await syncCustomerAuthAndOverview();
           const summary = await fetchMyActiveSubscriptions().catch(() => null);
           if (summary) setActiveSubData(summary);
@@ -617,18 +709,9 @@ export default function FieldStaffDashboard() {
             description: 'Unlock product creation & incoming customer orders on Logo Marketplace.',
           },
         ];
-  const activeCustomerSubs = (activeSubData?.user_subscriptions || activeSubData?.subscriptions || []).filter((s) => {
-    const st = String(s.status || 'ACTIVE').toUpperCase();
-    if (st !== 'ACTIVE') return false;
-    if (s.expires_at && new Date(s.expires_at).getTime() < Date.now()) return false;
-    return true;
-  });
+  const activeCustomerSubs = getActivePaidSubscriptions(activeSubData, 'USER');
   const isCustPkgSubscribed = (pkg) =>
-    activeCustomerSubs.some(
-      (s) =>
-        String(s.package_id || '') === String(pkg?.id || '') ||
-        (pkg?.code && String(s.package_code || '').toUpperCase() === String(pkg.code).toUpperCase())
-    );
+    getPlanActionState(pkg, activeCustomerSubs, customerPlanList).isSubscribed;
   const maxCustSubPrice = activeCustomerSubs.reduce((mx, s) => {
     const matched = customerPlanList.find(
       (p) =>
@@ -642,6 +725,64 @@ export default function FieldStaffDashboard() {
     if (isCustPkgSubscribed(pkg)) return false;
     return Number(pkg.price ?? pkg.amount ?? 0) > maxCustSubPrice;
   });
+
+  const renderCustomerPlanCardAction = (pkg, subscribeLabel = 'Subscribe Now via Razorpay') => {
+    const { isSubscribed, canUpgrade, isBlockedByActivePlan } = getPlanActionState(
+      pkg,
+      activeCustomerSubs,
+      customerPlanList
+    );
+    const isBusy = subscribingId === (pkg.id || pkg.code);
+    if (isSubscribed) {
+      return (
+        <button
+          type="button"
+          disabled
+          style={{ width: '100%', padding: '11px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontSize: 13.5, fontWeight: 800, cursor: 'not-allowed', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+        >
+          <HiCheckCircle size={17} />
+          <span>Subscribed</span>
+        </button>
+      );
+    }
+    if (canUpgrade) {
+      return (
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => handleSubscribePlan(pkg, { upgrade: true })}
+          className="logo-upgrade-btn"
+          style={{ width: '100%', padding: '11px', justifyContent: 'center', fontSize: 13.5 }}
+        >
+          <HiSparkles size={16} />
+          <span>{isBusy ? 'Processing...' : 'Upgrade via Razorpay'}</span>
+        </button>
+      );
+    }
+    if (isBlockedByActivePlan) {
+      return (
+        <button
+          type="button"
+          disabled
+          title="Multiple active packages are not allowed at a time. Upgrade or cancel your current plan first."
+          style={{ width: '100%', padding: '11px', borderRadius: 10, border: '1px solid #cbd5e1', background: '#f1f5f9', color: '#64748b', fontSize: 13, fontWeight: 800, cursor: 'not-allowed', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+        >
+          <HiLockClosed size={15} />
+          <span>Only 1 Plan at a Time</span>
+        </button>
+      );
+    }
+    return (
+      <button
+        type="button"
+        disabled={isBusy}
+        onClick={() => handleSubscribePlan(pkg)}
+        style={{ width: '100%', padding: '11px', borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontSize: 13.5, fontWeight: 800, cursor: 'pointer' }}
+      >
+        {isBusy ? 'Processing...' : subscribeLabel}
+      </button>
+    );
+  };
   const activeCustSubSummaries = activeCustomerSubs.map((s) => {
     const matched = customerPlanList.find(
       (p) =>
@@ -1013,7 +1154,7 @@ export default function FieldStaffDashboard() {
                           type="button"
                           onClick={async () => {
                             try {
-                              const headers = buildCustomerHeaders();
+                              const headers = buildWalletHeaders();
                               const res = await apiFetch(`/api/v1/wallet/rewards/${rw.id}/redeem`, { method: 'POST', headers });
                               const json = await res.json().catch(() => ({}));
                               if (!res.ok) throw new Error(json.detail || json.message || 'Failed to claim cashback');
@@ -1259,25 +1400,7 @@ export default function FieldStaffDashboard() {
                         <SubscriptionDurationBar sub={matchedSub} pkg={pkg} />
                       </div>
                     )}
-                    {subscribed ? (
-                      <button
-                        type="button"
-                        disabled
-                        style={{ width: '100%', padding: '11px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontSize: 13.5, fontWeight: 800, cursor: 'not-allowed', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
-                      >
-                        <HiCheckCircle size={17} />
-                        <span>Subscribed</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={subscribingId === (pkg.id || pkg.code)}
-                        onClick={() => handleSubscribePlan(pkg)}
-                        style={{ width: '100%', padding: '11px', borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontSize: 13.5, fontWeight: 800, cursor: 'pointer' }}
-                      >
-                        {subscribingId === (pkg.id || pkg.code) ? 'Processing...' : 'Subscribe Now via Razorpay'}
-                      </button>
-                    )}
+                    {renderCustomerPlanCardAction(pkg, 'Subscribe Now via Razorpay')}
                   </div>
                 );
               })}
@@ -1450,6 +1573,10 @@ export default function FieldStaffDashboard() {
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
                       {custUpgradePackages.map((pkg) => {
                         const pPrice = Number(pkg.price ?? pkg.amount ?? 0);
+                        const quote = upgradeQuotes[String(pkg.id)] || null;
+                        const payNow = quote ? Number(quote.amount_due ?? pPrice) : pPrice;
+                        const credit = quote ? Number(quote.upgrade_credit ?? 0) : 0;
+                        const discountPct = quote ? Number(quote.discount_percent ?? 0) : 0;
                         return (
                           <div key={pkg.id || pkg.code} style={{ padding: 20, borderRadius: 16, border: '1.5px solid #ddd6fe', background: '#ffffff', boxShadow: '0 6px 20px rgba(79, 70, 229, 0.08)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14 }}>
                             <div>
@@ -1460,16 +1587,28 @@ export default function FieldStaffDashboard() {
                                     Validity: {pkg.duration_days || 30} Days
                                   </span>
                                 </div>
-                                <span style={{ fontSize: 22, fontWeight: 900, color: '#4f46e5', flexShrink: 0 }}>
-                                  ₹{pPrice.toLocaleString('en-IN')}
-                                </span>
+                                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                                  {credit > 0 ? (
+                                    <>
+                                      <div style={{ fontSize: 12, color: '#64748b', textDecoration: 'line-through' }}>₹{pPrice.toLocaleString('en-IN')}</div>
+                                      <span style={{ fontSize: 22, fontWeight: 900, color: '#4f46e5' }}>₹{payNow.toLocaleString('en-IN')}</span>
+                                    </>
+                                  ) : (
+                                    <span style={{ fontSize: 22, fontWeight: 900, color: '#4f46e5' }}>₹{pPrice.toLocaleString('en-IN')}</span>
+                                  )}
+                                </div>
                               </div>
+                              {credit > 0 && (
+                                <div style={{ marginBottom: 10, padding: '8px 10px', borderRadius: 8, background: '#eef2ff', border: '1px solid #c7d2fe', fontSize: 12, fontWeight: 700, color: '#3730a3' }}>
+                                  Plan credit ₹{credit.toLocaleString('en-IN', { maximumFractionDigits: 2 })} ({discountPct.toFixed(1)}% off) from remaining days
+                                </div>
+                              )}
                               <p style={{ margin: 0, fontSize: 13, color: '#475569', lineHeight: 1.5 }}>{pkg.description}</p>
                             </div>
                             <button
                               type="button"
                               disabled={subscribingId === (pkg.id || pkg.code)}
-                              onClick={() => handleSubscribePlan(pkg)}
+                              onClick={() => handleSubscribePlan(pkg, { upgrade: true })}
                               className="logo-upgrade-btn"
                               style={{ width: '100%', justifyContent: 'center', padding: '12px 16px', fontSize: 13.5, whiteSpace: 'nowrap' }}
                             >
@@ -1477,7 +1616,7 @@ export default function FieldStaffDashboard() {
                               <span>
                                 {subscribingId === (pkg.id || pkg.code)
                                   ? 'Processing Razorpay...'
-                                  : `Upgrade Plan • ₹${pPrice.toLocaleString('en-IN')} →`}
+                                  : `Upgrade • Pay ₹${payNow.toLocaleString('en-IN')}`}
                               </span>
                             </button>
                           </div>
@@ -1490,7 +1629,7 @@ export default function FieldStaffDashboard() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                   <div style={{ padding: 16, borderRadius: 14, background: '#ecfdf5', border: '1px solid #a7f3d0' }}>
                     <div style={{ fontSize: 13, fontWeight: 900, color: '#065f46', marginBottom: 10 }}>
-                      Current Active Subscription(s) &amp; Remaining Days
+                      Current Active Subscription &amp; Remaining Days
                     </div>
                     {activeCustSubSummaries.length === 0 ? (
                       <div style={{ fontSize: 13, color: '#047857', fontWeight: 600 }}>
@@ -1550,25 +1689,7 @@ export default function FieldStaffDashboard() {
                                 <SubscriptionDurationBar sub={matchedSub} pkg={pkg} compact />
                               )}
                             </div>
-                            {subscribed ? (
-                              <button
-                                type="button"
-                                disabled
-                                style={{ width: '100%', padding: '10px', borderRadius: 9, border: 'none', background: '#16a34a', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'not-allowed', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
-                              >
-                                <HiCheckCircle size={16} />
-                                <span>Subscribed</span>
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={subscribingId === (pkg.id || pkg.code)}
-                                onClick={() => handleSubscribePlan(pkg)}
-                                style={{ width: '100%', padding: '10px', borderRadius: 9, border: 'none', background: '#2563eb', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}
-                              >
-                                {subscribingId === (pkg.id || pkg.code) ? 'Processing...' : 'Subscribe Now via Razorpay'}
-                              </button>
-                            )}
+                            {renderCustomerPlanCardAction(pkg, 'Subscribe Now via Razorpay')}
                           </div>
                         );
                       })}

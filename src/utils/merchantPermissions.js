@@ -101,11 +101,35 @@ const LEGACY_AD_KEYS = [
   'ad_square_poster',
 ];
 
+function parseGrantsField(grants) {
+  if (!grants) return {};
+  if (typeof grants === 'string') {
+    try {
+      const parsed = JSON.parse(grants);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return typeof grants === 'object' ? grants : {};
+}
+
+/** Normalize API package payloads so grants are always a usable object. */
+export function normalizeSubscriptionPackage(pkg) {
+  if (!pkg || typeof pkg !== 'object') return {};
+  const grants = parseGrantsField(pkg.grants ?? pkg.merchant_grants);
+  return { ...pkg, grants };
+}
+
 export function resolvePackageMerchantGrants(pkgOrGrants) {
+  const normalized =
+    pkgOrGrants && typeof pkgOrGrants === 'object' && ('grants' in pkgOrGrants || 'merchant_grants' in pkgOrGrants)
+      ? normalizeSubscriptionPackage(pkgOrGrants)
+      : pkgOrGrants;
   const raw =
-    pkgOrGrants && typeof pkgOrGrants === 'object' && 'grants' in pkgOrGrants
-      ? pkgOrGrants.grants || {}
-      : pkgOrGrants || {};
+    normalized && typeof normalized === 'object' && 'grants' in normalized
+      ? normalized.grants || {}
+      : normalized || {};
   const resolved = {};
   MERCHANT_PERMISSION_KEYS.forEach((k) => {
     resolved[k] = false;
@@ -154,11 +178,20 @@ export function countEnabledMerchantGrants(grants) {
 }
 
 export function getUnlockedPermissionItems(pkg) {
-  const resolved = resolvePackageMerchantGrants(pkg);
+  const resolved = resolvePackageMerchantGrants(normalizeSubscriptionPackage(pkg));
   return MERCHANT_PERMISSION_ITEMS.filter((item) => resolved[item.key]);
 }
 
-export function mergeMerchantGrants(activeSubData, selectedShop, userSubData) {
+/** Full permission matrix for plan cards (unlocked vs locked). */
+export function getPackagePermissionStatusList(pkg) {
+  const resolved = resolvePackageMerchantGrants(normalizeSubscriptionPackage(pkg));
+  return MERCHANT_PERMISSION_ITEMS.map((item) => ({
+    ...item,
+    unlocked: Boolean(resolved[item.key]),
+  }));
+}
+
+export function mergeMerchantGrants(activeSubData, selectedShop, userSubData, merchantPackages = []) {
   const merged = {};
   MERCHANT_PERMISSION_KEYS.forEach((k) => {
     merged[k] = false;
@@ -167,18 +200,56 @@ export function mergeMerchantGrants(activeSubData, selectedShop, userSubData) {
     activeSubData?.merchant_grants,
     selectedShop?.merchant_grants,
     userSubData?.merchant_grants,
+    activeSubData?.grants ? resolvePackageMerchantGrants(activeSubData.grants) : null,
+    selectedShop?.grants ? resolvePackageMerchantGrants(selectedShop.grants) : null,
   ];
-  let foundAnyGrantMap = false;
   sources.forEach((src) => {
     if (src && typeof src === 'object' && Object.keys(src).length > 0) {
-      foundAnyGrantMap = true;
       MERCHANT_PERMISSION_KEYS.forEach((k) => {
         if (src[k]) merged[k] = true;
       });
     }
   });
+
+  const activeSubs = [
+    ...(Array.isArray(activeSubData?.merchant_subscriptions) ? activeSubData.merchant_subscriptions : []),
+    ...(Array.isArray(selectedShop?.active_subscriptions) ? selectedShop.active_subscriptions : []),
+  ];
+  const pkgById = new Map(
+    (Array.isArray(merchantPackages) ? merchantPackages : []).map((p) => [String(p.id), p])
+  );
+  const pkgByCode = new Map(
+    (Array.isArray(merchantPackages) ? merchantPackages : []).map((p) => [
+      String(p.code || '').toUpperCase(),
+      p,
+    ])
+  );
+  activeSubs.forEach((sub) => {
+    const code = String(sub.package_code || '').toUpperCase();
+    const pkg =
+      pkgById.get(String(sub.package_id || '')) ||
+      pkgByCode.get(code) ||
+      null;
+    if (pkg) {
+      const g = resolvePackageMerchantGrants(pkg.grants || pkg);
+      MERCHANT_PERMISSION_KEYS.forEach((k) => {
+        if (g[k]) merged[k] = true;
+      });
+    }
+    const name = String(sub.package_name || sub.planName || '').toLowerCase();
+    const isPhoto999 =
+      code === 'MERCHANT_PROMO_BASIC' ||
+      (name.includes('photo') && (name.includes('999') || String(sub.price || pkg?.price || '').includes('999')));
+    if (isPhoto999) {
+      merged.merchant_profile_photos = true;
+    }
+  });
+
   if (activeSubData?.can_sell_products || userSubData?.can_sell_products) {
     merged.merchant_product_section = true;
+  }
+  if (activeSubData?.access?.can_add_photos || userSubData?.access?.can_add_photos) {
+    merged.merchant_profile_photos = true;
   }
   return merged;
 }

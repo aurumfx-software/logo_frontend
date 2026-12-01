@@ -1465,6 +1465,9 @@ export default function Subscriptions() {
           title={`Assign "${assigningPackage.name}"`}
         >
           <form onSubmit={handleAssignSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ padding: '10px 12px', borderRadius: 9, background: '#FFFBEB', border: '1px solid #FDE68A', fontSize: 12.5, fontWeight: 700, color: '#92400E' }}>
+              Note: Only one active subscription package is allowed per merchant or customer at a time.
+            </div>
             <div>
               <label style={{ display: 'block', fontSize: 12.5, fontWeight: '700', marginBottom: 4 }}>User ID *</label>
               <input

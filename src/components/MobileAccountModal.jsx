@@ -66,8 +66,13 @@ import {
   hasActiveSellerSubscription,
   startCustomerRazorpaySubscription,
   computeDaysRemaining,
+  getActivePaidSubscriptions,
+  getPlanActionState,
 } from '../api/subscriptionApi';
-import { getUnlockedPermissionItems } from '../utils/merchantPermissions';
+import {
+  getPackagePermissionStatusList,
+  normalizeSubscriptionPackage,
+} from '../utils/merchantPermissions';
 import { useAuth } from '../context/AuthContext';
 
 const KERALA_DISTRICTS = [
@@ -181,6 +186,8 @@ export default function MobileAccountModal({
   const [merchEmail, setMerchEmail] = useState('');
   const [merchPassword, setMerchPassword] = useState('');
   const [showMerchPass, setShowMerchPass] = useState(false);
+  const [showMerchRegPass, setShowMerchRegPass] = useState(false);
+  const [showMerchRegConfirmPass, setShowMerchRegConfirmPass] = useState(false);
   const [merchOtpEmail, setMerchOtpEmail] = useState('');
   const [merchOtpCode, setMerchOtpCode] = useState('');
   const [merchOtpSent, setMerchOtpSent] = useState(false);
@@ -237,9 +244,9 @@ export default function MobileAccountModal({
     setLoadingRegPkgs(true);
     try {
       const pkgs = await fetchAdminSubscriptionPackages({ audience: 'MERCHANT', activeOnly: true }).catch(() => []);
-      const filtered = (Array.isArray(pkgs) ? pkgs : []).filter(
-        (p) => String(p.code || '').toUpperCase() !== 'MERCHANT_REGISTER_1000'
-      );
+      const filtered = (Array.isArray(pkgs) ? pkgs : [])
+        .map((p) => normalizeSubscriptionPackage(p))
+        .filter((p) => String(p.code || '').toUpperCase() !== 'MERCHANT_REGISTER_1000');
       setRegPackages(filtered);
       if (filtered.length > 0) {
         setSelectedRegPkgId((prev) =>
@@ -916,13 +923,20 @@ export default function MobileAccountModal({
   };
 
   // ── Subscription Handlers ──────────────────────────────────────────────────
-  const handleSubscribePkg = async (pkg) => {
+  const handleSubscribePkg = async (pkg, { upgrade = false } = {}) => {
     setError('');
     setSuccess('');
     const targetUser = subAudience === 'MERCHANT' ? (merchantUser || customerUser) : customerUser;
     if (!targetUser) {
       setSection(subAudience === 'MERCHANT' ? 'merchant-auth' : 'customer-auth');
       setError('Please sign in first to purchase this subscription plan.');
+      return;
+    }
+    const existingActiveSubs = getActivePaidSubscriptions(activeSubData, subAudience);
+    if (existingActiveSubs.length > 0 && !upgrade) {
+      setError(
+        'Multiple active packages are not allowed at a time. Please upgrade to a higher plan or cancel your current plan first.'
+      );
       return;
     }
     setSubscribingId(pkg.id);
@@ -932,8 +946,13 @@ export default function MobileAccountModal({
         customerUser: targetUser,
         audience: subAudience,
         merchantProfileId: subAudience === 'MERCHANT' ? merchantUser?.id : null,
+        upgrade: Boolean(upgrade),
         onSuccess: async () => {
-          setSuccess(`✓ Activated ${pkg.name}! You can now create and sell products!`);
+          setSuccess(
+            upgrade
+              ? `✓ Upgraded to ${pkg.name}! Remaining plan balance was applied as credit.`
+              : `✓ Activated ${pkg.name}! You can now create and sell products!`
+          );
           await syncSessions();
           await loadSubscriptionData(subAudience);
         },
@@ -2156,24 +2175,44 @@ export default function MobileAccountModal({
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                     <div>
                       <label style={labelStyle}>Password (min 8 chars) *</label>
-                      <input
-                        type="password"
-                        required
-                        minLength={8}
-                        value={merchReg.password}
-                        onChange={(e) => setMerchReg({ ...merchReg, password: e.target.value })}
-                        style={inputStyle}
-                      />
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          type={showMerchRegPass ? 'text' : 'password'}
+                          required
+                          minLength={8}
+                          value={merchReg.password}
+                          onChange={(e) => setMerchReg({ ...merchReg, password: e.target.value })}
+                          style={{ ...inputStyle, paddingRight: 38 }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowMerchRegPass(!showMerchRegPass)}
+                          style={eyeBtnStyle}
+                          aria-label={showMerchRegPass ? 'Hide password' : 'Show password'}
+                        >
+                          {showMerchRegPass ? <HiEyeOff size={18} /> : <HiEye size={18} />}
+                        </button>
+                      </div>
                     </div>
                     <div>
                       <label style={labelStyle}>Confirm Password *</label>
-                      <input
-                        type="password"
-                        required
-                        value={merchReg.confirm_password}
-                        onChange={(e) => setMerchReg({ ...merchReg, confirm_password: e.target.value })}
-                        style={inputStyle}
-                      />
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          type={showMerchRegConfirmPass ? 'text' : 'password'}
+                          required
+                          value={merchReg.confirm_password}
+                          onChange={(e) => setMerchReg({ ...merchReg, confirm_password: e.target.value })}
+                          style={{ ...inputStyle, paddingRight: 38 }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowMerchRegConfirmPass(!showMerchRegConfirmPass)}
+                          style={eyeBtnStyle}
+                          aria-label={showMerchRegConfirmPass ? 'Hide confirm password' : 'Show confirm password'}
+                        >
+                          {showMerchRegConfirmPass ? <HiEyeOff size={18} /> : <HiEye size={18} />}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -2200,7 +2239,8 @@ export default function MobileAccountModal({
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 260, overflowY: 'auto', paddingRight: 2 }}>
                         {regPackages.map((pkg) => {
                           const isSelected = String(selectedRegPkgId) === String(pkg.id);
-                          const unlocked = getUnlockedPermissionItems(pkg);
+                          const permissionRows = getPackagePermissionStatusList(pkg);
+                          const unlockedRows = permissionRows.filter((row) => row.unlocked);
                           const priceNum = Number(pkg.price ?? pkg.amount ?? 0);
                           return (
                             <div
@@ -2253,25 +2293,36 @@ export default function MobileAccountModal({
                                   {pkg.description}
                                 </div>
                               )}
-                              {unlocked.length > 0 && (
-                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, paddingLeft: 23 }}>
-                                  {unlocked.map((item) => (
+                              <div style={{ paddingLeft: 23, marginTop: 4 }}>
+                                <div style={{ fontSize: 10, fontWeight: 800, color: '#64748B', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                                  Unlocked {unlockedRows.length} / {permissionRows.length}
+                                </div>
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                                  {permissionRows.map((item) => (
                                     <span
                                       key={item.key}
+                                      title={item.description}
                                       style={{
                                         fontSize: 10.5,
                                         fontWeight: 700,
                                         padding: '2px 7px',
                                         borderRadius: 6,
-                                        background: isSelected ? '#DBEAFE' : '#F1F5F9',
-                                        color: isSelected ? '#1E40AF' : '#334155',
+                                        background: item.unlocked
+                                          ? isSelected
+                                            ? '#DCFCE7'
+                                            : '#ECFDF5'
+                                          : isSelected
+                                          ? '#FEF2F2'
+                                          : '#F8FAFC',
+                                        color: item.unlocked ? '#166534' : '#94A3B8',
+                                        border: item.unlocked ? '1px solid #A7F3D0' : '1px solid #E2E8F0',
                                       }}
                                     >
-                                      ✓ {item.label}
+                                      {item.unlocked ? '✓ Unlocked:' : '🔒'} {item.label}
                                     </span>
                                   ))}
                                 </div>
-                              )}
+                              </div>
                             </div>
                           );
                         })}
@@ -2422,17 +2473,16 @@ export default function MobileAccountModal({
                     </div>
                   ) : (
                     subPackages.map((pkg) => {
-                      const activeList =
-                        subAudience === 'MERCHANT'
-                          ? (activeSubData?.merchant_subscriptions || []).filter(
-                              (s) => String(s.package_code || '').toUpperCase() !== 'MERCHANT_REGISTER_1000'
-                            )
-                          : activeSubData?.user_subscriptions || activeSubData?.subscriptions || [];
+                      const activeList = getActivePaidSubscriptions(activeSubData, subAudience);
                       const activeSub = activeList.find(
                         (s) =>
-                          String(s.package_id || s.package?.id) === String(pkg.id) &&
-                          String(s.status || 'ACTIVE').toUpperCase() === 'ACTIVE' &&
-                          (!s.expires_at || new Date(s.expires_at).getTime() >= Date.now())
+                          String(s.package_id || s.package?.id) === String(pkg.id) ||
+                          (pkg.code && String(s.package_code || '').toUpperCase() === String(pkg.code).toUpperCase())
+                      );
+                      const { canUpgrade, isBlockedByActivePlan } = getPlanActionState(
+                        pkg,
+                        activeList,
+                        subPackages
                       );
                       const daysLeft = activeSub ? computeDaysRemaining(activeSub) : null;
                       return (
@@ -2493,6 +2543,35 @@ export default function MobileAccountModal({
                                 </button>
                               </div>
                             </div>
+                          ) : canUpgrade ? (
+                            <button
+                              type="button"
+                              disabled={subscribingId === pkg.id}
+                              onClick={() => handleSubscribePkg(pkg, { upgrade: true })}
+                              style={{
+                                ...primaryBtnStyle,
+                                background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
+                              }}
+                            >
+                              <HiSparkles size={15} />
+                              <span>{subscribingId === pkg.id ? 'Processing...' : `Upgrade to ₹${Number(pkg.price || 0)}`}</span>
+                            </button>
+                          ) : isBlockedByActivePlan ? (
+                            <button
+                              type="button"
+                              disabled
+                              title="Only one active subscription package is allowed at a time."
+                              style={{
+                                ...primaryBtnStyle,
+                                background: '#F1F5F9',
+                                color: '#64748B',
+                                border: '1px solid #CBD5E1',
+                                cursor: 'not-allowed',
+                              }}
+                            >
+                              <HiLockClosed size={14} />
+                              <span>Only 1 Plan at a Time</span>
+                            </button>
                           ) : (
                             <button
                               type="button"
