@@ -169,14 +169,15 @@ export default function CompanyWallet() {
       fetchAdminWithdrawals({ status: 'ALL', page: 1, pageSize: 100 })
         .then((wRes) => {
           const list = Array.isArray(wRes?.data) ? wRes.data : Array.isArray(wRes?.withdrawals) ? wRes.withdrawals : [];
-          const pCount = list.filter((w) => String(w.status || '').toUpperCase() === 'PENDING').length;
-          updatePendingWithdrawalsCount(pCount);
-          if (list.length > 0) {
-            const sum = list.reduce((acc, curr) => acc + (Number(curr.amount || curr.requested_amount) || 0), 0);
-            if (sum > 0) {
-              setTotalReceived(sum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-            }
-          }
+          const pendingList = list.filter((w) => String(w.status || '').toUpperCase() === 'PENDING');
+          updatePendingWithdrawalsCount(pendingList.length);
+          const pendingSum = pendingList.reduce(
+            (acc, curr) => acc + (Number(curr.amount || curr.requested_amount) || 0),
+            0
+          );
+          setTotalReceived(
+            pendingSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+          );
         })
         .catch(() => {});
     } catch (err) {
@@ -200,7 +201,7 @@ export default function CompanyWallet() {
       try {
         if (activeTab === 'received') {
           const res = await fetchAdminWithdrawals({
-            status: withdrawalsStatusFilter === 'ALL' ? undefined : withdrawalsStatusFilter,
+            status: withdrawalsStatusFilter || 'ALL',
             page: targetWithdrawalsPage,
             pageSize: withdrawalsPageSize,
           });
@@ -212,8 +213,17 @@ export default function CompanyWallet() {
           setWithdrawalsTotal(totalCount);
           setWithdrawalsPage(res?.page ?? targetWithdrawalsPage);
           setWithdrawalsTotalPages(Math.max(1, Math.ceil(totalCount / withdrawalsPageSize)));
-          const pCount = list.filter((w) => String(w.status || '').toUpperCase() === 'PENDING').length;
-          updatePendingWithdrawalsCount(pCount);
+          if (withdrawalsStatusFilter === 'ALL' || withdrawalsStatusFilter === 'PENDING') {
+            const pendingList = list.filter((w) => String(w.status || '').toUpperCase() === 'PENDING');
+            updatePendingWithdrawalsCount(pendingList.length);
+            const pendingSum = pendingList.reduce(
+              (acc, curr) => acc + (Number(curr.amount || curr.requested_amount) || 0),
+              0
+            );
+            setTotalReceived(
+              pendingSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+            );
+          }
         } else if (activeTab === 'commission') {
           const res = await fetchPlatformLedgerTransactions(targetLedgerPage, ledgerPageSize);
           const list = Array.isArray(res?.data)
@@ -265,14 +275,6 @@ export default function CompanyWallet() {
           setCashPage(res?.platform_cash_page ?? targetCashPage);
           setCashTotalPages(Math.max(1, Math.ceil(totalCash / cashPageSize)));
 
-          if (res?.total_received !== undefined && !totalReceived) {
-            setTotalReceived(
-              Number(res.total_received).toLocaleString('en-IN', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })
-            );
-          }
           if (res?.total_deducted !== undefined) {
             setTotalDeducted(
               Number(res.total_deducted).toLocaleString('en-IN', {
@@ -314,7 +316,8 @@ export default function CompanyWallet() {
     setActionSuccess('');
     try {
       const res = await sendAdminWithdrawal(txnGroupId);
-      setActionSuccess(res?.message || `✓ Withdrawal of ₹${Number(amount || 0).toFixed(2)} approved successfully!`);
+      setActionSuccess(res?.message || `✓ Withdrawal of ₹${Number(amount || 0).toFixed(2)} approved!`);
+      loadSummary();
       loadWalletData(txPage, cashPage, ledgerPage, withdrawalsPage);
     } catch (err) {
       console.error('Approve withdrawal error:', err);
@@ -337,6 +340,7 @@ export default function CompanyWallet() {
     try {
       const res = await rejectAdminWithdrawal(txnGroupId, reason.trim() || 'Rejected by admin');
       setActionSuccess(res?.message || `✓ Withdrawal request rejected and ₹${Number(amount || 0).toFixed(2)} refunded to wallet.`);
+      loadSummary();
       loadWalletData(txPage, cashPage, ledgerPage, withdrawalsPage);
     } catch (err) {
       console.error('Reject withdrawal error:', err);
@@ -722,19 +726,10 @@ export default function CompanyWallet() {
     return sum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }, [cashSendEntries]);
 
-  // Total Received for Withdrawal Payouts
+  // Remaining Pending Withdrawal Payouts (automatically deducted as requests are approved/rejected)
   const totalReceivedForWithdrawals = React.useMemo(() => {
-    if (Array.isArray(withdrawalsData) && withdrawalsData.length > 0) {
-      const sum = withdrawalsData.reduce(
-        (acc, curr) => acc + (Number(curr.amount || curr.requested_amount) || 0),
-        0
-      );
-      if (sum > 0) {
-        return sum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      }
-    }
     return totalReceived || '0.00';
-  }, [withdrawalsData, totalReceived]);
+  }, [totalReceived]);
 
   // Filtered Cash Data excluding subscriptions and matching movement filter
   const filteredCashData = React.useMemo(() => {
@@ -1200,7 +1195,7 @@ export default function CompanyWallet() {
                 }}
               >
                 <span style={{ fontSize: 20, color: '#34D399', fontWeight: 700 }}>₹</span>
-                {tableLoading ? '—' : totalReceivedForWithdrawals}
+                {summaryLoading ? '—' : totalReceivedForWithdrawals}
               </div>
               <div style={{ fontSize: 11.5, color: '#A7F3D0', marginTop: 6 }}>
                 Customer &amp; merchant funds received for withdrawal payout
@@ -1584,7 +1579,7 @@ export default function CompanyWallet() {
                 >
                   <option value="ALL">All Withdrawals</option>
                   <option value="PENDING">Pending Payout</option>
-                  <option value="SENT">Completed / Sent</option>
+                  <option value="COMPLETED">Approved</option>
                   <option value="REJECTED">Rejected</option>
                 </select>
               </div>
@@ -2082,7 +2077,7 @@ export default function CompanyWallet() {
                             color: isCompleted ? '#15803D' : isPending ? '#B45309' : '#B91C1C',
                           }}
                         >
-                          {isCompleted ? '✓ SENT' : isPending ? '⏳ PENDING' : '✕ REJECTED'}
+                          {isCompleted ? '✓ APPROVED' : isPending ? '⏳ PENDING' : '✕ REJECTED'}
                         </span>
                       </td>
 
@@ -2106,7 +2101,7 @@ export default function CompanyWallet() {
                                 borderColor: '#059669',
                               }}
                             >
-                              {isSendingThis ? 'Sending...' : 'Approve & Pay'}
+                              {isSendingThis ? 'Approving...' : 'Approve'}
                             </button>
                             <button
                               type="button"
@@ -2124,7 +2119,7 @@ export default function CompanyWallet() {
                             </button>
                           </div>
                         ) : isCompleted ? (
-                          <span style={{ fontSize: 12, fontWeight: 700, color: '#15803D' }}>Paid ✓</span>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: '#15803D' }}>Approved ✓</span>
                         ) : (
                           <span style={{ fontSize: 12, fontWeight: 600, color: '#B91C1C' }}>Rejected</span>
                         )}
