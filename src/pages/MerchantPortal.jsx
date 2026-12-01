@@ -98,40 +98,33 @@ function MerchantPlanPermissionBadges({ pkg, subscribed = false, isSelected = fa
   const permissionRows = getPackagePermissionStatusList(pkg);
   const unlockedRows = permissionRows.filter((row) => row.unlocked);
   return (
-    <>
-      <div style={{ fontSize: 11, fontWeight: 800, color: '#64748b', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-        Unlocked {unlockedRows.length} / {permissionRows.length}
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-        {permissionRows.map((item) => (
-          <span
-            key={item.key}
-            title={item.description}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              fontSize: 11,
-              fontWeight: 700,
-              padding: '3px 7px',
-              borderRadius: 6,
-              background: item.unlocked
-                ? subscribed
-                  ? '#dcfce7'
-                  : isSelected
-                  ? '#dbeafe'
-                  : '#ecfdf5'
-                : '#f8fafc',
-              color: item.unlocked ? (subscribed ? '#166534' : '#1d4ed8') : '#94a3b8',
-              border: item.unlocked ? '1px solid #a7f3d0' : '1px solid #e2e8f0',
-            }}
-          >
-            {item.unlocked ? <HiOutlineCheckCircle size={12} /> : <HiOutlineLockClosed size={12} />}
-            {item.unlocked ? 'Unlocked:' : 'Locked:'} {item.label}
-          </span>
-        ))}
-      </div>
-    </>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+      {unlockedRows.map((item) => (
+        <span
+          key={item.key}
+          title={item.description}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            fontSize: 11,
+            fontWeight: 700,
+            padding: '3px 7px',
+            borderRadius: 6,
+            background: subscribed
+              ? '#dcfce7'
+              : isSelected
+              ? '#dbeafe'
+              : '#ecfdf5',
+            color: subscribed ? '#166534' : '#1d4ed8',
+            border: '1px solid #a7f3d0',
+          }}
+        >
+          <HiOutlineCheckCircle size={12} />
+          {item.label}
+        </span>
+      ))}
+    </div>
   );
 }
 
