@@ -3261,6 +3261,33 @@ export default function LandingPage({ defaultTab = 'home' }) {
               >
                 Close
               </button>
+              {(selectedPromoModal.merchant_id || selectedPromoModal.merchantId) && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    const mId = selectedPromoModal.merchant_id || selectedPromoModal.merchantId;
+                    setSelectedPromoModal(null);
+                    navigate(`/merchant/${mId}`);
+                  }}
+                  style={{
+                    background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+                    color: '#FFFFFF',
+                    fontWeight: '700',
+                    padding: '9px 20px',
+                    borderRadius: '12px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    fontSize: '14px',
+                    boxShadow: '0 4px 14px rgba(5, 150, 105, 0.25)',
+                  }}
+                >
+                  <span>Visit Merchant Profile →</span>
+                </button>
+              )}
               {selectedPromoModal.phone ? (
                 <a
                   href={`tel:${selectedPromoModal.phone}`}

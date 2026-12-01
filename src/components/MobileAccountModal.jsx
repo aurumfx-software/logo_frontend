@@ -998,7 +998,7 @@ export default function MobileAccountModal({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? 0 : 16,
+        padding: 'clamp(8px, 2vw, 20px)',
         overflowY: 'auto',
       }}
       onClick={onClose}
@@ -1006,11 +1006,10 @@ export default function MobileAccountModal({
       <div
         style={{
           background: '#FFFFFF',
-          borderRadius: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? 0 : 22,
+          borderRadius: 20,
           width: '100%',
-          maxWidth: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? '100vw' : 480,
-          height: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? '100vh' : 'auto',
-          maxHeight: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? '100vh' : '92vh',
+          maxWidth: section === 'merchant-auth' && merchantTab === 'register' ? 1080 : section === 'customer-auth' && customerTab === 'register' ? 580 : 480,
+          maxHeight: '92vh',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -1152,31 +1151,15 @@ export default function MobileAccountModal({
         {/* Scrollable Modal Body */}
         <div
           style={{
-            padding: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? 'clamp(10px, 2vw, 20px) clamp(10px, 2vw, 20px) 28px' : '18px 22px',
+            padding: 'clamp(14px, 2.5vw, 22px)',
             overflowY: 'auto',
             overflowX: 'hidden',
             flex: 1,
-            background: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? '#F1F5F9' : '#FFFFFF',
+            background: '#FFFFFF',
             boxSizing: 'border-box',
           }}
         >
-          <div
-            style={
-              (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register')
-                ? {
-                    width: '100%',
-                    maxWidth: section === 'customer-auth' ? 540 : 920,
-                    margin: '0 auto',
-                    background: '#FFFFFF',
-                    borderRadius: 16,
-                    padding: 'clamp(14px, 2.5vw, 22px)',
-                    border: '1px solid #E2E8F0',
-                    boxShadow: '0 8px 28px rgba(15, 23, 42, 0.06)',
-                    boxSizing: 'border-box',
-                  }
-                : undefined
-            }
-          >
+          <div>
           {error && (
             <div
               style={{
@@ -1980,7 +1963,16 @@ export default function MobileAccountModal({
               )}
 
               {merchantTab === 'register' && (
-                <form onSubmit={handleMerchantRegisterSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <form
+                  onSubmit={handleMerchantRegisterSubmit}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(360px, 100%), 1fr))',
+                    gap: 20,
+                    alignItems: 'start',
+                  }}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 10 }}>
                     <div>
                       <label style={labelStyle}>Merchant / Store Name *</label>
@@ -2231,6 +2223,10 @@ export default function MobileAccountModal({
                   </div>
 
                   {/* Passwords */}
+                  </div>
+
+                  {/* Right Column: Password, Subscription Plan & Payment */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 10 }}>
                     <div>
                       <label style={labelStyle}>Password (min 8 chars) *</label>
@@ -2446,6 +2442,7 @@ export default function MobileAccountModal({
                       </div>
                     );
                   })()}
+                  </div>
                 </form>
               )}
 

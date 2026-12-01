@@ -39,6 +39,8 @@ import {
 import { adminAdjustWallet } from '../api/walletApi';
 import { fetchCategoriesList } from '../api/categoryApi';
 import { impersonateMerchantApi } from '../api/userApi';
+import { fetchAdminSubscriptionPackages } from '../api/subscriptionApi';
+import { getPackagePermissionStatusList } from '../utils/merchantPermissions';
 import { getAccessToken, getRefreshToken } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -165,8 +167,39 @@ export default function Merchants() {
   const [newMerchant, setNewMerchant] = useState(initialMerchantState);
   const [addModalError, setAddModalError] = useState('');
   const [showAddPassword, setShowAddPassword] = useState(false);
+  const [showAddConfirmPassword, setShowAddConfirmPassword] = useState(false);
+  const [addConfirmPassword, setAddConfirmPassword] = useState('');
+  const [adminRegPackages, setAdminRegPackages] = useState([]);
+  const [loadingAdminPkgs, setLoadingAdminPkgs] = useState(false);
+  const [selectedAdminPkgId, setSelectedAdminPkgId] = useState('');
   const [isVideoUploading, setIsVideoUploading] = useState(false);
   const [videoUploadProgress, setVideoUploadProgress] = useState(0);
+
+  useEffect(() => {
+    if (!showAddModal) return;
+    let mounted = true;
+    setLoadingAdminPkgs(true);
+    fetchAdminSubscriptionPackages({ audience: 'MERCHANT', activeOnly: true })
+      .then((list) => {
+        if (!mounted) return;
+        const filtered = (Array.isArray(list) ? list : []).filter(
+          (p) => String(p.code || '').toUpperCase() !== 'MERCHANT_REGISTER_1000'
+        );
+        setAdminRegPackages(filtered);
+        if (filtered.length > 0 && !selectedAdminPkgId) {
+          setSelectedAdminPkgId(filtered[0].id);
+        }
+      })
+      .catch(() => {
+        if (mounted) setAdminRegPackages([]);
+      })
+      .finally(() => {
+        if (mounted) setLoadingAdminPkgs(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [showAddModal]);
 
   // Edit Merchant Form State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -357,10 +390,24 @@ export default function Merchants() {
       return;
     }
 
+    const pwd = (newMerchant.password || '').trim();
+    if (pwd) {
+      if (pwd.length < 8) {
+        setAddModalError('Password must be at least 8 characters');
+        return;
+      }
+      if (pwd !== (addConfirmPassword || '').trim()) {
+        setAddModalError('Passwords do not match. Please verify Confirm Password.');
+        return;
+      }
+    }
+
+    const selectedPkg =
+      adminRegPackages.find((p) => String(p.id) === String(selectedAdminPkgId)) || adminRegPackages[0] || null;
+
     setIsSubmitting(true);
     try {
       const currentUserCode = user?.user_code || user?.userCode || localStorage.getItem('user_code') || 'FLS_1';
-      const validPhotos = (newMerchant.photos || []).filter((p) => p && typeof p === 'string' && p.trim() !== '');
 
       let cb = parseCommission(newMerchant.cashback_percent, 3.0);
       let cf = parseCommission(newMerchant.company_fee_percent, 2.0);
@@ -387,24 +434,27 @@ export default function Merchants() {
         landmark: newMerchant.place || newMerchant.landmark || newMerchant.address || 'Near Bus Stand',
         services: [newMerchant.category || 'Retail'],
         service_timing: newMerchant.service_timing || '09:00 AM - 09:00 PM',
-        photos: validPhotos,
-        merchant_photos: validPhotos,
-        photo_1: validPhotos[0] || null,
-        photo_2: validPhotos[1] || null,
-        photo_3: validPhotos[2] || null,
-        photo_4: validPhotos[3] || null,
-        video_url: newMerchant.videoUrl || null,
-        merchant_videos: newMerchant.videoUrl ? [newMerchant.videoUrl] : [],
+        photos: [],
+        merchant_photos: [],
+        photo_1: null,
+        photo_2: null,
+        photo_3: null,
+        photo_4: null,
+        video_url: null,
+        merchant_videos: [],
         user_code: currentUserCode,
         status: 'PENDING',
         cashback_percent: cb,
         company_fee_percent: cf,
         total_deduction_percent: cleanTot,
-        password: newMerchant.password && newMerchant.password.trim() ? newMerchant.password.trim() : undefined,
+        package_id: selectedPkg?.id || undefined,
+        package_code: selectedPkg?.code || undefined,
+        password: pwd || undefined,
       });
 
       setShowAddModal(false);
       setNewMerchant(initialMerchantState);
+      setAddConfirmPassword('');
 
       const goToRegistrations = window.confirm(
         `Merchant application for "${storeName}" has been submitted successfully!\n\nAs per approval workflow, it has been sent with full details to the "Registrations" section for Admin Review & Approval.\n\nWould you like to open the Registrations page now to review and approve it?`
@@ -1352,50 +1402,88 @@ export default function Merchants() {
             </div>
           </div>
 
-          {/* Merchant Login Password */}
+          {/* Merchant Login Password (2-Step Confirm) */}
           <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '16px 18px', marginBottom: 16, border: '1px solid #E2E8F0' }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-              🔐 Merchant Login Password
+              🔐 Merchant Login Password (2-Step Confirm)
             </div>
-            <div className="form-group" style={{ margin: 0 }}>
-              <label className="form-label">
-                Login Password (Optional - auto-generated if left blank)
-              </label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  type={showAddPassword ? "text" : "password"}
-                  className="form-input"
-                  style={{ paddingRight: 40 }}
-                  placeholder="Enter password (e.g. MerchantPass123)"
-                  value={newMerchant.password || ''}
-                  onChange={(e) => setNewMerchant((prev) => ({ ...prev, password: e.target.value }))}
-                  autoComplete="new-password"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowAddPassword((prev) => !prev)}
-                  style={{
-                    position: 'absolute',
-                    right: 12,
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    background: 'none',
-                    border: 'none',
-                    color: '#64748B',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    padding: 4,
-                  }}
-                  title={showAddPassword ? "Hide password" : "Show password"}
-                >
-                  {showAddPassword ? <HiOutlineEyeOff style={{ fontSize: 18 }} /> : <HiOutlineEye style={{ fontSize: 18 }} />}
-                </button>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label">
+                  Password (min 8 chars, optional)
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showAddPassword ? 'text' : 'password'}
+                    className="form-input"
+                    style={{ paddingRight: 40 }}
+                    placeholder="Min 8 characters"
+                    value={newMerchant.password || ''}
+                    onChange={(e) => setNewMerchant((prev) => ({ ...prev, password: e.target.value }))}
+                    autoComplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAddPassword((prev) => !prev)}
+                    style={{
+                      position: 'absolute',
+                      right: 12,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      color: '#64748B',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      padding: 4,
+                    }}
+                    title={showAddPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showAddPassword ? <HiOutlineEyeOff style={{ fontSize: 18 }} /> : <HiOutlineEye style={{ fontSize: 18 }} />}
+                  </button>
+                </div>
               </div>
-              <span style={{ fontSize: 11, color: '#64748B', marginTop: 4, display: 'block' }}>
-                When set, merchant can sign in immediately using their email or unique Login ID.
-              </span>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label">
+                  Confirm Password
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showAddConfirmPassword ? 'text' : 'password'}
+                    className="form-input"
+                    style={{ paddingRight: 40 }}
+                    placeholder="Re-enter password"
+                    value={addConfirmPassword}
+                    onChange={(e) => setAddConfirmPassword(e.target.value)}
+                    autoComplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAddConfirmPassword((prev) => !prev)}
+                    style={{
+                      position: 'absolute',
+                      right: 12,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      color: '#64748B',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      padding: 4,
+                    }}
+                    title={showAddConfirmPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showAddConfirmPassword ? <HiOutlineEyeOff style={{ fontSize: 18 }} /> : <HiOutlineEye style={{ fontSize: 18 }} />}
+                  </button>
+                </div>
+              </div>
             </div>
+            <span style={{ fontSize: 11, color: '#64748B', marginTop: 6, display: 'block' }}>
+              When set, merchant can sign in immediately using their email or unique Login ID.
+            </span>
           </div>
 
           {/* Cashback & Platform Commission Split */}
@@ -1691,213 +1779,79 @@ export default function Merchants() {
             </div>
           )}
 
-          {/* 4 Photos Upload Section */}
-          <div className="form-group" style={{ marginTop: 20 }}>
-            <label className="form-label" style={{ fontWeight: 700, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
-              📷 Merchant Business Photos (Upload Up to 4 Photos)
-            </label>
-            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12 }}>
-              Upload image files directly from your device for Storefront, Interior, Products, and Services.
-            </p>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
-              {[0, 1, 2, 3].map((index) => {
-                const photoUrl = newMerchant.photos[index];
-                const photoLabels = ['Storefront', 'Interior', 'Products', 'Services'];
-                return (
-                  <div
-                    key={index}
-                    style={{
-                      border: '1.5px dashed #CBD5E1',
-                      borderRadius: 12,
-                      padding: 10,
-                      background: photoUrl ? '#F8FAFC' : '#FFFFFF',
-                      textAlign: 'center',
-                      position: 'relative',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      minHeight: 140,
-                    }}
-                  >
-                    <span style={{ fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 6 }}>
-                      Photo {index + 1}: {photoLabels[index]}
-                    </span>
-
-                    {photoUrl ? (
-                      <div style={{ position: 'relative', width: '100%', height: 75, marginBottom: 8 }}>
-                        <img
-                          src={photoUrl}
-                          alt={`Merchant Photo ${index + 1}`}
-                          style={{
-                            width: '100%',
-                            height: '100%',
-                            objectFit: 'cover',
-                            borderRadius: 8,
-                            border: '1px solid #E2E8F0',
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const updatedPhotos = [...newMerchant.photos];
-                            updatedPhotos[index] = '';
-                            setNewMerchant({ ...newMerchant, photos: updatedPhotos });
-                          }}
-                          style={{
-                            position: 'absolute',
-                            top: -6,
-                            right: -6,
-                            background: '#EF4444',
-                            color: '#FFFFFF',
-                            border: 'none',
-                            borderRadius: '50%',
-                            width: 22,
-                            height: 22,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            cursor: 'pointer',
-                            fontSize: 12,
-                            boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
-                          }}
-                          title="Remove photo"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ) : (
-                      <div style={{ marginBottom: 8, color: '#94A3B8' }}>
-                        <HiOutlinePhotograph style={{ fontSize: 32 }} />
-                      </div>
-                    )}
-
-                    <label
-                      htmlFor={`merchant-photo-input-${index}`}
-                      className="btn btn-outline btn-sm"
+          {/* Assign Subscription Plan (Admin - No Payment Required) */}
+          <div style={{ marginTop: 20, background: '#F8FAFC', padding: 14, borderRadius: 12, border: '1px solid #E2E8F0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0F172A' }}>
+                📦 Assign Subscription Plan (No Payment Required — Admin)
+              </div>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#059669' }}>
+                Photos &amp; Videos are added inside Store Profile
+              </span>
+            </div>
+            {loadingAdminPkgs ? (
+              <div style={{ fontSize: 12, color: '#64748B', padding: 12, textAlign: 'center' }}>
+                Loading subscription plans...
+              </div>
+            ) : adminRegPackages.length === 0 ? (
+              <div style={{ fontSize: 12, color: '#64748B', padding: 10 }}>
+                No active merchant subscription plans found.
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+                {adminRegPackages.map((pkg) => {
+                  const isSelected = String(selectedAdminPkgId) === String(pkg.id);
+                  const unlockedRows = getPackagePermissionStatusList(pkg).filter((r) => r.unlocked);
+                  const priceNum = Number(pkg.price ?? pkg.amount ?? 0);
+                  return (
+                    <div
+                      key={pkg.id || pkg.code}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSelectedAdminPkgId(pkg.id)}
+                      onKeyDown={(ev) => {
+                        if (ev.key === 'Enter' || ev.key === ' ') {
+                          ev.preventDefault();
+                          setSelectedAdminPkgId(pkg.id);
+                        }
+                      }}
                       style={{
-                        fontSize: 11,
-                        padding: '5px 8px',
+                        padding: 12,
+                        borderRadius: 10,
+                        border: isSelected ? '2px solid #2563EB' : '1px solid #CBD5E1',
+                        background: isSelected ? '#EFF6FF' : '#FFFFFF',
                         cursor: 'pointer',
-                        width: '100%',
-                        justifyContent: 'center',
-                        fontWeight: 600,
                       }}
                     >
-                      📁 {photoUrl ? 'Change Photo' : 'Upload Photo'}
-                    </label>
-                    <input
-                      id={`merchant-photo-input-${index}`}
-                      type="file"
-                      accept="image/*"
-                      style={{ display: 'none' }}
-                      onChange={(e) => handlePhotoUpload(index, e.target.files[0])}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Merchant Video Upload Section */}
-          <div className="form-group" style={{ marginTop: 24 }}>
-            <label className="form-label" style={{ fontWeight: 700, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
-              🎥 Merchant Store Tour / Promo Video
-            </label>
-            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12 }}>
-              Upload video file (.mp4, .webm, .mov) directly from your device.
-            </p>
-
-            <div style={{ background: '#F8FAFC', padding: 14, borderRadius: 12, border: '1px solid #E2E8F0' }}>
-              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                <label
-                  htmlFor="merchant-video-input"
-                  className={`btn ${isVideoUploading ? 'btn-outline' : 'btn-primary'}`}
-                  style={{
-                    fontSize: 13,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    cursor: isVideoUploading ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  <HiOutlineVideoCamera style={{ fontSize: 20 }} />
-                  {isVideoUploading
-                    ? `Uploading (${videoUploadProgress}%)...`
-                    : newMerchant.videoUrl
-                      ? 'Change Video File'
-                      : 'Select & Upload Video File'}
-                </label>
-                <input
-                  id="merchant-video-input"
-                  type="file"
-                  accept="video/*"
-                  disabled={isVideoUploading}
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    if (e.target.files && e.target.files[0]) {
-                      handleVideoUpload(e.target.files[0]);
-                    }
-                  }}
-                />
-
-                {!isVideoUploading && newMerchant.videoUrl && (
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm"
-                    style={{ color: '#EF4444', borderColor: '#FCA5A5' }}
-                    onClick={() => setNewMerchant({ ...newMerchant, videoUrl: '' })}
-                  >
-                    🗑️ Remove Video
-                  </button>
-                )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                        <span style={{ fontSize: 13.5, fontWeight: 800, color: '#0F172A' }}>{pkg.name}</span>
+                        <span style={{ fontSize: 13, fontWeight: 900, color: '#2563EB' }}>
+                          ₹{priceNum.toLocaleString('en-IN')} / {pkg.duration_days || 30}d
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+                        {unlockedRows.map((item) => (
+                          <span
+                            key={item.key}
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              padding: '2px 7px',
+                              borderRadius: 6,
+                              background: '#ECFDF5',
+                              color: '#166534',
+                              border: '1px solid #A7F3D0',
+                            }}
+                          >
+                            ✓ {item.label}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-
-              {isVideoUploading && (
-                <div style={{ marginTop: 14, padding: 14, background: '#EFF6FF', borderRadius: 10, border: '1px solid #BFDBFE' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, fontSize: 13, fontWeight: 700, color: '#1E40AF' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 16 }}>⏳</span>
-                      <span>Uploading Video File...</span>
-                    </span>
-                    <span style={{ fontFamily: 'monospace', fontSize: 15, fontWeight: 900, color: '#2563EB' }}>
-                      {videoUploadProgress}%
-                    </span>
-                  </div>
-                  <div style={{ width: '100%', height: 10, background: '#DBEAFE', borderRadius: 5, overflow: 'hidden' }}>
-                    <div
-                      style={{
-                        width: `${videoUploadProgress}%`,
-                        height: '100%',
-                        background: 'linear-gradient(90deg, #2563EB, #3B82F6)',
-                        borderRadius: 5,
-                        transition: 'width 0.15s ease-out',
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {!isVideoUploading && newMerchant.videoUrl && (
-                <div style={{ marginTop: 14, background: '#0F172A', padding: 10, borderRadius: 12, border: '1px solid #1E293B' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, color: '#38BDF8', fontSize: 12, fontWeight: 700 }}>
-                    <span>🎥 Video Ready for Upload</span>
-                    <span style={{ background: '#0369A1', color: '#E0F2FE', padding: '2px 8px', borderRadius: 4, fontSize: 11 }}>Uploaded</span>
-                  </div>
-                  <video
-                    controls
-                    playsInline
-                    preload="metadata"
-                    key={newMerchant.videoUrl}
-                    src={newMerchant.videoUrl}
-                    style={{ width: '100%', maxHeight: 220, borderRadius: 8, display: 'block' }}
-                  >
-                    Your browser does not support video playback.
-                  </video>
-                </div>
-              )}
-            </div>
+            )}
           </div>
         </form>
       </Modal>

@@ -17,6 +17,8 @@ import {
   HiOutlineUserGroup,
   HiOutlineFilter,
   HiOutlineLogin,
+  HiOutlinePlus,
+  HiOutlineEyeOff,
 } from 'react-icons/hi';
 import PageHeader from '../components/UI/PageHeader';
 import DataTable from '../components/UI/DataTable';
@@ -30,7 +32,7 @@ import {
   updateAdminOrStaffAccount,
   impersonateMemberApi,
 } from '../api/userApi';
-import { getAccessToken, getRefreshToken } from '../api/apiClient';
+import { apiFetch, getAccessToken, getRefreshToken } from '../api/apiClient';
 import { setCustomerSession } from '../api/customerApi';
 import { useAuth } from '../context/AuthContext';
 import { adminAdjustWallet } from '../api/walletApi';
@@ -136,6 +138,80 @@ export default function Customers() {
   const [walletLoading, setWalletLoading] = useState(false);
   const [walletMsg, setWalletMsg] = useState({ type: '', text: '' });
 
+  // Add Customer modal state
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [addCustLoading, setAddCustLoading] = useState(false);
+  const [addCustError, setAddCustError] = useState('');
+  const [showAddPass, setShowAddPass] = useState(false);
+  const [showAddConfirmPass, setShowAddConfirmPass] = useState(false);
+  const [addCustForm, setAddCustForm] = useState({
+    name: '',
+    phone: '',
+    email: '',
+    district: 'Ernakulam',
+    city: 'Kochi',
+    password: '',
+    confirm_password: '',
+    cash_in_hand: false,
+  });
+
+  const handleAddCustomerSubmit = async (e) => {
+    e.preventDefault();
+    setAddCustError('');
+    const cleanPhone = (addCustForm.phone || '').replace(/[^0-9]/g, '');
+    if (!addCustForm.name.trim()) return setAddCustError('Please enter customer full name.');
+    if (cleanPhone.length < 10) return setAddCustError('Please enter a valid 10-digit phone number.');
+    if (!addCustForm.password || addCustForm.password.length < 4) {
+      return setAddCustError('Password must be at least 4 characters.');
+    }
+    if (addCustForm.password !== addCustForm.confirm_password) {
+      return setAddCustError('Passwords do not match.');
+    }
+    setAddCustLoading(true);
+    try {
+      const res = await apiFetch('/api/v1/customer/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: addCustForm.name.trim(),
+          phone: cleanPhone,
+          email: addCustForm.email.trim() ? addCustForm.email.trim().toLowerCase() : null,
+          password: addCustForm.password,
+          district: addCustForm.district || 'Ernakulam',
+          city: addCustForm.city.trim() || addCustForm.district || 'Kochi',
+          cash_in_hand: Boolean(addCustForm.cash_in_hand),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(typeof data.detail === 'string' ? data.detail : data.message || 'Failed to create customer');
+      }
+      const createdLoginId = data?.user?.login_id || data?.login_id || '';
+      setIsAddModalOpen(false);
+      setAddCustForm({
+        name: '',
+        phone: '',
+        email: '',
+        district: 'Ernakulam',
+        city: 'Kochi',
+        password: '',
+        confirm_password: '',
+        cash_in_hand: false,
+      });
+      setActionMsg({
+        type: 'success',
+        text: createdLoginId
+          ? `Customer created successfully! Login ID: ${createdLoginId}`
+          : 'Customer created successfully!',
+      });
+      await loadCustomers();
+    } catch (err) {
+      setAddCustError(err.message || 'Failed to create customer');
+    } finally {
+      setAddCustLoading(false);
+    }
+  };
+
   const loadCustomers = async () => {
     setLoading(true);
     try {
@@ -230,6 +306,7 @@ export default function Customers() {
       (c.email || '').toLowerCase().includes(q) ||
       (c.city || '').toLowerCase().includes(q) ||
       (c.district || '').toLowerCase().includes(q) ||
+      (c.login_id || '').toLowerCase().includes(q) ||
       (c.user_code || '').toLowerCase().includes(q);
 
     const matchesDistrict =
@@ -359,11 +436,11 @@ export default function Customers() {
 
   const columns = [
     {
-      key: 'user_code',
-      label: 'Customer ID',
+      key: 'login_id',
+      label: 'Login ID',
       render: (val, row) => (
         <span style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--primary)' }}>
-          {val || `USR_${row.id}`}
+          {val || row.user_code || `USR_${row.id}`}
         </span>
       ),
     },
@@ -526,9 +603,21 @@ export default function Customers() {
         title="Customers"
         subtitle="View, search, and manage registered mobile application users and customer wallets"
       >
-        <button className="btn btn-outline" onClick={loadCustomers} title="Refresh customer list">
-          <HiOutlineRefresh /> Refresh
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              setAddCustError('');
+              setIsAddModalOpen(true);
+            }}
+            title="Create new customer account"
+          >
+            <HiOutlinePlus /> Add Customer
+          </button>
+          <button className="btn btn-outline" onClick={loadCustomers} title="Refresh customer list">
+            <HiOutlineRefresh /> Refresh
+          </button>
+        </div>
       </PageHeader>
 
       {/* Overview Cards */}
@@ -740,7 +829,7 @@ export default function Customers() {
                   {selectedCustomer.name}
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
-                  {selectedCustomer.user_code || `USR_${selectedCustomer.id}`}
+                  {selectedCustomer.login_id || selectedCustomer.user_code || `USR_${selectedCustomer.id}`}
                 </div>
               </div>
             </div>
@@ -1087,6 +1176,148 @@ export default function Customers() {
           </form>
         </Modal>
       )}
+      {/* Add Customer Modal */}
+      <Modal
+        isOpen={isAddModalOpen}
+        onClose={() => !addCustLoading && setIsAddModalOpen(false)}
+        title="Add New Customer"
+        maxWidth={560}
+      >
+        <form onSubmit={handleAddCustomerSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {addCustError && (
+            <div style={{ padding: '10px 12px', borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', fontSize: 13, fontWeight: 600 }}>
+              {addCustError}
+            </div>
+          )}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>Full Name *</label>
+              <input
+                type="text"
+                required
+                className="form-input"
+                placeholder="e.g. Rahul Nair"
+                value={addCustForm.name}
+                onChange={(e) => setAddCustForm({ ...addCustForm, name: e.target.value })}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>Phone Number *</label>
+              <input
+                type="tel"
+                required
+                maxLength={10}
+                className="form-input"
+                placeholder="10-digit mobile number"
+                value={addCustForm.phone}
+                onChange={(e) => setAddCustForm({ ...addCustForm, phone: e.target.value.replace(/[^0-9]/g, '') })}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>Email Address (Optional)</label>
+            <input
+              type="email"
+              className="form-input"
+              placeholder="customer@example.com"
+              value={addCustForm.email}
+              onChange={(e) => setAddCustForm({ ...addCustForm, email: e.target.value })}
+            />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>District *</label>
+              <select
+                className="form-input"
+                value={addCustForm.district}
+                onChange={(e) => setAddCustForm({ ...addCustForm, district: e.target.value })}
+              >
+                {KERALA_DISTRICTS.map((d) => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>City / Town *</label>
+              <input
+                type="text"
+                required
+                className="form-input"
+                placeholder="e.g. Kochi"
+                value={addCustForm.city}
+                onChange={(e) => setAddCustForm({ ...addCustForm, city: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>Password *</label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  type={showAddPass ? 'text' : 'password'}
+                  required
+                  minLength={4}
+                  className="form-input"
+                  style={{ paddingRight: 36 }}
+                  placeholder="Min 4 characters"
+                  value={addCustForm.password}
+                  onChange={(e) => setAddCustForm({ ...addCustForm, password: e.target.value })}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowAddPass((v) => !v)}
+                  style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748B' }}
+                >
+                  {showAddPass ? <HiOutlineEyeOff size={16} /> : <HiOutlineEye size={16} />}
+                </button>
+              </div>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>Confirm Password *</label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  type={showAddConfirmPass ? 'text' : 'password'}
+                  required
+                  minLength={4}
+                  className="form-input"
+                  style={{ paddingRight: 36 }}
+                  placeholder="Re-enter password"
+                  value={addCustForm.confirm_password}
+                  onChange={(e) => setAddCustForm({ ...addCustForm, confirm_password: e.target.value })}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowAddConfirmPass((v) => !v)}
+                  style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748B' }}
+                >
+                  {showAddConfirmPass ? <HiOutlineEyeOff size={16} /> : <HiOutlineEye size={16} />}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, background: '#F8FAFC', border: '1px solid #E2E8F0', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={addCustForm.cash_in_hand}
+              onChange={(e) => setAddCustForm({ ...addCustForm, cash_in_hand: e.target.checked })}
+            />
+            <span>Cash in hand</span>
+          </label>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
+            <button type="button" className="btn btn-outline" onClick={() => setIsAddModalOpen(false)} disabled={addCustLoading}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={addCustLoading}>
+              {addCustLoading ? 'Creating...' : 'Create Customer'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </motion.div>
   );
 }
