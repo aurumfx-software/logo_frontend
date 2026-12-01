@@ -1023,10 +1023,11 @@ export default function MobileAccountModal({
           style={{
             background: 'linear-gradient(135deg, #3B82F6 0%, #2563EB 55%, #1E40AF 100%)',
             color: '#FFFFFF',
-            padding: '18px 22px',
+            padding: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? '18px 24px' : '18px 22px',
             flexShrink: 0,
           }}
         >
+          <div style={{ maxWidth: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? 960 : '100%', margin: '0 auto' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               {section !== 'hub' && (
@@ -1144,10 +1145,33 @@ export default function MobileAccountModal({
               ? 'Manage storefront photos, promo video, promotions & wallet'
               : 'Unlock product creation & marketplace selling with ₹500 Seller Plan'}
           </p>
+          </div>
         </div>
 
         {/* Scrollable Modal Body */}
-        <div style={{ padding: '18px 22px', overflowY: 'auto', flex: 1 }}>
+        <div
+          style={{
+            padding: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? '24px 20px 36px' : '18px 22px',
+            overflowY: 'auto',
+            flex: 1,
+            background: (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register') ? '#F1F5F9' : '#FFFFFF',
+          }}
+        >
+          <div
+            style={
+              (section === 'merchant-auth' && merchantTab === 'register') || (section === 'customer-auth' && customerTab === 'register')
+                ? {
+                    maxWidth: section === 'customer-auth' ? 560 : 960,
+                    margin: '0 auto',
+                    background: '#FFFFFF',
+                    borderRadius: 18,
+                    padding: '22px 24px',
+                    border: '1px solid #E2E8F0',
+                    boxShadow: '0 8px 28px rgba(15, 23, 42, 0.06)',
+                  }
+                : undefined
+            }
+          >
           {error && (
             <div
               style={{
@@ -2266,7 +2290,7 @@ export default function MobileAccountModal({
                         No active merchant subscription plans found. Please contact Admin.
                       </div>
                     ) : (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 260, overflowY: 'auto', paddingRight: 2 }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10 }}>
                         {regPackages.map((pkg) => {
                           const isSelected = String(selectedRegPkgId) === String(pkg.id);
                           const permissionRows = getPackagePermissionStatusList(pkg);
@@ -2384,7 +2408,7 @@ export default function MobileAccountModal({
                       regPackages.find((p) => String(p.id) === String(selectedRegPkgId)) || regPackages[0];
                     const chosenPrice = Number(chosen?.price ?? chosen?.amount ?? 0);
                     return (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
                         <button type="submit" disabled={loading || loadingRegPkgs || !chosen} style={primaryBtnStyle}>
                           {loading
                             ? 'Processing Subscription & Registering...'
@@ -2400,13 +2424,14 @@ export default function MobileAccountModal({
                           onClick={(ev) => handleMerchantRegisterSubmit(ev, { cashInHand: true })}
                           style={{
                             width: '100%',
-                            padding: '13px',
+                            padding: '13px 16px',
                             borderRadius: 11,
-                            border: '1.5px solid #059669',
-                            background: '#ECFDF5',
-                            color: '#065F46',
+                            border: '1.5px solid #CA8A04',
+                            background: 'linear-gradient(135deg, #FACC15 0%, #EAB308 100%)',
+                            color: '#422006',
                             fontSize: 14,
                             fontWeight: 800,
+                            boxShadow: '0 4px 12px rgba(234, 179, 8, 0.25)',
                             cursor: loading || loadingRegPkgs || !chosen ? 'not-allowed' : 'pointer',
                             opacity: loading || loadingRegPkgs || !chosen ? 0.65 : 1,
                           }}
@@ -2656,6 +2681,7 @@ export default function MobileAccountModal({
               )}
             </div>
           )}
+          </div>
         </div>
       </div>
     </div>
