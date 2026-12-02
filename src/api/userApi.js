@@ -173,8 +173,7 @@ export async function fetchUsersList(filters = {}) {
       rawRole === 'SUPER_ADMIN' ||
       rawRole === 'SUPERADMIN' ||
       rawRole === 'SUPER ADMIN' ||
-      uName === 'super admin' ||
-      uEmail === 'aurumfxsoftware@gmail.com'
+      uEmail === 'admin@aurumfx.com'
     ) {
       displayRole = 'Super Admin';
     } else if (rawRole === 'ADMIN') {
@@ -297,6 +296,12 @@ export async function deleteAdminOrStaffAccount(userId) {
  */
 export async function updateAdminOrStaffAccount(userId, updatedData) {
   const cleanId = String(userId).replace(/^(ADM|STF|USR)-/, '');
+  const resolvedModuleAccess = Array.isArray(updatedData.module_access)
+    ? updatedData.module_access
+    : (updatedData.moduleAccess && typeof updatedData.moduleAccess === 'object')
+    ? Object.keys(updatedData.moduleAccess).filter((k) => Boolean(updatedData.moduleAccess[k]))
+    : undefined;
+
   const payload = {
     name: updatedData.name ? updatedData.name.trim() : undefined,
     email: updatedData.email ? updatedData.email.trim() : undefined,
@@ -306,6 +311,7 @@ export async function updateAdminOrStaffAccount(userId, updatedData) {
     regions: updatedData.regions || undefined,
     role: updatedData.role ? (updatedData.role.toLowerCase().includes('staff') ? 'FIELD_STAFF' : 'ADMIN') : undefined,
     status: updatedData.status || undefined,
+    ...(resolvedModuleAccess ? { module_access: resolvedModuleAccess } : {}),
   };
 
   const response = await apiFetch(`/api/v1/admin/users/${cleanId}`, {

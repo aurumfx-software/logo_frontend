@@ -639,6 +639,8 @@ export default function PromotionImageCropperModal({
           <PhoneCropRatioBar
             activeKey={activePresetKey}
             disabled={isProcessing}
+            placementSpec={PLACEMENT_SPECS[placement] || null}
+            placementName={placement}
             onSelectPreset={(preset) => {
               setActivePresetKey(preset.key);
               setPan({ x: 0, y: 0 });

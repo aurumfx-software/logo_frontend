@@ -20,6 +20,7 @@ import Modal from '../components/UI/Modal';
 import CircularSpinner from '../components/UI/CircularSpinner';
 import {
   fetchAdminSubscribers,
+  fetchAdminSubscriptionPackages,
   stopAdminSubscription,
   unstopAdminSubscription,
 } from '../api/subscriptionApi';
@@ -41,6 +42,8 @@ function formatDateTime(value) {
 export default function Subscribers() {
   const [audienceTab, setAudienceTab] = useState('MERCHANT'); // 'MERCHANT' | 'USER' | 'STOPPED'
   const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED'
+  const [priceFilter, setPriceFilter] = useState('ALL');
+  const [packagePrices, setPackagePrices] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [subscribers, setSubscribers] = useState([]);
   const [summary, setSummary] = useState({
@@ -85,7 +88,35 @@ export default function Subscribers() {
 
   useEffect(() => {
     loadSubscribers();
+    fetchAdminSubscriptionPackages({ audience: 'ALL', activeOnly: false })
+      .then((pkgs) => {
+        if (Array.isArray(pkgs)) {
+          const prices = pkgs
+            .map((p) => Number(p.price ?? p.amount))
+            .filter((n) => Number.isFinite(n) && n >= 0);
+          setPackagePrices(prices);
+        }
+      })
+      .catch(() => {});
   }, [loadSubscribers]);
+
+  const priceOptions = React.useMemo(() => {
+    const set = new Set(packagePrices);
+    subscribers.forEach((s) => {
+      const p = Number(s.amount_paid ?? s.package_price);
+      if (Number.isFinite(p) && p >= 0) set.add(p);
+    });
+    return Array.from(set).sort((a, b) => a - b);
+  }, [packagePrices, subscribers]);
+
+  const filteredSubscribers = React.useMemo(() => {
+    if (priceFilter === 'ALL') return subscribers;
+    const target = Number(priceFilter);
+    return subscribers.filter((s) => {
+      const p = Number(s.package_price ?? s.amount_paid ?? 0);
+      return p === target;
+    });
+  }, [subscribers, priceFilter]);
 
   const handleOpenStopModal = (row) => {
     const targetName =
@@ -494,6 +525,27 @@ export default function Subscribers() {
               {st === 'ALL' ? 'All' : st === 'CANCELLED' ? 'Stopped' : st.charAt(0) + st.slice(1).toLowerCase()}
             </button>
           ))}
+          <select
+            value={priceFilter}
+            onChange={(e) => setPriceFilter(e.target.value)}
+            style={{
+              padding: '7px 12px',
+              borderRadius: 8,
+              border: '1px solid #CBD5E1',
+              fontSize: 12.5,
+              fontWeight: 700,
+              color: '#0F172A',
+              background: '#FFFFFF',
+              cursor: 'pointer',
+            }}
+          >
+            <option value="ALL">All Prices (₹)</option>
+            {priceOptions.map((price) => (
+              <option key={price} value={String(price)}>
+                ₹{Number(price).toLocaleString('en-IN')}
+              </option>
+            ))}
+          </select>
           <div style={{ position: 'relative' }}>
             <HiOutlineSearch style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#94A3B8' }} />
             <input
@@ -524,7 +576,7 @@ export default function Subscribers() {
           )}
           <DataTable
             columns={columns}
-            data={subscribers}
+            data={filteredSubscribers}
             loading={loading}
             onRowClick={(row) => setSelectedSub(row)}
             emptyText={`No ${audienceTab === 'MERCHANT' ? 'merchant' : 'customer'} subscribers found in this filter.`}

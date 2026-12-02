@@ -177,6 +177,12 @@ export default function Users() {
     const selectedDistricts = (formData.districts && formData.districts.length > 0) ? formData.districts : [DEFAULT_DISTRICT];
     const regionLabel = formData.regions.length > 0 ? formData.regions.join(', ') : selectedDistricts.join(', ');
 
+    const effectiveModuleAccess = MODULE_NAMES.filter((mod) =>
+      formData.moduleAccess.hasOwnProperty(mod.key)
+        ? Boolean(formData.moduleAccess[mod.key])
+        : Boolean(staffPermissions[mod.key])
+    ).map((m) => m.key);
+
     const payload = {
       name: formData.name,
       email: formData.email,
@@ -191,7 +197,8 @@ export default function Users() {
       regions: formData.regions,
       userCode: formData.userCode,
       sendEmail: formData.sendEmail,
-      moduleAccess: formData.moduleAccess,
+      module_access: effectiveModuleAccess,
+      moduleAccess: effectiveModuleAccess,
     };
 
     setIsSubmitting(true);
@@ -289,6 +296,16 @@ export default function Users() {
       ? userRow.city.split(',').map((s) => s.trim())
       : [];
 
+    const rawMods = userRow.moduleAccess || userRow.module_access;
+    const normalizedModuleAccess = {};
+    if (Array.isArray(rawMods)) {
+      MODULE_NAMES.forEach((m) => {
+        normalizedModuleAccess[m.key] = rawMods.includes(m.key);
+      });
+    } else if (rawMods && typeof rawMods === 'object') {
+      Object.assign(normalizedModuleAccess, rawMods);
+    }
+
     setEditFormData({
       id: userRow.id || '',
       rawId: userRow.rawId || userRow.id || '',
@@ -302,7 +319,7 @@ export default function Users() {
       status: userRow.status || 'active',
       role: userRow.role || 'Staff',
       userCode: userRow.user_code || userRow.userCode || userRow.id || '',
-      moduleAccess: userRow.moduleAccess || userRow.module_access || {},
+      moduleAccess: normalizedModuleAccess,
     });
     setEditModalError('');
     setIsEditModalOpen(true);
@@ -321,6 +338,12 @@ export default function Users() {
     const selectedDistricts = (editFormData.districts && editFormData.districts.length > 0) ? editFormData.districts : [DEFAULT_DISTRICT];
     const regionLabel = editFormData.regions.length > 0 ? editFormData.regions.join(', ') : selectedDistricts.join(', ');
 
+    const effectiveEditModules = MODULE_NAMES.filter((mod) =>
+      editFormData.moduleAccess.hasOwnProperty(mod.key)
+        ? Boolean(editFormData.moduleAccess[mod.key])
+        : Boolean(staffPermissions[mod.key])
+    ).map((m) => m.key);
+
     setIsUpdating(true);
     try {
       await updateAdminOrStaffAccount(editFormData.rawId || editFormData.id, {
@@ -334,6 +357,7 @@ export default function Users() {
         districts: selectedDistricts,
         regions: editFormData.regions,
         status: editFormData.status,
+        module_access: effectiveEditModules,
         moduleAccess: editFormData.moduleAccess,
       });
 
@@ -387,13 +411,13 @@ export default function Users() {
     return u.status === activeTab;
   });
 
-  // Sort Data: Admins first, then LIFO (newest entries first)
+  // Sort Data: Super Admin (admin@aurumfx.com) first, then Admins, then LIFO
   const sortedData = [...filteredData].sort((a, b) => {
     const aRole = (a.role || '').toString().toLowerCase();
     const bRole = (b.role || '').toString().toLowerCase();
 
-    const aIsSuperAdmin = aRole.includes('super admin') || a.email === 'aurumfxsoftware@gmail.com';
-    const bIsSuperAdmin = bRole.includes('super admin') || b.email === 'aurumfxsoftware@gmail.com';
+    const aIsSuperAdmin = isMainSuperAdmin(a);
+    const bIsSuperAdmin = isMainSuperAdmin(b);
     if (aIsSuperAdmin && !bIsSuperAdmin) return -1;
     if (!aIsSuperAdmin && bIsSuperAdmin) return 1;
 
@@ -1071,9 +1095,35 @@ export default function Users() {
 
                 {/* Module Visibility for this staff */}
                 <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0' }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <HiOutlineCog style={{ color: '#6C63FF' }} /> Module Visibility for This Account
-                    <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(overrides global settings for this user)</span>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <HiOutlineCog style={{ color: '#6C63FF' }} /> Module Visibility for This Account
+                      <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(overrides global settings for this user)</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const allTrue = {};
+                          MODULE_NAMES.forEach((m) => { allTrue[m.key] = true; });
+                          setFormData((p) => ({ ...p, moduleAccess: allTrue }));
+                        }}
+                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #C7D2FE', background: '#EEF2FF', color: '#4338CA', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        ✓ Tick All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const allFalse = {};
+                          MODULE_NAMES.forEach((m) => { allFalse[m.key] = false; });
+                          setFormData((p) => ({ ...p, moduleAccess: allFalse }));
+                        }}
+                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#64748B', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        Clear All
+                      </button>
+                    </div>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                     {MODULE_NAMES.map((mod) => {
@@ -1338,9 +1388,35 @@ export default function Users() {
 
                 {/* Module Access Overrides */}
                 <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0' }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <HiOutlineCog style={{ color: '#6C63FF' }} /> Module Access Control
-                    <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(overrides for this staff user)</span>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <HiOutlineCog style={{ color: '#6C63FF' }} /> Module Visibility for This Account
+                      <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(overrides for this account)</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const allTrue = {};
+                          MODULE_NAMES.forEach((m) => { allTrue[m.key] = true; });
+                          setEditFormData((p) => ({ ...p, moduleAccess: allTrue }));
+                        }}
+                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #C7D2FE', background: '#EEF2FF', color: '#4338CA', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        ✓ Tick All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const allFalse = {};
+                          MODULE_NAMES.forEach((m) => { allFalse[m.key] = false; });
+                          setEditFormData((p) => ({ ...p, moduleAccess: allFalse }));
+                        }}
+                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#64748B', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        Clear All
+                      </button>
+                    </div>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                     {MODULE_NAMES.map((mod) => {

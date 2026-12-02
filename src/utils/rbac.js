@@ -14,42 +14,42 @@ export const ROLES = {
 // Default modules access configuration for Staff role
 export const DEFAULT_STAFF_PERMISSIONS = {
   dashboard: true,
+  registrations: false,
   merchants: true,
   customers: false,
   products: false,
-  merchant_portal: true,
   categories: true,
-  geography: true,
-  reports: true,
-  registrations: false,
   users: false,
+  promotions: false,
   subscriptions: false,
   subscribers: false,
   wallet: false,
-  promotions: false,
+  cash_in_hand: false,
   complaints: false,
   content: false,
-  cash_in_hand: false,
+  geography: true,
+  reports: true,
+  activity_logs: false,
 };
 
 export const MODULE_NAMES = [
-  { key: 'dashboard', label: 'Dashboard Overview', path: '/dashboard', description: 'View dashboard analytics & summary cards' },
-  { key: 'merchants', label: 'Merchants List & Management', path: '/merchants', description: 'View & manage registered merchants' },
-  { key: 'customers', label: 'Customers', path: '/customers', description: 'View and manage customer accounts' },
-  { key: 'products', label: 'Products & Orders', path: '/products', description: 'View products and manage orders' },
-  { key: 'merchant_portal', label: 'Logo Merchant Portal', path: '/merchant', description: 'Manage merchant profile and promotions' },
-  { key: 'categories', label: 'Category Directory', path: '/categories', description: 'Browse and manage business categories' },
-  { key: 'geography', label: 'Geography & Zones', path: '/geography', description: 'View assigned regions and locations' },
-  { key: 'reports', label: 'Analytics & Reports', path: '/reports', description: 'Access operational reports and stats' },
-  { key: 'registrations', label: 'Registration Approvals', path: '/registration-requests', description: 'Approve or reject new merchant signups' },
-  { key: 'users', label: 'Staff & User Accounts', path: '/users', description: 'View user accounts & team member directory' },
+  { key: 'dashboard', label: 'Dashboard', path: '/dashboard', description: 'Main dashboard analytics & summary cards' },
+  { key: 'registrations', label: 'Registrations', path: '/registration-requests', description: 'Approve or reject registrations & requests' },
+  { key: 'merchants', label: 'Merchants', path: '/merchants', description: 'View & manage registered merchants' },
+  { key: 'customers', label: 'Customers', path: '/customers', description: 'View & manage customer accounts' },
+  { key: 'products', label: 'Products & Orders', path: '/products', description: 'Manage products and orders' },
+  { key: 'categories', label: 'Categories', path: '/categories', description: 'Browse and manage business categories' },
+  { key: 'users', label: 'Staff & User Accounts', path: '/users', description: 'Manage sub-admin & staff accounts' },
+  { key: 'promotions', label: 'Promotions', path: '/promotions', description: 'Manage platform promotions & ads' },
   { key: 'subscriptions', label: 'Subscriptions', path: '/subscriptions', description: 'Manage subscription packages' },
   { key: 'subscribers', label: 'Subscribers', path: '/subscribers', description: 'View subscriber accounts and plans' },
   { key: 'wallet', label: 'Platform Wallet', path: '/wallet', description: 'View and manage the platform wallet' },
-  { key: 'promotions', label: 'Promotions & Banners', path: '/promotions', description: 'Manage platform promotions & ads' },
-  { key: 'complaints', label: 'Complaints & Support', path: '/complaints', description: 'Handle customer complaints & tickets' },
-  { key: 'content', label: 'Content Management', path: '/content', description: 'Edit platform pages, FAQs & notices' },
-  { key: 'cash_in_hand', label: 'Cash in Hand', path: '/cash-transactions', description: 'View approved Cash in Hand registrations' },
+  { key: 'cash_in_hand', label: 'Cash Transactions', path: '/cash-transactions', description: 'View Razorpay & Cash in Hand transactions' },
+  { key: 'complaints', label: 'Complaints', path: '/complaints', description: 'Handle customer complaints & tickets' },
+  { key: 'content', label: 'Content', path: '/content', description: 'Edit platform pages, FAQs & notices' },
+  { key: 'geography', label: 'Geography', path: '/geography', description: 'View assigned regions and locations' },
+  { key: 'reports', label: 'Reports', path: '/reports', description: 'Access operational reports and stats' },
+  { key: 'activity_logs', label: 'Activity Logs', path: '/activity-logs', description: 'View sub-admin & system activity logs' },
 ];
 
 /**
@@ -119,11 +119,7 @@ export function getRoleDisplayTitle(user) {
   }
 }
 
-const SUPER_ADMIN_EMAILS = [
-  'aurumfxsoftware@gmail.com',
-  'admin@logoapp.com',
-  'admin@aurumfx.com',
-];
+const SUPER_ADMIN_EMAILS = ['admin@aurumfx.com'];
 
 export function getUserModuleAccessList(user) {
   if (!user) return null;
@@ -141,13 +137,8 @@ export function isMainSuperAdmin(user) {
   if (!user) return false;
   const raw = (user.role || user.user_role || user.type || '').toString().toUpperCase().trim();
   const email = (user.email || '').toString().toLowerCase().trim();
-  if (raw === 'SUPER_ADMIN' || raw === 'SUPER ADMIN' || raw === 'SUPERADMIN') return true;
   if (SUPER_ADMIN_EMAILS.includes(email)) return true;
-  if (raw === 'ADMIN') {
-    const mods = getUserModuleAccessList(user);
-    // Main admins created without module restrictions retain full access
-    if (!mods || mods.length === 0) return true;
-  }
+  if (raw === 'SUPER_ADMIN' || raw === 'SUPER ADMIN' || raw === 'SUPERADMIN') return true;
   return false;
 }
 
@@ -202,12 +193,10 @@ export function canAccessModule(user, moduleKey) {
   }
 
   const userMods = getUserModuleAccessList(user);
-  if (userMods && userMods.length > 0) {
+  if (userMods !== null) {
     if (moduleKey === 'cash_in_hand' && userMods.includes('cash_transactions')) return true;
     return userMods.includes(moduleKey);
   }
-
-  if (role === ROLES.ADMIN) return true;
 
   const perms = getStaffPermissions();
   return !!perms[moduleKey];

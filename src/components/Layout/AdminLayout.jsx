@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
-import Header from './Header';
 import ErrorBoundary from '../UI/ErrorBoundary';
 
 const pageTitles = {
@@ -52,10 +51,6 @@ export default function AdminLayout() {
       />
 
       <main className={`admin-content ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
-        <Header
-          title={title}
-          onToggleSidebar={toggleSidebar}
-        />
         <div className="page-content">
           <ErrorBoundary>
             <Outlet />

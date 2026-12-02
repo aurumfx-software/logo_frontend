@@ -14,6 +14,7 @@ import {
   HiOutlineKey,
   HiOutlinePhotograph,
   HiOutlineVideoCamera,
+  HiOutlineTag,
 } from 'react-icons/hi';
 import PageHeader from '../components/UI/PageHeader';
 import DataTable from '../components/UI/DataTable';
@@ -43,6 +44,11 @@ import {
   uploadPromotionMedia,
 } from '../api/promotionApi';
 import { fetchCategoriesList } from '../api/categoryApi';
+import {
+  fetchAdminSubscribers,
+  approveAdminSubscription,
+  rejectAdminSubscription,
+} from '../api/subscriptionApi';
 
 const FALLBACK_AD_CATEGORIES = [
   'Retail & Shopping',
@@ -86,7 +92,67 @@ export default function RegistrationRequests() {
   const [promoActiveTab, setPromoActiveTab] = useState('pending');
   const [promoActionLoading, setPromoActionLoading] = useState(false);
   const [editingAdModal, setEditingAdModal] = useState(null);
+  const [previewAdModal, setPreviewAdModal] = useState(null);
   const [savingAdEdit, setSavingAdEdit] = useState(false);
+
+  // Subscription Requests State
+  const [subRequests, setSubRequests] = useState([]);
+  const [subReqLoading, setSubReqLoading] = useState(false);
+  const [subReqTab, setSubReqTab] = useState('PENDING'); // 'PENDING' | 'ACTIVE' | 'CANCELLED'
+  const [subReqActionLoading, setSubReqActionLoading] = useState(false);
+
+  const loadSubscriptionRequests = React.useCallback(async () => {
+    setSubReqLoading(true);
+    try {
+      const res = await fetchAdminSubscribers({ audience: 'ALL', status: 'ALL' });
+      setSubRequests(Array.isArray(res?.items) ? res.items : []);
+    } catch (_) {
+      setSubRequests([]);
+    } finally {
+      setSubReqLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSubscriptionRequests();
+  }, [loadSubscriptionRequests]);
+
+  const pendingSubRequestsCount = React.useMemo(
+    () => subRequests.filter((s) => String(s.status || '').toUpperCase() === 'PENDING').length,
+    [subRequests]
+  );
+
+  const filteredSubRequests = React.useMemo(
+    () => subRequests.filter((s) => String(s.status || '').toUpperCase() === subReqTab),
+    [subRequests, subReqTab]
+  );
+
+  const handleApproveSubRequest = async (row) => {
+    setSubReqActionLoading(true);
+    try {
+      await approveAdminSubscription(row.subscription_id);
+      showNotification(`✓ Subscription "${row.package_name}" approved & activated for ${row.user_name || row.merchant_business_name || 'user'}!`);
+      await loadSubscriptionRequests();
+    } catch (err) {
+      alert(err.message || 'Failed to approve subscription request');
+    } finally {
+      setSubReqActionLoading(false);
+    }
+  };
+
+  const handleRejectSubRequest = async (row) => {
+    if (!window.confirm(`Reject subscription request for "${row.package_name}"?`)) return;
+    setSubReqActionLoading(true);
+    try {
+      await rejectAdminSubscription(row.subscription_id);
+      showNotification(`✕ Subscription request rejected.`);
+      await loadSubscriptionRequests();
+    } catch (err) {
+      alert(err.message || 'Failed to reject subscription request');
+    } finally {
+      setSubReqActionLoading(false);
+    }
+  };
   const [adCategories, setAdCategories] = useState(FALLBACK_AD_CATEGORIES);
   const [adEditError, setAdEditError] = useState('');
   const [adMediaUploading, setAdMediaUploading] = useState(false);
@@ -1084,6 +1150,15 @@ export default function RegistrationRequests() {
             <button
               type="button"
               className="btn btn-outline btn-sm"
+              title="Preview Ad on Website"
+              onClick={() => setPreviewAdModal(row)}
+              style={{ color: '#6D28D9', borderColor: '#DDD6FE', background: '#F5F3FF', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 9px', fontSize: 11.5 }}
+            >
+              <HiOutlineEye /> Preview
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
               title="Edit Advertisement"
               onClick={() => openEditAdModal(row)}
               style={{ color: '#2563EB', borderColor: '#BFDBFE', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 9px', fontSize: 11.5 }}
@@ -1237,6 +1312,45 @@ export default function RegistrationRequests() {
             {totalPromoPendingBadge}
           </span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setCurrentSection('subscription-requests');
+            setSearchParams({ section: 'subscription-requests' });
+            loadSubscriptionRequests();
+          }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '10px 20px',
+            borderRadius: 10,
+            border: currentSection === 'subscription-requests' ? '2px solid #7C3AED' : '1px solid #E5E7EB',
+            background: currentSection === 'subscription-requests' ? '#F5F3FF' : '#FFFFFF',
+            color: currentSection === 'subscription-requests' ? '#5B21B6' : '#4B5563',
+            fontWeight: 700,
+            fontSize: 13.5,
+            cursor: 'pointer',
+            boxShadow: currentSection === 'subscription-requests' ? '0 2px 6px rgba(124,58,237,0.12)' : 'none',
+            transition: 'all 0.2s',
+          }}
+        >
+          <HiOutlineTag style={{ fontSize: 18, color: '#7C3AED' }} />
+          <span>Subscription Requests</span>
+          <span
+            style={{
+              background: pendingSubRequestsCount > 0 ? '#EF4444' : (currentSection === 'subscription-requests' ? '#7C3AED' : '#F3F4F6'),
+              color: pendingSubRequestsCount > 0 || currentSection === 'subscription-requests' ? '#FFFFFF' : '#6B7280',
+              padding: '2px 8px',
+              borderRadius: 10,
+              fontSize: 11,
+              fontWeight: 700,
+            }}
+          >
+            {pendingSubRequestsCount}
+          </span>
+        </button>
       </div>
 
       {/* SECTION 1: MERCHANT REGISTRATIONS */}
@@ -1377,6 +1491,294 @@ export default function RegistrationRequests() {
             </div>
           </div>
         </>
+      )}
+
+      {/* SECTION 3: SUBSCRIPTION REQUESTS */}
+      {currentSection === 'subscription-requests' && (
+        <div className="card">
+          <div className="card-body">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {[
+                  { key: 'PENDING', label: `Pending (${pendingSubRequestsCount})` },
+                  { key: 'ACTIVE', label: 'Approved / Active' },
+                  { key: 'CANCELLED', label: 'Rejected' },
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setSubReqTab(tab.key)}
+                    style={{
+                      padding: '8px 16px',
+                      borderRadius: 8,
+                      border: subReqTab === tab.key ? '1.5px solid #7C3AED' : '1px solid #E2E8F0',
+                      background: subReqTab === tab.key ? '#7C3AED' : '#FFFFFF',
+                      color: subReqTab === tab.key ? '#FFFFFF' : '#475569',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={loadSubscriptionRequests}
+                disabled={subReqLoading}
+              >
+                Refresh
+              </button>
+            </div>
+
+            {subReqLoading ? (
+              <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}>
+                <CircularSpinner />
+              </div>
+            ) : filteredSubRequests.length === 0 ? (
+              <div style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>
+                No {subReqTab.toLowerCase()} subscription requests found.
+              </div>
+            ) : (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left' }}>
+                      <th style={{ padding: '12px 14px' }}>Subscriber</th>
+                      <th style={{ padding: '12px 14px' }}>Type</th>
+                      <th style={{ padding: '12px 14px' }}>Plan &amp; Price</th>
+                      <th style={{ padding: '12px 14px' }}>Payment Ref</th>
+                      <th style={{ padding: '12px 14px' }}>Status</th>
+                      <th style={{ padding: '12px 14px', textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredSubRequests.map((s) => {
+                      const isPending = String(s.status || '').toUpperCase() === 'PENDING';
+                      return (
+                        <tr key={s.subscription_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '12px 14px' }}>
+                            <div style={{ fontWeight: 700, color: '#0f172a' }}>
+                              {s.merchant_business_name || s.user_name || `User #${s.user_id}`}
+                            </div>
+                            <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                              {s.user_email} {s.user_phone ? `• ${s.user_phone}` : ''}
+                            </div>
+                          </td>
+                          <td style={{ padding: '12px 14px' }}>
+                            <span
+                              style={{
+                                padding: '3px 9px',
+                                borderRadius: 999,
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                background: s.audience === 'MERCHANT' ? '#eff6ff' : '#f5f3ff',
+                                color: s.audience === 'MERCHANT' ? '#1d4ed8' : '#6d28d9',
+                              }}
+                            >
+                              {s.audience === 'MERCHANT' ? 'Merchant' : 'Customer'}
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 14px' }}>
+                            <div style={{ fontWeight: 700, color: '#0f172a' }}>{s.package_name}</div>
+                            <div style={{ fontSize: 12, fontWeight: 800, color: '#059669' }}>
+                              ₹{Number(s.amount_paid ?? s.package_price ?? 0).toLocaleString('en-IN')}
+                            </div>
+                          </td>
+                          <td style={{ padding: '12px 14px', fontFamily: 'monospace', fontSize: 12, color: '#475569' }}>
+                            {s.payment_reference || '—'}
+                          </td>
+                          <td style={{ padding: '12px 14px' }}>
+                            <StatusBadge status={String(s.status || '').toLowerCase()} />
+                          </td>
+                          <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                            {isPending ? (
+                              <div style={{ display: 'inline-flex', gap: 6 }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-success btn-sm"
+                                  disabled={subReqActionLoading}
+                                  onClick={() => handleApproveSubRequest(s)}
+                                >
+                                  <HiOutlineCheck /> Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-sm"
+                                  disabled={subReqActionLoading}
+                                  onClick={() => handleRejectSubRequest(s)}
+                                >
+                                  <HiOutlineX /> Reject
+                                </button>
+                              </div>
+                            ) : (
+                              <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
+                                {s.status}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Full-Screen Website Ad Preview Modal */}
+      {previewAdModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2000,
+            background: '#f8fafc',
+            display: 'flex',
+            flexDirection: 'column',
+            overflowY: 'auto',
+          }}
+        >
+          {/* Admin Preview Top Control Bar */}
+          <div
+            style={{
+              background: '#0f172a',
+              color: '#ffffff',
+              padding: '12px 24px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+              position: 'sticky',
+              top: 0,
+              zIndex: 10,
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 800 }}>
+                Website Placement Preview: {previewAdModal.placement || 'Home Top'}
+              </div>
+              <div style={{ fontSize: 12, color: '#94a3b8' }}>
+                {previewAdModal.title} — {previewAdModal.merchant_name || previewAdModal.business_name || 'Merchant'}
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 10 }}>
+              {String(previewAdModal.status || '').toLowerCase() !== 'active' &&
+                String(previewAdModal.status || '').toLowerCase() !== 'approved' && (
+                  <button
+                    type="button"
+                    className="btn btn-success btn-sm"
+                    disabled={promoActionLoading}
+                    onClick={async () => {
+                      await handleApproveAdSubmission(previewAdModal);
+                      setPreviewAdModal(null);
+                    }}
+                  >
+                    <HiOutlineCheck /> Accept &amp; Publish
+                  </button>
+                )}
+              <button
+                type="button"
+                onClick={() => setPreviewAdModal(null)}
+                style={{
+                  padding: '7px 16px',
+                  borderRadius: 8,
+                  border: '1px solid rgba(255,255,255,0.25)',
+                  background: 'rgba(255,255,255,0.1)',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                ✕ Close Preview
+              </button>
+            </div>
+          </div>
+
+          {/* Mock Live Website Shell */}
+          <div style={{ width: '100%', flex: 1, background: '#f8fafc' }}>
+            {/* Website Navbar */}
+            <div
+              style={{
+                background: '#ffffff',
+                borderBottom: '1px solid #e2e8f0',
+                padding: '14px 32px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <div style={{ fontWeight: 900, fontSize: 20, color: '#1e40af' }}>LOGO KERALA</div>
+              <div style={{ display: 'flex', gap: 24, fontSize: 13.5, fontWeight: 600, color: '#475569' }}>
+                <span>Home</span>
+                <span>Categories</span>
+                <span>Places</span>
+                <span>Marketplace</span>
+                <span>Featured Ads</span>
+              </div>
+            </div>
+
+            {/* Placement Render */}
+            <div style={{ maxWidth: 1440, margin: '28px auto', padding: '0 24px' }}>
+              {String(previewAdModal.placement || '').toLowerCase().includes('home top') ? (
+                <div style={{ borderRadius: 16, overflow: 'hidden', boxShadow: '0 14px 36px rgba(15,23,42,0.14)', background: '#0f172a', position: 'relative' }}>
+                  {previewAdModal.video_url && !/youtu/i.test(previewAdModal.video_url) ? (
+                    <video src={formatMediaUrl(previewAdModal.video_url)} controls autoPlay muted loop style={{ width: '100%', maxHeight: 460, objectFit: 'cover', display: 'block' }} />
+                  ) : (
+                    <img
+                      src={formatMediaUrl(previewAdModal.image_url)}
+                      alt={previewAdModal.title}
+                      style={{ width: '100%', aspectRatio: '16 / 5', objectFit: 'cover', display: 'block' }}
+                    />
+                  )}
+                </div>
+              ) : (
+                <div
+                  style={{
+                    background: '#ffffff',
+                    borderRadius: 20,
+                    overflow: 'hidden',
+                    border: '1px solid #e2e8f0',
+                    boxShadow: '0 14px 36px rgba(15,23,42,0.08)',
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(320px, 1.35fr) 1fr',
+                    alignItems: 'center',
+                  }}
+                >
+                  <div style={{ background: '#0f172a', minHeight: 340, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {previewAdModal.video_url && !/youtu/i.test(previewAdModal.video_url) ? (
+                      <video src={formatMediaUrl(previewAdModal.video_url)} controls autoPlay muted loop style={{ width: '100%', maxHeight: 440, objectFit: 'contain' }} />
+                    ) : previewAdModal.image_url ? (
+                      <img src={formatMediaUrl(previewAdModal.image_url)} alt={previewAdModal.title} style={{ width: '100%', maxHeight: 440, objectFit: 'contain' }} />
+                    ) : (
+                      <div style={{ padding: 40, color: previewAdModal.text_color || '#ffffff', background: previewAdModal.bg_color || '#1e40af', width: '100%', textAlign: 'center', fontSize: 22, fontWeight: 800 }}>
+                        {previewAdModal.title}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ padding: '32px 36px' }}>
+                    <span style={{ display: 'inline-block', padding: '4px 12px', borderRadius: 999, background: '#eef2ff', color: '#4338ca', fontSize: 12, fontWeight: 700, marginBottom: 12 }}>
+                      {previewAdModal.placement || 'Sponsored Placement'}
+                    </span>
+                    <h2 style={{ margin: '0 0 10px', fontSize: 26, fontWeight: 800, color: '#0f172a' }}>{previewAdModal.title}</h2>
+                    {previewAdModal.description && (
+                      <p style={{ margin: '0 0 20px', fontSize: 15, lineHeight: 1.6, color: '#475569' }}>{previewAdModal.description}</p>
+                    )}
+                    <div style={{ fontSize: 13, color: '#64748b' }}>
+                      Store: <strong>{previewAdModal.merchant_name || previewAdModal.business_name || 'Merchant'}</strong>
+                      {previewAdModal.location ? ` • ${previewAdModal.location}` : ''}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
 

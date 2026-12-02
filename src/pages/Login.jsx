@@ -1,13 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import {
-  HiOutlineMail,
-  HiOutlineLockClosed,
-  HiOutlineEye,
-  HiOutlineEyeOff,
-  HiOutlineShieldCheck,
-} from 'react-icons/hi';
+import { HiOutlineUser, HiOutlineLockClosed } from 'react-icons/hi';
 import { useAuth } from '../context/AuthContext';
 import authService from '../services/authService';
 import { clearTokens } from '../api/apiClient';
@@ -105,308 +99,224 @@ export default function Login() {
         width: '100vw',
         height: '100vh',
         margin: 0,
-        padding: 0,
+        padding: 20,
+        boxSizing: 'border-box',
         overflow: 'hidden',
         display: 'flex',
-        background: '#0f172a',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'linear-gradient(135deg, #1d63b8 0%, #0f4c9c 55%, #0b3c7d 100%)',
       }}
     >
-      {/* Left Side: Pure CSS Art & Brand Showcase */}
-      <div
-        className="login-art-pane"
+      <motion.div
+        initial={{ opacity: 0, scale: 0.97, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.35 }}
         style={{
-          flex: '1 1 52%',
-          position: 'relative',
+          width: '100%',
+          maxWidth: 900,
+          minHeight: 520,
+          background: '#ffffff',
+          borderRadius: 22,
           overflow: 'hidden',
-          background: 'linear-gradient(145deg, #090d1f 0%, #1e1b4b 48%, #312e81 100%)',
+          boxShadow: '0 30px 70px rgba(4, 24, 58, 0.45)',
           display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          padding: '44px 48px',
-          color: '#ffffff',
+          position: 'relative',
         }}
       >
-        {/* CSS Art Background Grid & Glowing Orbs */}
+        {/* Left Side: Blue Curved CSS Art + Welcome */}
         <div
+          className="login-art-pane"
           style={{
-            position: 'absolute',
-            inset: 0,
-            backgroundImage:
-              'radial-gradient(rgba(165, 180, 252, 0.14) 1px, transparent 1px)',
-            backgroundSize: '28px 28px',
-            pointerEvents: 'none',
+            flex: '1 1 48%',
+            position: 'relative',
+            background: '#ffffff',
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            padding: '48px 42px',
+            color: '#ffffff',
           }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            top: '-120px',
-            right: '-100px',
-            width: 380,
-            height: 380,
-            borderRadius: '50%',
-            background: 'radial-gradient(circle, rgba(99, 102, 241, 0.45) 0%, rgba(99, 102, 241, 0) 70%)',
-            filter: 'blur(10px)',
-            pointerEvents: 'none',
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            bottom: '-140px',
-            left: '-80px',
-            width: 420,
-            height: 420,
-            borderRadius: '50%',
-            background: 'radial-gradient(circle, rgba(16, 185, 129, 0.28) 0%, rgba(16, 185, 129, 0) 70%)',
-            filter: 'blur(12px)',
-            pointerEvents: 'none',
-          }}
-        />
-
-        {/* Top Brand Pill */}
-        <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', gap: 14 }}>
+        >
+          {/* Large Curved Blue Circle Backdrop */}
           <div
             style={{
-              width: 46,
-              height: 46,
-              borderRadius: 14,
-              background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 22,
-              fontWeight: 900,
-              boxShadow: '0 10px 25px rgba(99, 102, 241, 0.45)',
+              position: 'absolute',
+              top: '-110px',
+              left: '-110px',
+              width: 540,
+              height: 540,
+              borderRadius: '50%',
+              background: 'linear-gradient(145deg, #2575d6 0%, #0f4ea3 75%, #0a3c82 100%)',
+              boxShadow: '12px 18px 40px rgba(15, 78, 163, 0.28)',
+              pointerEvents: 'none',
             }}
-          >
-            L
-          </div>
-          <div>
-            <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.02em' }}>LOGO KERALA</div>
-            <div style={{ fontSize: 12, color: '#a5b4fc', fontWeight: 600 }}>AurumFX Admin Control Center</div>
+          />
+
+          {/* Bottom-Left Floating 3D Sphere */}
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '-55px',
+              left: '-45px',
+              width: 195,
+              height: 195,
+              borderRadius: '50%',
+              background: 'radial-gradient(circle at 35% 30%, #4b95eb 0%, #155bb5 58%, #0a3875 100%)',
+              boxShadow: '10px -6px 26px rgba(10, 56, 117, 0.35)',
+              pointerEvents: 'none',
+            }}
+          />
+
+          {/* Center-Bottom Floating 3D Sphere */}
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '28px',
+              right: '24px',
+              width: 148,
+              height: 148,
+              borderRadius: '50%',
+              background: 'radial-gradient(circle at 32% 28%, #529cf0 0%, #1760bd 56%, #0b3c7d 100%)',
+              boxShadow: '0 16px 34px rgba(11, 60, 125, 0.38)',
+              pointerEvents: 'none',
+            }}
+          />
+
+          {/* Welcome Text Content */}
+          <div style={{ position: 'relative', zIndex: 2, maxWidth: 290, marginTop: -40 }}>
+            <h2
+              style={{
+                margin: 0,
+                fontSize: 32,
+                fontWeight: 900,
+                letterSpacing: '0.03em',
+                color: '#ffffff',
+              }}
+            >
+              WELCOME
+            </h2>
+            <div
+              style={{
+                marginTop: 6,
+                fontSize: 13.5,
+                fontWeight: 700,
+                letterSpacing: '0.04em',
+                color: '#dbeafe',
+                textTransform: 'uppercase',
+              }}
+            >
+              LOGO ADMIN PORTAL
+            </div>
+            <p
+              style={{
+                margin: '14px 0 0',
+                fontSize: 12.5,
+                lineHeight: 1.6,
+                color: 'rgba(239, 246, 255, 0.88)',
+              }}
+            >
+              Authorized administrator access only. Manage merchants, approvals, sub-admin permissions, subscriptions, and live platform activity.
+            </p>
           </div>
         </div>
 
-        {/* Center CSS Art Illustration: Layered Glassmorphic Command Cards */}
+        {/* Right Side: Clean White Sign In Form */}
         <div
           style={{
+            flex: '1 1 52%',
             position: 'relative',
-            zIndex: 2,
+            background: '#ffffff',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            margin: '20px 0',
+            padding: '44px 48px',
           }}
         >
-          <div style={{ position: 'relative', width: '100%', maxWidth: 420, height: 290 }}>
-            {/* Back Tilted Card */}
-            <div
-              style={{
-                position: 'absolute',
-                top: 14,
-                left: 24,
-                right: 0,
-                height: 230,
-                borderRadius: 22,
-                background: 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                transform: 'rotate(3deg)',
-              }}
-            />
-            {/* Main Glass Card */}
-            <motion.div
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5 }}
-              style={{
-                position: 'relative',
-                borderRadius: 22,
-                padding: 24,
-                background: 'linear-gradient(155deg, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0.04) 100%)',
-                backdropFilter: 'blur(18px)',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
-                boxShadow: '0 24px 50px rgba(0, 0, 0, 0.35)',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
-                <div style={{ display: 'flex', gap: 7 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f87171' }} />
-                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#fbbf24' }} />
-                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#34d399' }} />
-                </div>
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    background: 'rgba(52, 211, 153, 0.18)',
-                    color: '#6ee7b7',
-                    border: '1px solid rgba(52, 211, 153, 0.35)',
-                  }}
-                >
-                  LIVE SYSTEM
-                </span>
-              </div>
+          {/* Small Bottom-Right Corner Sphere */}
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '-46px',
+              right: '-42px',
+              width: 118,
+              height: 118,
+              borderRadius: '50%',
+              background: 'radial-gradient(circle at 35% 35%, #4b95eb 0%, #155bb5 65%, #0a3875 100%)',
+              pointerEvents: 'none',
+            }}
+          />
 
-              {/* CSS Bar Chart Art */}
-              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, height: 92, marginBottom: 18 }}>
-                {[42, 68, 54, 88, 64, 96, 78, 92].map((h, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      flex: 1,
-                      height: `${h}%`,
-                      borderRadius: 8,
-                      background:
-                        i === 5
-                          ? 'linear-gradient(180deg, #34d399 0%, #059669 100%)'
-                          : 'linear-gradient(180deg, rgba(165, 180, 252, 0.85) 0%, rgba(99, 102, 241, 0.35) 100%)',
-                    }}
-                  />
-                ))}
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div style={{ background: 'rgba(15, 23, 42, 0.45)', borderRadius: 12, padding: '10px 12px', border: '1px solid rgba(255,255,255,0.08)' }}>
-                  <div style={{ fontSize: 10.5, color: '#a5b4fc', fontWeight: 600 }}>ROLE ACCESS</div>
-                  <div style={{ fontSize: 14, fontWeight: 800, marginTop: 2 }}>Admin &amp; Sub-Admins</div>
-                </div>
-                <div style={{ background: 'rgba(15, 23, 42, 0.45)', borderRadius: 12, padding: '10px 12px', border: '1px solid rgba(255,255,255,0.08)' }}>
-                  <div style={{ fontSize: 10.5, color: '#6ee7b7', fontWeight: 600 }}>AUDIT &amp; SECURITY</div>
-                  <div style={{ fontSize: 14, fontWeight: 800, marginTop: 2 }}>Real-Time Control</div>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        </div>
-
-        {/* Bottom Caption */}
-        <div style={{ position: 'relative', zIndex: 2 }}>
-          <h2 style={{ margin: 0, fontSize: 26, fontWeight: 800, lineHeight: 1.25 }}>
-            Unified Operations, Wallet &amp; Merchant Governance
-          </h2>
-          <p style={{ margin: '10px 0 0', fontSize: 13.5, color: '#cbd5e1', maxWidth: 440, lineHeight: 1.55 }}>
-            Authorized administrator access only. Manage approvals, sub-admin permissions, subscriptions, and live platform activity.
-          </p>
-        </div>
-      </div>
-
-      {/* Right Side: Clean Full-Height Admin Login Section */}
-      <div
-        style={{
-          flex: '1 1 48%',
-          background: '#ffffff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '32px 28px',
-          overflowY: 'auto',
-        }}
-      >
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35 }}
-          style={{ width: '100%', maxWidth: 400 }}
-        >
-          <div style={{ marginBottom: 28 }}>
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                padding: '6px 12px',
-                borderRadius: 999,
-                background: '#eef2ff',
-                color: '#4338ca',
-                fontSize: 12,
-                fontWeight: 700,
-                marginBottom: 14,
-              }}
-            >
-              <HiOutlineShieldCheck size={16} />
-              <span>Admin Portal Access</span>
-            </div>
-            <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em' }}>
-              Welcome Back
+          <div style={{ width: '100%', maxWidth: 330, position: 'relative', zIndex: 2 }}>
+            <h1 style={{ margin: 0, fontSize: 30, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em' }}>
+              Sign in
             </h1>
-            <p style={{ margin: '6px 0 0', fontSize: 14, color: '#64748b' }}>
-              Sign in with your Administrator credentials to continue
+            <p style={{ margin: '6px 0 24px', fontSize: 12.5, color: '#64748b' }}>
+              Enter your administrator credentials to access the dashboard
             </p>
-          </div>
 
-          {error && (
-            <div
-              style={{
-                background: '#fef2f2',
-                border: '1px solid #fecaca',
-                color: '#b91c1c',
-                padding: '11px 14px',
-                borderRadius: 10,
-                fontSize: 13,
-                fontWeight: 600,
-                marginBottom: 18,
-              }}
-            >
-              {error}
-            </div>
-          )}
+            {error && (
+              <div
+                style={{
+                  background: '#fef2f2',
+                  border: '1px solid #fecaca',
+                  color: '#b91c1c',
+                  padding: '10px 12px',
+                  borderRadius: 8,
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  marginBottom: 16,
+                }}
+              >
+                {error}
+              </div>
+            )}
 
-          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#334155', marginBottom: 7 }}>
-                Admin Email or Login ID
-              </label>
+            <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div style={{ position: 'relative' }}>
-                <HiOutlineMail
-                  size={18}
-                  style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }}
+                <HiOutlineUser
+                  size={17}
+                  style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: '#475569' }}
                 />
                 <input
                   type="text"
-                  placeholder="admin@logoapp.com or Login ID"
+                  placeholder="Admin Email or Login ID"
                   value={email}
                   onChange={handleEmailChange}
                   required
                   style={{
                     width: '100%',
                     padding: '12px 14px 12px 42px',
-                    borderRadius: 11,
-                    border: '1.5px solid #e2e8f0',
-                    background: '#f8fafc',
-                    fontSize: 14,
+                    borderRadius: 8,
+                    border: '1px solid #e2e8f0',
+                    background: '#f1f5f9',
+                    fontSize: 13.5,
                     color: '#0f172a',
                     outline: 'none',
                     boxSizing: 'border-box',
                   }}
                 />
               </div>
-            </div>
 
-            <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#334155', marginBottom: 7 }}>
-                Password
-              </label>
               <div style={{ position: 'relative' }}>
                 <HiOutlineLockClosed
-                  size={18}
-                  style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }}
+                  size={17}
+                  style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: '#475569' }}
                 />
                 <input
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="Enter your password"
+                  placeholder="Password"
                   value={password}
                   onChange={handlePasswordChange}
                   required
                   style={{
                     width: '100%',
-                    padding: '12px 44px 12px 42px',
-                    borderRadius: 11,
-                    border: '1.5px solid #e2e8f0',
-                    background: '#f8fafc',
-                    fontSize: 14,
+                    padding: '12px 58px 12px 42px',
+                    borderRadius: 8,
+                    border: '1px solid #e2e8f0',
+                    background: '#f1f5f9',
+                    fontSize: 13.5,
                     color: '#0f172a',
                     outline: 'none',
                     boxSizing: 'border-box',
@@ -422,64 +332,61 @@ export default function Login() {
                     transform: 'translateY(-50%)',
                     background: 'none',
                     border: 'none',
-                    color: '#64748b',
+                    color: '#0f4c9c',
+                    fontSize: 11,
+                    fontWeight: 800,
+                    letterSpacing: '0.04em',
                     cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
                   }}
                 >
-                  {showPassword ? <HiOutlineEyeOff size={18} /> : <HiOutlineEye size={18} />}
+                  {showPassword ? 'HIDE' : 'SHOW'}
                 </button>
               </div>
-            </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#475569', cursor: 'pointer' }}>
-                <input type="checkbox" defaultChecked style={{ accentColor: '#4f46e5', width: 15, height: 15 }} />
-                <span>Remember me</span>
-              </label>
-              <a
-                href="#forgot"
-                onClick={(e) => {
-                  e.preventDefault();
-                  alert('Please contact the Super Admin to reset your administrator password.');
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: '#475569', cursor: 'pointer' }}>
+                  <input type="checkbox" defaultChecked style={{ accentColor: '#0f4c9c', width: 14, height: 14 }} />
+                  <span>Remember me</span>
+                </label>
+                <a
+                  href="#forgot"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    alert('Please contact the Super Admin (admin@aurumfx.com) to reset your password.');
+                  }}
+                  style={{ fontSize: 12, fontWeight: 600, color: '#1d63b8', textDecoration: 'none' }}
+                >
+                  Forgot Password?
+                </a>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                style={{
+                  width: '100%',
+                  padding: '12px 16px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: '#0a4a94',
+                  color: '#ffffff',
+                  fontSize: 14,
+                  fontWeight: 700,
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                  boxShadow: '0 8px 18px rgba(10, 74, 148, 0.3)',
+                  opacity: loading ? 0.75 : 1,
+                  marginTop: 6,
                 }}
-                style={{ fontSize: 13, fontWeight: 600, color: '#4f46e5', textDecoration: 'none' }}
               >
-                Forgot Password?
-              </a>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              style={{
-                width: '100%',
-                padding: '13px 16px',
-                borderRadius: 11,
-                border: 'none',
-                background: 'linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)',
-                color: '#ffffff',
-                fontSize: 15,
-                fontWeight: 700,
-                cursor: loading ? 'not-allowed' : 'pointer',
-                boxShadow: '0 8px 20px rgba(79, 70, 229, 0.35)',
-                opacity: loading ? 0.75 : 1,
-                marginTop: 4,
-              }}
-            >
-              {loading ? 'Signing in...' : 'Sign In to Admin Portal'}
-            </button>
-          </form>
-
-          <p style={{ textAlign: 'center', marginTop: 28, fontSize: 12, color: '#94a3b8' }}>
-            &copy; {new Date().getFullYear()} AurumFX Pvt Ltd &bull; Logo Kerala Admin
-          </p>
-        </motion.div>
-      </div>
+                {loading ? 'Signing in...' : 'Sign in'}
+              </button>
+            </form>
+          </div>
+        </div>
+      </motion.div>
 
       <style>{`
-        @media (max-width: 900px) {
+        @media (max-width: 780px) {
           .login-art-pane {
             display: none !important;
           }

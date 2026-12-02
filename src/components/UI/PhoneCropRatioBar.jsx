@@ -188,7 +188,21 @@ export default function PhoneCropRatioBar({
   activeKey = 'Free',
   onSelectPreset,
   disabled = false,
+  placementSpec = null,
+  placementName = '',
 }) {
+  const websitePreset =
+    placementSpec && placementSpec.ratio
+      ? {
+          key: 'WEBSITE_EXACT',
+          label: 'Website Fit',
+          ratio: placementSpec.ratio,
+          specKey: placementName || null,
+          isWebsite: true,
+        }
+      : null;
+  const presets = websitePreset ? [websitePreset, ...PHONE_CROP_PRESETS] : PHONE_CROP_PRESETS;
+
   return (
     <div
       style={{
@@ -205,7 +219,7 @@ export default function PhoneCropRatioBar({
         scrollbarWidth: 'thin',
       }}
     >
-      {PHONE_CROP_PRESETS.map((item) => {
+      {presets.map((item) => {
         const isActive = activeKey === item.key;
         return (
           <button
@@ -213,16 +227,28 @@ export default function PhoneCropRatioBar({
             type="button"
             disabled={disabled}
             onClick={() => onSelectPreset(item)}
-            title={`${item.label} Crop`}
+            title={
+              item.isWebsite
+                ? `Exact Website Fit (${placementSpec.idealWidth}×${placementSpec.idealHeight})`
+                : `${item.label} Crop`
+            }
             style={{
               flex: '0 0 auto',
-              minWidth: 56,
+              minWidth: item.isWebsite ? 76 : 56,
               height: 54,
               padding: '6px 10px',
               borderRadius: 11,
-              border: isActive ? '1.5px solid #3b82f6' : '1px solid rgba(148, 163, 184, 0.2)',
-              background: isActive ? 'rgba(37, 99, 235, 0.24)' : 'rgba(30, 41, 59, 0.72)',
-              color: isActive ? '#93c5fd' : '#e2e8f0',
+              border: isActive
+                ? '1.5px solid #3b82f6'
+                : item.isWebsite
+                ? '1px solid rgba(52, 211, 153, 0.45)'
+                : '1px solid rgba(148, 163, 184, 0.2)',
+              background: isActive
+                ? 'rgba(37, 99, 235, 0.28)'
+                : item.isWebsite
+                ? 'rgba(16, 185, 129, 0.14)'
+                : 'rgba(30, 41, 59, 0.72)',
+              color: isActive ? '#93c5fd' : item.isWebsite ? '#6ee7b7' : '#e2e8f0',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
@@ -232,11 +258,18 @@ export default function PhoneCropRatioBar({
               transition: 'all 0.15s ease',
             }}
           >
-            <AspectThumbIcon item={item} active={isActive} />
+            {item.isWebsite ? (
+              <svg width="26" height="22" viewBox="0 0 24 22" fill="none" aria-hidden="true">
+                <rect x="2" y="2" width="20" height="14" rx="2.5" stroke="currentColor" strokeWidth="1.9" />
+                <path d="M8 19h8M12 16v3" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <AspectThumbIcon item={item} active={isActive} />
+            )}
             <span
               style={{
                 fontSize: 11,
-                fontWeight: isActive ? 800 : 600,
+                fontWeight: isActive || item.isWebsite ? 800 : 600,
                 letterSpacing: '0.01em',
                 lineHeight: 1,
                 whiteSpace: 'nowrap',

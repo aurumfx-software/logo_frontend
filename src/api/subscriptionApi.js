@@ -294,7 +294,12 @@ export async function subscribeToPackage({
   upgrade = false,
   cash_in_hand = false,
 }) {
-  const body = { package_id: Number(package_id), renew: Boolean(renew), upgrade: Boolean(upgrade) };
+  const body = {
+    package_id: Number(package_id),
+    renew: Boolean(renew),
+    upgrade: Boolean(upgrade),
+    request_approval: true,
+  };
   if (merchant_profile_id) body.merchant_profile_id = Number(merchant_profile_id);
   if (payment_reference) body.payment_reference = String(payment_reference);
 
@@ -315,6 +320,28 @@ export async function subscribeToPackage({
   }
   if (audience !== 'MERCHANT' && getCustomerToken()) {
     await fetchCustomerProfile().catch(() => null);
+  }
+  return data?.data || data;
+}
+
+export async function approveAdminSubscription(subscriptionId) {
+  const response = await apiFetch(`/api/v1/subscriptions/admin/${subscriptionId}/approve`, {
+    method: 'POST',
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to approve subscription request');
+  }
+  return data?.data || data;
+}
+
+export async function rejectAdminSubscription(subscriptionId) {
+  const response = await apiFetch(`/api/v1/subscriptions/admin/${subscriptionId}/reject`, {
+    method: 'POST',
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to reject subscription request');
   }
   return data?.data || data;
 }
