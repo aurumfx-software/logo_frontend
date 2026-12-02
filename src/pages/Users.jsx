@@ -62,8 +62,8 @@ export default function Users() {
   const [staffPermissions, setStaffPermissionsState] = useState(() => getStaffPermissions());
 
   // Auto-generate a staff user code
-  const generateUserCode = () => {
-    const prefix = 'STF';
+  const generateUserCode = (role = 'Admin') => {
+    const prefix = role === 'Admin' ? 'ADM' : 'STF';
     const ts = Date.now().toString(36).toUpperCase().slice(-4);
     const rand = Math.random().toString(36).toUpperCase().slice(2, 5);
     return `${prefix}-${ts}${rand}`;
@@ -73,11 +73,11 @@ export default function Users() {
     name: '',
     email: '',
     phone: '',
-    role: 'Staff',                // FIXED: only Staff can be created here
+    role: 'Admin',
     states: [DEFAULT_STATE],
     districts: [DEFAULT_DISTRICT],
     regions: [],                  // multi-select cities
-    userCode: generateUserCode(), // auto-generated
+    userCode: generateUserCode('Admin'), // auto-generated
     password: '',
     sendEmail: true,              // send credentials to email
     moduleAccess: {},             // per-user module visibility overrides
@@ -108,10 +108,10 @@ export default function Users() {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     if (params.get('addAdmin') === 'true' || params.get('addRole') === 'admin') {
-      setFormData((prev) => ({ ...prev, role: 'Admin' }));
+      setFormData((prev) => ({ ...prev, role: 'Admin', userCode: generateUserCode('Admin') }));
       setIsAddModalOpen(true);
     } else if (params.get('addFieldStaff') === 'true' || params.get('addRole') === 'staff') {
-      setFormData((prev) => ({ ...prev, role: 'Staff' }));
+      setFormData((prev) => ({ ...prev, role: 'Staff', userCode: generateUserCode('Staff') }));
       setIsAddModalOpen(true);
     }
   }, [location]);
@@ -181,7 +181,7 @@ export default function Users() {
       name: formData.name,
       email: formData.email,
       phone: formData.phone,
-      role: 'Staff',
+      role: formData.role || 'Admin',
       password: formData.password || 'Password123!',
       city: regionLabel,
       district: selectedDistricts.join(', '),
@@ -199,23 +199,24 @@ export default function Users() {
       const newAccount = await createAdminOrStaffAccount(payload);
       setData((prev) => [newAccount, ...prev]);
       setIsAddModalOpen(false);
-      showToast(`✅ Staff "${formData.name}" created successfully! Code: ${formData.userCode}`);
+      const roleLabel = formData.role === 'Admin' ? 'Admin' : 'Staff';
+      showToast(`✅ ${roleLabel} "${formData.name}" created successfully! Code: ${formData.userCode}`);
       setFormData({
         name: '',
         email: '',
         phone: '',
-        role: 'Staff',
+        role: 'Admin',
         states: [DEFAULT_STATE],
         districts: [DEFAULT_DISTRICT],
         regions: [],
-        userCode: generateUserCode(),
+        userCode: generateUserCode('Admin'),
         password: '',
         sendEmail: true,
         moduleAccess: {},
       });
     } catch (err) {
       console.error('Failed to create account:', err);
-      const errorMsg = err.message || 'Failed to create staff account. Please check inputs and server connection.';
+      const errorMsg = err.message || 'Failed to create account. Please check inputs and server connection.';
       setModalError(errorMsg);
       showToast(`❌ Creation failed: ${errorMsg}`);
     } finally {
@@ -959,8 +960,8 @@ export default function Users() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <HiOutlineUserAdd size={22} style={{ color: '#A5B4FC' }} />
                   <div>
-                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Create New Staff Account</h3>
-                    <p style={{ margin: 0, fontSize: 11, opacity: 0.8 }}>Only Staff members can be created here. Role is fixed.</p>
+                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Create New {formData.role === 'Admin' ? 'Admin' : 'Staff'} Account</h3>
+                    <p style={{ margin: 0, fontSize: 11, opacity: 0.8 }}>{formData.role === 'Admin' ? 'This account will have administrator access.' : 'Staff access is configured by the administrator.'}</p>
                   </div>
                 </div>
                 <button
@@ -1037,12 +1038,12 @@ export default function Users() {
                   </div>
                 </div>
 
-                {/* Role — fixed to Staff */}
+                {/* Account role */}
                 <div style={{ background: '#F0FDF4', border: '1px solid #A7F3D0', borderRadius: 10, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
                   <HiOutlineUserGroup style={{ color: '#059669', fontSize: 20 }} />
                   <div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#065F46' }}>Role: Staff (Admin Configured Access)</div>
-                    <div style={{ fontSize: 11, color: '#047857' }}>Only Staff accounts can be created here. Admin accounts are system-managed.</div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#065F46' }}>Role: {formData.role === 'Admin' ? 'Admin' : 'Field Staff'}</div>
+                    <div style={{ fontSize: 11, color: '#047857' }}>{formData.role === 'Admin' ? 'Administrator accounts have full admin access.' : 'Staff access is configured by the administrator.'}</div>
                   </div>
                 </div>
 
@@ -1064,7 +1065,7 @@ export default function Users() {
                 {/* Module Visibility for this staff */}
                 <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0' }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <HiOutlineCog style={{ color: '#6C63FF' }} /> Module Visibility for This Staff
+                    <HiOutlineCog style={{ color: '#6C63FF' }} /> Module Visibility for This Account
                     <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(overrides global settings for this user)</span>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -1145,7 +1146,7 @@ export default function Users() {
                       ✉️ Send Login Credentials via Email
                     </div>
                     <div style={{ fontSize: 11, color: '#6B7280' }}>
-                      Staff will receive their email, password & user code at {formData.email || 'their email address'}
+                      {formData.role === 'Admin' ? 'Admin' : 'Staff'} will receive their email, password & user code at {formData.email || 'their email address'}
                     </div>
                   </div>
                 </label>
@@ -1172,7 +1173,7 @@ export default function Users() {
                     }}
                   >
                     {isSubmitting ? <CircularSpinner size={16} color="#FFFFFF" /> : <HiOutlineUserAdd size={16} />}
-                    {isSubmitting ? 'Creating Staff...' : 'Create Staff Account'}
+                    {isSubmitting ? `Creating ${formData.role === 'Admin' ? 'Admin' : 'Staff'}...` : `Create ${formData.role === 'Admin' ? 'Admin' : 'Staff'} Account`}
                   </button>
                 </div>
               </form>

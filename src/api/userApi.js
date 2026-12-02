@@ -24,8 +24,8 @@ export function getAuthHeaders(customHeaders = {}) {
  * @param {Object} payload - { name, email, phone, role, password, city }
  */
 export async function createAdminOrStaffAccount({ name, email, phone, role, password, city, district, regions, module_access, address }) {
-  // Enforce ONLY STAFF can be created
-  const roleCode = 'FIELD_STAFF';
+  const roleCode = ['Admin', 'ADMIN'].includes(role) ? 'ADMIN' : 'FIELD_STAFF';
+  const isStaff = roleCode === 'FIELD_STAFF';
 
   const payload = {
     name: name.trim(),
@@ -33,7 +33,7 @@ export async function createAdminOrStaffAccount({ name, email, phone, role, pass
     phone: phone ? phone.trim() : '9847055667',
     password: password ? password.trim() : 'Password123',
     role: roleCode,
-    is_staff: true,
+    is_staff: isStaff,
     district: district || city || 'Kannur',
     city: city || 'Payyanur',
     regions: Array.isArray(regions) ? regions : [city || 'Payyanur North'],
