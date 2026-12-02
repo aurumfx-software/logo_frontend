@@ -306,7 +306,7 @@ function AppRoutes() {
         <Route
           path="/activity-logs"
           element={
-            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]} moduleKey="activity_logs">
               <ActivityLogs />
             </RoleProtectedRoute>
           }

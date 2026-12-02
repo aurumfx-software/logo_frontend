@@ -31,7 +31,7 @@ import {
   HiOutlineClipboardList,
 } from 'react-icons/hi';
 import { useAuth } from '../../context/AuthContext';
-import { normalizeRole, getRoleDisplayTitle, ROLES, getStaffPermissions } from '../../utils/rbac';
+import { normalizeRole, getRoleDisplayTitle, ROLES, getStaffPermissions, isMainSuperAdmin, canAccessModule } from '../../utils/rbac';
 import { fetchAdminWithdrawals } from '../../api/walletApi';
 import { getCustomerToken, getStoredCustomerUser, logoutCustomerSession } from '../../api/customerApi';
 import { getMerchantToken, getStoredMerchantUser, logoutMerchantSession } from '../../api/merchantApi';
@@ -281,9 +281,9 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
     : ALL_NAV_ITEMS.map((section) => {
         const allowedItems = section.items
           .filter((item) => {
-            if (item.adminOnly && !isAdminUser) return false;
-            if (isAdminUser) return true;
-            return !!staffPerms[item.key];
+            if (isMainSuperAdmin(effectiveUser)) return true;
+            if (item.adminOnly) return false;
+            return canAccessModule(effectiveUser, item.key);
           })
           .map((item) => {
             const baseItem = !isAdminUser && item.staffLabel ? { ...item, label: item.staffLabel } : item;

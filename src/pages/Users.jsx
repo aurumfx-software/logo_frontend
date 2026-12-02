@@ -25,7 +25,7 @@ import CircularSpinner from '../components/UI/CircularSpinner';
 import { useAuth } from '../context/AuthContext';
 import { createAdminOrStaffAccount, fetchUsersList, toggleUserStatus, deleteAdminOrStaffAccount, updateAdminOrStaffAccount } from '../api/userApi';
 import { toggleUserSellerPermission } from '../api/productApi';
-import { getStaffPermissions, saveStaffPermissions, MODULE_NAMES, isAdmin } from '../utils/rbac';
+import { getStaffPermissions, saveStaffPermissions, MODULE_NAMES, isAdmin, isMainSuperAdmin } from '../utils/rbac';
 import {
   STATE_DISTRICT_REGIONS,
   DEFAULT_STATE,
@@ -413,7 +413,15 @@ export default function Users() {
   });
 
   const columns = [
-    { key: 'id', label: 'ID' },
+    {
+      key: 'id',
+      label: 'Login ID',
+      render: (_val, row) => (
+        <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#4F46E5', fontSize: 12.5 }}>
+          {row.login_id || row.user_code || row.email || '—'}
+        </span>
+      ),
+    },
     {
       key: 'name',
       label: 'Account / User',
@@ -559,10 +567,7 @@ export default function Users() {
       label: 'Actions',
       sortable: false,
       render: (_, row) => {
-        const roleLower = (row.role || '').toLowerCase();
-        const isAdminAccount = roleLower.includes('admin');
-
-        if (isAdminAccount) {
+        if (isMainSuperAdmin(row)) {
           return (
             <span
               style={{

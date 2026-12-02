@@ -35,6 +35,7 @@ import {
 import { apiFetch, getAccessToken, getRefreshToken } from '../api/apiClient';
 import { setCustomerSession } from '../api/customerApi';
 import { useAuth } from '../context/AuthContext';
+import { matchesUserLocation } from '../utils/rbac';
 import { adminAdjustWallet } from '../api/walletApi';
 
 const KERALA_DISTRICTS = [
@@ -298,6 +299,7 @@ export default function Customers() {
 
   // Filtered customer list
   const filteredCustomers = customers.filter((c) => {
+    if (!matchesUserLocation(user, c)) return false;
     const q = searchQuery.toLowerCase().trim();
     const matchesSearch =
       !q ||

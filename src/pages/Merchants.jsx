@@ -43,6 +43,7 @@ import { fetchAdminSubscriptionPackages } from '../api/subscriptionApi';
 import { getPackagePermissionStatusList } from '../utils/merchantPermissions';
 import { getAccessToken, getRefreshToken } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
+import { matchesUserLocation } from '../utils/rbac';
 import {
   STATE_DISTRICT_REGIONS,
   DEFAULT_STATE,
@@ -883,10 +884,11 @@ export default function Merchants() {
     } catch (_) {}
   }, [location.search, location.state, data]);
 
+  const locationScopedData = data.filter((m) => matchesUserLocation(user, m));
   const filteredData =
     activeTab === 'all'
-      ? data
-      : data.filter((m) => {
+      ? locationScopedData
+      : locationScopedData.filter((m) => {
           const st = String(m.status || '').toLowerCase();
           if (activeTab === 'active') {
             return st === 'active' || st === 'approved';

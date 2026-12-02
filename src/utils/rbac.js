@@ -119,19 +119,95 @@ export function getRoleDisplayTitle(user) {
   }
 }
 
+const SUPER_ADMIN_EMAILS = [
+  'aurumfxsoftware@gmail.com',
+  'admin@logoapp.com',
+  'admin@aurumfx.com',
+];
+
+export function getUserModuleAccessList(user) {
+  if (!user) return null;
+  const raw = user.module_access ?? user.moduleAccess ?? user.module_permissions;
+  if (Array.isArray(raw)) {
+    return raw.map((k) => String(k).trim()).filter(Boolean);
+  }
+  if (raw && typeof raw === 'object') {
+    return Object.keys(raw).filter((k) => Boolean(raw[k]));
+  }
+  return null;
+}
+
+export function isMainSuperAdmin(user) {
+  if (!user) return false;
+  const raw = (user.role || user.user_role || user.type || '').toString().toUpperCase().trim();
+  const email = (user.email || '').toString().toLowerCase().trim();
+  if (raw === 'SUPER_ADMIN' || raw === 'SUPER ADMIN' || raw === 'SUPERADMIN') return true;
+  if (SUPER_ADMIN_EMAILS.includes(email)) return true;
+  if (raw === 'ADMIN') {
+    const mods = getUserModuleAccessList(user);
+    // Main admins created without module restrictions retain full access
+    if (!mods || mods.length === 0) return true;
+  }
+  return false;
+}
+
+export function getUserAllowedLocations(user) {
+  if (!user || isMainSuperAdmin(user)) return null;
+  const tokens = new Set();
+  const addToken = (val) => {
+    if (!val) return;
+    String(val)
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+      .forEach((s) => tokens.add(s));
+  };
+  addToken(user.district);
+  if (Array.isArray(user.districts)) user.districts.forEach(addToken);
+  if (Array.isArray(user.regions)) user.regions.forEach(addToken);
+  addToken(user.city);
+  return tokens.size > 0 ? Array.from(tokens) : null;
+}
+
+export function matchesUserLocation(user, record) {
+  const allowed = getUserAllowedLocations(user);
+  if (!allowed || allowed.length === 0) return true;
+  if (!record) return false;
+  const fields = [
+    record.district,
+    record.city,
+    record.location,
+    record.place,
+    record.address,
+    record.state,
+  ]
+    .filter(Boolean)
+    .map((v) => String(v).toLowerCase());
+  if (fields.length === 0) return false;
+  return allowed.some((loc) => fields.some((f) => f === loc || f.includes(loc) || loc.includes(f)));
+}
+
 /**
  * Check if user has access to a specific module path or key
  */
 export function canAccessModule(user, moduleKey) {
   if (!user) return false;
   const role = normalizeRole(user);
-  if (role === ROLES.ADMIN) return true;
+  if (isMainSuperAdmin(user)) return true;
   if (role === ROLES.SELLER) {
     return moduleKey === 'products';
   }
   if (role === ROLES.MERCHANT) {
     return moduleKey === 'merchant_portal' || moduleKey === 'products';
   }
+
+  const userMods = getUserModuleAccessList(user);
+  if (userMods && userMods.length > 0) {
+    if (moduleKey === 'cash_in_hand' && userMods.includes('cash_transactions')) return true;
+    return userMods.includes(moduleKey);
+  }
+
+  if (role === ROLES.ADMIN) return true;
 
   const perms = getStaffPermissions();
   return !!perms[moduleKey];
@@ -143,7 +219,7 @@ export function canAccessModule(user, moduleKey) {
 export function hasAccess(user, allowedRoles = [], moduleKey = null) {
   if (!user) return false;
   const userRole = normalizeRole(user);
-  if (userRole === ROLES.ADMIN) return true;
+  if (isMainSuperAdmin(user)) return true;
   if (userRole === ROLES.SELLER) {
     return allowedRoles.includes(ROLES.SELLER) || moduleKey === 'products';
   }
@@ -154,6 +230,8 @@ export function hasAccess(user, allowedRoles = [], moduleKey = null) {
   if (moduleKey) {
     return canAccessModule(user, moduleKey);
   }
+
+  if (userRole === ROLES.ADMIN) return true;
 
   return allowedRoles.includes(userRole);
 }

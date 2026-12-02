@@ -23,9 +23,15 @@ export function getAuthHeaders(customHeaders = {}) {
  * Register a new Admin or Field Staff account via backend API.
  * @param {Object} payload - { name, email, phone, role, password, city }
  */
-export async function createAdminOrStaffAccount({ name, email, phone, role, password, city, district, regions, module_access, address }) {
+export async function createAdminOrStaffAccount({ name, email, phone, role, password, city, district, regions, module_access, moduleAccess, address }) {
   const roleCode = ['Admin', 'ADMIN'].includes(role) ? 'ADMIN' : 'FIELD_STAFF';
   const isStaff = roleCode === 'FIELD_STAFF';
+
+  const resolvedModuleAccess = Array.isArray(module_access)
+    ? module_access
+    : (moduleAccess && typeof moduleAccess === 'object')
+    ? Object.keys(moduleAccess).filter((k) => Boolean(moduleAccess[k]))
+    : ['merchants', 'categories'];
 
   const payload = {
     name: name.trim(),
@@ -37,7 +43,7 @@ export async function createAdminOrStaffAccount({ name, email, phone, role, pass
     district: district || city || 'Kannur',
     city: city || 'Payyanur',
     regions: Array.isArray(regions) ? regions : [city || 'Payyanur North'],
-    module_access: Array.isArray(module_access) ? module_access : ['merchants', 'categories'],
+    module_access: resolvedModuleAccess,
     send_email: true,
     status: 'ACTIVE',
     address: address || city || 'Payyanur, Kannur',
@@ -79,6 +85,12 @@ export async function createAdminOrStaffAccount({ name, email, phone, role, pass
 
   return {
     id: userId ? (isStaff ? `STF-${userId}` : `ADM-${userId}`) : `ADM-${Date.now()}`,
+    rawId: userId || null,
+    login_id: createdUser.login_id || null,
+    user_code: createdUser.user_code || null,
+    module_access: createdUser.module_access || payload.module_access,
+    district: createdUser.district || payload.district,
+    regions: createdUser.regions || payload.regions,
     name: createdUser.name || name,
     email: createdUser.email || email,
     phone: createdUser.phone || phone || '+91 98470 55667',
