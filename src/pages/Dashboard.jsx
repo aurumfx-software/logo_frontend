@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   HiOutlineUsers,
@@ -95,6 +95,7 @@ const processTopCategories = (data) => {
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [stats, setStats] = useState(dashboardStats);
   const [growthData, setGrowthData] = useState(platformGrowthData);
@@ -334,7 +335,13 @@ export default function Dashboard() {
         >
           <div className="card-header">
             <h3 className="card-header-title">Recent Activity</h3>
-            <button className="btn btn-secondary btn-sm">View All</button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => navigate('/activity-logs')}
+            >
+              View All
+            </button>
           </div>
           <div className="card-body" style={{ padding: '12px 24px' }}>
             {activityFeed.map((item) => (
