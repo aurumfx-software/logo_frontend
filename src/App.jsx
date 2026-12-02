@@ -1,7 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ROLES, hasAccess, normalizeRole } from './utils/rbac';
+import { ROLES, canAccessModule, hasAccess, normalizeRole } from './utils/rbac';
 import { isCustomerAuthenticated } from './api/customerApi';
 import { getMerchantToken, getStoredMerchantUser } from './api/merchantApi';
 import AdminLayout from './components/Layout/AdminLayout';
@@ -83,7 +83,7 @@ function MerchantWorkspaceRoute({ children }) {
 }
 
 // Admin & Staff only route wrapper — merchants & sellers are redirected to their respective platforms
-function AdminOnlyRoute({ children }) {
+function AdminOnlyRoute({ moduleKey, children }) {
   const { user, isAuthenticated } = useAuth();
   if (!isAuthenticated) {
     if (hasMerchantSession()) return <Navigate to="/merchant" replace />;
@@ -96,12 +96,15 @@ function AdminOnlyRoute({ children }) {
   }
   if (role === ROLES.MERCHANT) {
     return <Navigate to="/merchant" replace />;
+  }
+  if (moduleKey && !canAccessModule(user, moduleKey)) {
+    return <Navigate to="/dashboard" replace />;
   }
   return children;
 }
 
 // Role-based route wrapper — checks if logged in user has allowed role access
-function RoleProtectedRoute({ allowedRoles, children }) {
+function RoleProtectedRoute({ allowedRoles, moduleKey, children }) {
   const { user, isAuthenticated } = useAuth();
   if (!isAuthenticated) {
     if (hasMerchantSession()) return <Navigate to="/merchant" replace />;
@@ -115,7 +118,7 @@ function RoleProtectedRoute({ allowedRoles, children }) {
   if (role === ROLES.MERCHANT) {
     return <Navigate to="/merchant" replace />;
   }
-  if (!hasAccess(user, allowedRoles)) {
+  if (!hasAccess(user, allowedRoles, moduleKey)) {
     return <Navigate to="/dashboard" replace />;
   }
   return children;
@@ -128,7 +131,7 @@ function ProductsPlatformRoute({ children }) {
     return <Navigate to="/login" replace />;
   }
   const role = normalizeRole(user);
-  if (role === ROLES.STAFF) {
+  if (role === ROLES.STAFF && !canAccessModule(user, 'products')) {
     return <Navigate to="/dashboard?tab=my-products" replace />;
   }
   return children;
@@ -201,15 +204,15 @@ function AppRoutes() {
       >
         <Route path="/dashboard" element={<DashboardRoute><Dashboard /></DashboardRoute>} />
         <Route path="/admin" element={<AdminOnlyRoute><Dashboard /></AdminOnlyRoute>} />
-        <Route path="/categories" element={<AdminOnlyRoute><Categories /></AdminOnlyRoute>} />
-        <Route path="/merchants" element={<AdminOnlyRoute><Merchants /></AdminOnlyRoute>} />
-        <Route path="/merchants/:id" element={<AdminOnlyRoute><MerchantDetail /></AdminOnlyRoute>} />
-        <Route path="/customers" element={<AdminOnlyRoute><Customers /></AdminOnlyRoute>} />
+        <Route path="/categories" element={<AdminOnlyRoute moduleKey="categories"><Categories /></AdminOnlyRoute>} />
+        <Route path="/merchants" element={<AdminOnlyRoute moduleKey="merchants"><Merchants /></AdminOnlyRoute>} />
+        <Route path="/merchants/:id" element={<AdminOnlyRoute moduleKey="merchants"><MerchantDetail /></AdminOnlyRoute>} />
+        <Route path="/customers" element={<AdminOnlyRoute moduleKey="customers"><Customers /></AdminOnlyRoute>} />
         <Route path="/merchant" element={<MerchantWorkspaceRoute><MerchantPortal /></MerchantWorkspaceRoute>} />
         <Route path="/merchant/dashboard" element={<MerchantWorkspaceRoute><MerchantPortal /></MerchantWorkspaceRoute>} />
         <Route path="/merchant-portal" element={<MerchantWorkspaceRoute><MerchantPortal /></MerchantWorkspaceRoute>} />
-        <Route path="/geography" element={<AdminOnlyRoute><Geography /></AdminOnlyRoute>} />
-        <Route path="/reports" element={<AdminOnlyRoute><Reports /></AdminOnlyRoute>} />
+        <Route path="/geography" element={<AdminOnlyRoute moduleKey="geography"><Geography /></AdminOnlyRoute>} />
+        <Route path="/reports" element={<AdminOnlyRoute moduleKey="reports"><Reports /></AdminOnlyRoute>} />
         <Route path="/products" element={<ProductsPlatformRoute><Products /></ProductsPlatformRoute>} />
         <Route path="/seller" element={<ProductsPlatformRoute><Products /></ProductsPlatformRoute>} />
         <Route path="/seller-hub" element={<ProductsPlatformRoute><Products /></ProductsPlatformRoute>} />
@@ -219,7 +222,7 @@ function AppRoutes() {
         <Route
           path="/registration-requests"
           element={
-            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]} moduleKey="registrations">
               <RegistrationRequests />
             </RoleProtectedRoute>
           }
@@ -227,7 +230,7 @@ function AppRoutes() {
         <Route
           path="/users"
           element={
-            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]} moduleKey="users">
               <Users />
             </RoleProtectedRoute>
           }
@@ -235,7 +238,7 @@ function AppRoutes() {
         <Route
           path="/promotions"
           element={
-            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]} moduleKey="promotions">
               <Promotions />
             </RoleProtectedRoute>
           }
@@ -243,7 +246,7 @@ function AppRoutes() {
         <Route
           path="/complaints"
           element={
-            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]} moduleKey="complaints">
               <Complaints />
             </RoleProtectedRoute>
           }
@@ -251,7 +254,7 @@ function AppRoutes() {
         <Route
           path="/content"
           element={
-            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]} moduleKey="content">
               <Content />
             </RoleProtectedRoute>
           }
@@ -259,7 +262,7 @@ function AppRoutes() {
         <Route
           path="/wallet"
           element={
-            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]} moduleKey="wallet">
               <CompanyWallet />
             </RoleProtectedRoute>
           }
@@ -275,7 +278,7 @@ function AppRoutes() {
         <Route
           path="/cash-transactions"
           element={
-            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]} moduleKey="cash_in_hand">
               <CashTransactions />
             </RoleProtectedRoute>
           }
@@ -283,7 +286,7 @@ function AppRoutes() {
         <Route
           path="/subscriptions"
           element={
-            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]} moduleKey="subscriptions">
               <Subscriptions />
             </RoleProtectedRoute>
           }
@@ -291,7 +294,7 @@ function AppRoutes() {
         <Route
           path="/subscribers"
           element={
-            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]} moduleKey="subscribers">
               <Subscribers />
             </RoleProtectedRoute>
           }

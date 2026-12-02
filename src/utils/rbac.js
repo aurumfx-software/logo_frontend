@@ -15,29 +15,41 @@ export const ROLES = {
 export const DEFAULT_STAFF_PERMISSIONS = {
   dashboard: true,
   merchants: true,
+  customers: false,
+  products: false,
   merchant_portal: true,
   categories: true,
   geography: true,
   reports: true,
   registrations: false,
   users: false,
+  subscriptions: false,
+  subscribers: false,
+  wallet: false,
   promotions: false,
   complaints: false,
   content: false,
+  cash_in_hand: false,
 };
 
 export const MODULE_NAMES = [
   { key: 'dashboard', label: 'Dashboard Overview', path: '/dashboard', description: 'View dashboard analytics & summary cards' },
   { key: 'merchants', label: 'Merchants List & Management', path: '/merchants', description: 'View & manage registered merchants' },
+  { key: 'customers', label: 'Customers', path: '/customers', description: 'View and manage customer accounts' },
+  { key: 'products', label: 'Products & Orders', path: '/products', description: 'View products and manage orders' },
   { key: 'merchant_portal', label: 'Logo Merchant Portal', path: '/merchant', description: 'Manage merchant profile and promotions' },
   { key: 'categories', label: 'Category Directory', path: '/categories', description: 'Browse and manage business categories' },
   { key: 'geography', label: 'Geography & Zones', path: '/geography', description: 'View assigned regions and locations' },
   { key: 'reports', label: 'Analytics & Reports', path: '/reports', description: 'Access operational reports and stats' },
   { key: 'registrations', label: 'Registration Approvals', path: '/registration-requests', description: 'Approve or reject new merchant signups' },
   { key: 'users', label: 'Staff & User Accounts', path: '/users', description: 'View user accounts & team member directory' },
+  { key: 'subscriptions', label: 'Subscriptions', path: '/subscriptions', description: 'Manage subscription packages' },
+  { key: 'subscribers', label: 'Subscribers', path: '/subscribers', description: 'View subscriber accounts and plans' },
+  { key: 'wallet', label: 'Platform Wallet', path: '/wallet', description: 'View and manage the platform wallet' },
   { key: 'promotions', label: 'Promotions & Banners', path: '/promotions', description: 'Manage platform promotions & ads' },
   { key: 'complaints', label: 'Complaints & Support', path: '/complaints', description: 'Handle customer complaints & tickets' },
   { key: 'content', label: 'Content Management', path: '/content', description: 'Edit platform pages, FAQs & notices' },
+  { key: 'cash_in_hand', label: 'Cash in Hand', path: '/cash-transactions', description: 'View approved Cash in Hand registrations' },
 ];
 
 /**

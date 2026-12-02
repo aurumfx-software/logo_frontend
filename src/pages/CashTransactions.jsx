@@ -19,6 +19,8 @@ import CircularSpinner from '../components/UI/CircularSpinner';
 import { fetchAdminRazorpayTransactions } from '../api/walletApi';
 import { fetchMerchantsList } from '../api/merchantApi';
 import { fetchUsersList } from '../api/userApi';
+import { useAuth } from '../context/AuthContext';
+import { canAccessModule } from '../utils/rbac';
 
 const STATUS_BADGE_MAP = {
   PAID: { label: 'Paid', bg: '#dcfce7', color: '#15803d', border: '#86efac', icon: HiOutlineCheckCircle },
@@ -53,6 +55,8 @@ function formatMoney(amount, currency = 'INR') {
 }
 
 export default function CashTransactions() {
+  const { user } = useAuth();
+  const canViewRazorpay = canAccessModule(user, 'razorpay_transactions');
   const [items, setItems] = useState([]);
   const [meta, setMeta] = useState({ page: 1, page_size: 20, total_items: 0, total_pages: 1 });
   const [page, setPage] = useState(1);
@@ -65,13 +69,13 @@ export default function CashTransactions() {
   const [createdFrom, setCreatedFrom] = useState('');
   const [createdTo, setCreatedTo] = useState('');
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(canViewRazorpay);
   const [error, setError] = useState('');
   const [copiedKey, setCopiedKey] = useState('');
   const [selectedTx, setSelectedTx] = useState(null);
 
   // Main section tab: 'razorpay' | 'cash_in_hand'
-  const [mainSection, setMainSection] = useState('razorpay');
+  const [mainSection, setMainSection] = useState(() => (canViewRazorpay ? 'razorpay' : 'cash_in_hand'));
   const [cashInHandItems, setCashInHandItems] = useState([]);
   const [cashInHandLoading, setCashInHandLoading] = useState(false);
   const [cashInHandRole, setCashInHandRole] = useState('ALL'); // 'ALL' | 'MERCHANT' | 'CUSTOMER'
@@ -200,8 +204,8 @@ export default function CashTransactions() {
   }, [page, pageSize, searchQuery, paymentType, statusFilter, createdFrom, createdTo]);
 
   useEffect(() => {
-    loadTransactions();
-  }, [loadTransactions]);
+    if (canViewRazorpay) loadTransactions();
+  }, [canViewRazorpay, loadTransactions]);
 
   useEffect(() => {
     if (mainSection === 'cash_in_hand') {
@@ -248,7 +252,7 @@ export default function CashTransactions() {
     <div style={{ width: '100%' }}>
       <PageHeader
         title="Cash Transactions"
-        subtitle="All Razorpay subscription and wallet top-up transactions (Paid, Pending & Failed)"
+        subtitle={canViewRazorpay ? "All Razorpay subscription and wallet top-up transactions (Paid, Pending & Failed)" : "Approved Cash in Hand registrations"}
         action={
           <button
             type="button"
@@ -276,7 +280,8 @@ export default function CashTransactions() {
 
       {/* Main Section Switcher: Razorpay vs Cash in Hand */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
-        <button
+        {canViewRazorpay && (
+          <button
           type="button"
           onClick={() => setMainSection('razorpay')}
           style={{
@@ -291,7 +296,8 @@ export default function CashTransactions() {
           }}
         >
           💳 Razorpay Transactions
-        </button>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setMainSection('cash_in_hand')}
