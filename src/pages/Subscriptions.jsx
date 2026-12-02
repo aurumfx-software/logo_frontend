@@ -15,6 +15,7 @@ import {
   HiOutlineDuplicate,
   HiOutlineCheck,
   HiOutlineLockClosed,
+  HiOutlineSearch,
 } from 'react-icons/hi';
 import PageHeader from '../components/UI/PageHeader';
 import StatsCard from '../components/UI/StatsCard';
@@ -90,6 +91,7 @@ export default function Subscriptions() {
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeAudience, setActiveAudience] = useState('MERCHANT');
+  const [packageSearch, setPackageSearch] = useState('');
   const [toastMessage, setToastMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const builderRef = useRef(null);
@@ -158,8 +160,14 @@ export default function Subscriptions() {
   }, []);
 
   const filteredPackages = packages.filter((p) => {
-    if (activeAudience === 'ALL') return true;
-    return String(p.audience).toUpperCase() === activeAudience;
+    const matchesAudience =
+      activeAudience === 'ALL' || String(p.audience).toUpperCase() === activeAudience;
+    const query = packageSearch.trim().toLowerCase();
+    const matchesSearch =
+      !query ||
+      [p.name, p.code, p.description, p.price, p.billing_period, p.audience]
+        .some((value) => String(value ?? '').toLowerCase().includes(query));
+    return matchesAudience && matchesSearch;
   });
 
   const totalPackages = packages.length;
@@ -694,6 +702,28 @@ export default function Subscriptions() {
             {opt.label}
           </button>
         ))}
+      </div>
+
+      <div style={{ position: 'relative', maxWidth: 420, marginBottom: 20 }}>
+        <HiOutlineSearch
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            left: 12,
+            top: '50%',
+            transform: 'translateY(-50%)',
+            color: '#64748B',
+            fontSize: 18,
+          }}
+        />
+        <input
+          type="search"
+          aria-label="Search subscription plans"
+          placeholder="Search plans by name, code, feature, or price..."
+          value={packageSearch}
+          onChange={(event) => setPackageSearch(event.target.value)}
+          style={{ ...inputStyle, paddingLeft: 38 }}
+        />
       </div>
 
       {/* INLINE SINGLE MERCHANT SUBSCRIPTION FORM BUILDER */}
