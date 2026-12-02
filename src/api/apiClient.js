@@ -181,9 +181,12 @@ export async function apiFetch(endpoint, options = {}) {
     headers['Authorization'] = bearer;
   }
 
-  // 15-second timeout to avoid indefinite hang when backend is unreachable
+  // 30-second timeout to avoid indefinite hang when backend is unreachable
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const timeoutId = setTimeout(
+    () => controller.abort(new Error('Request timed out. Please try again.')),
+    30000
+  );
 
   let response;
   try {
@@ -192,6 +195,14 @@ export async function apiFetch(endpoint, options = {}) {
       headers,
       signal: controller.signal,
     });
+  } catch (fetchErr) {
+    if (
+      fetchErr?.name === 'AbortError' ||
+      String(fetchErr?.message || fetchErr || '').toLowerCase().includes('abort')
+    ) {
+      throw new Error('Request timed out. Please check your connection and try again.');
+    }
+    throw fetchErr;
   } finally {
     clearTimeout(timeoutId);
   }

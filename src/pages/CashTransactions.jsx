@@ -92,23 +92,28 @@ export default function CashTransactions() {
         const st = String(m.status || m.approval_status || '').toUpperCase();
         if (st !== 'APPROVED' && st !== 'ACTIVE') return false;
         const subs = Array.isArray(m.active_subscriptions) ? m.active_subscriptions : [];
+        const cashSub = subs.find((s) => String(s.payment_reference || '').toUpperCase().startsWith('CASH_IN_HAND')) || subs[0];
         return Boolean(
           m.accepts_cash_in_hand ||
             m.raw?.accepts_cash_in_hand ||
             subs.some((s) => String(s.payment_reference || '').toUpperCase().startsWith('CASH_IN_HAND'))
         );
-      }).map((m) => ({
-        id: `M-${m.id}`,
-        roleType: 'MERCHANT',
-        loginId: m.login_id || m.raw?.login_id || m.user_code || `MRC_${m.id}`,
-        name: m.business_name || m.name || 'Merchant',
-        ownerName: m.owner_name || m.owner || '',
-        email: m.email || '',
-        phone: m.phone || m.contact_number || '',
-        planName: m.subscription_plan_name || m.raw?.subscription_plan_name || 'Registration / Cash in Hand',
-        amount: m.subscription_amount_paid ?? m.raw?.subscription_amount_paid ?? null,
-        date: m.approved_at || m.created_at || m.raw?.created_at || null,
-      }));
+      }).map((m) => {
+        const subs = Array.isArray(m.active_subscriptions) ? m.active_subscriptions : [];
+        const cashSub = subs.find((s) => String(s.payment_reference || '').toUpperCase().startsWith('CASH_IN_HAND')) || subs[0];
+        return {
+          id: `M-${m.id}`,
+          roleType: 'MERCHANT',
+          loginId: m.login_id || m.raw?.login_id || m.user_code || `MRC_${m.id}`,
+          name: m.business_name || m.name || 'Merchant',
+          ownerName: m.owner_name || m.owner || '',
+          email: m.email || '',
+          phone: m.phone || m.contact_number || '',
+          planName: m.subscription_plan_name || m.raw?.subscription_plan_name || cashSub?.package_name || 'Registration / Cash in Hand',
+          amount: m.subscription_amount_paid ?? m.raw?.subscription_amount_paid ?? cashSub?.amount_paid ?? cashSub?.price ?? null,
+          date: m.approved_at || m.created_at || m.raw?.created_at || null,
+        };
+      });
 
       const customerRows = (Array.isArray(usersRes) ? usersRes : []).filter((u) => {
         const r = String(u.role || '').toUpperCase();
@@ -225,6 +230,33 @@ export default function CashTransactions() {
     });
   }, [cashInHandItems, cashInHandRole, cashInHandSearch]);
 
+  const cashInHandSummary = React.useMemo(() => {
+    let totalAmount = 0;
+    let merchantCount = 0;
+    let merchantAmount = 0;
+    let customerCount = 0;
+    let customerAmount = 0;
+    filteredCashInHandItems.forEach((row) => {
+      const amt = Number(row.amount || 0);
+      totalAmount += amt;
+      if (row.roleType === 'MERCHANT') {
+        merchantCount += 1;
+        merchantAmount += amt;
+      } else {
+        customerCount += 1;
+        customerAmount += amt;
+      }
+    });
+    return {
+      totalCount: filteredCashInHandItems.length,
+      totalAmount,
+      merchantCount,
+      merchantAmount,
+      customerCount,
+      customerAmount,
+    };
+  }, [filteredCashInHandItems]);
+
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     setPage(1);
@@ -318,6 +350,56 @@ export default function CashTransactions() {
 
       {mainSection === 'cash_in_hand' ? (
         <div>
+          {/* Cash in Hand Totals Summary */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+              gap: 14,
+              marginBottom: 16,
+            }}
+          >
+            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: '16px 18px' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>Total Approved (Cash in Hand)</div>
+              <div style={{ fontSize: 24, fontWeight: 900, color: '#0f172a', marginTop: 4 }}>
+                {cashInHandSummary.totalCount}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 2 }}>
+                {cashInHandSummary.merchantCount} Merchant(s) • {cashInHandSummary.customerCount} Customer(s)
+              </div>
+            </div>
+
+            <div style={{ background: '#fefce8', border: '1px solid #fde047', borderRadius: 14, padding: '16px 18px' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#854d0e' }}>Total Cash in Hand Amount</div>
+              <div style={{ fontSize: 24, fontWeight: 900, color: '#713f12', marginTop: 4 }}>
+                {formatMoney(cashInHandSummary.totalAmount, 'INR')}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#a16207', marginTop: 2 }}>
+                Sum of approved Cash in Hand plans
+              </div>
+            </div>
+
+            <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 14, padding: '16px 18px' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#1d4ed8' }}>Merchants (Cash in Hand)</div>
+              <div style={{ fontSize: 24, fontWeight: 900, color: '#1e3a8a', marginTop: 4 }}>
+                {formatMoney(cashInHandSummary.merchantAmount, 'INR')}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#3b82f6', marginTop: 2 }}>
+                {cashInHandSummary.merchantCount} approved merchant(s)
+              </div>
+            </div>
+
+            <div style={{ background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 14, padding: '16px 18px' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#6d28d9' }}>Customers (Cash in Hand)</div>
+              <div style={{ fontSize: 24, fontWeight: 900, color: '#4c1d95', marginTop: 4 }}>
+                {formatMoney(cashInHandSummary.customerAmount, 'INR')}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#7c3aed', marginTop: 2 }}>
+                {cashInHandSummary.customerCount} approved customer(s)
+              </div>
+            </div>
+          </div>
+
           <div
             style={{
               background: '#ffffff',
