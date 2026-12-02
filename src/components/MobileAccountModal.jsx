@@ -967,6 +967,10 @@ export default function MobileAccountModal({
       });
     } catch (err) {
       setError(err.message || 'Could not start subscription checkout');
+      if (err?.status === 409 || String(err?.message || '').toLowerCase().includes('only be subscribed to once')) {
+        await syncSessions().catch(() => null);
+        await loadSubscriptionData(subAudience).catch(() => null);
+      }
     } finally {
       setSubscribingId(null);
     }

@@ -34,6 +34,7 @@ import CashTransactions from './pages/CashTransactions';
 import Subscriptions from './pages/Subscriptions';
 import Subscribers from './pages/Subscribers';
 import Customers from './pages/Customers';
+import ActivityLogs from './pages/ActivityLogs';
 import ImpersonationBanner from './components/common/ImpersonationBanner';
 
 
@@ -59,6 +60,9 @@ function DashboardRoute({ children }) {
     if (role === ROLES.MERCHANT && !isCustomerAuthenticated()) {
       return <Navigate to="/merchant" replace />;
     }
+    if (role === ROLES.STAFF && !isCustomerAuthenticated() && !canAccessModule(user, 'dashboard')) {
+      return <Navigate to="/" replace />;
+    }
     return children;
   }
   if (isCustomerAuthenticated()) {
@@ -83,7 +87,7 @@ function MerchantWorkspaceRoute({ children }) {
 }
 
 // Admin & Staff only route wrapper — merchants & sellers are redirected to their respective platforms
-function AdminOnlyRoute({ moduleKey, children }) {
+function AdminOnlyRoute({ children, moduleKey = null }) {
   const { user, isAuthenticated } = useAuth();
   if (!isAuthenticated) {
     if (hasMerchantSession()) return <Navigate to="/merchant" replace />;
@@ -98,13 +102,13 @@ function AdminOnlyRoute({ moduleKey, children }) {
     return <Navigate to="/merchant" replace />;
   }
   if (moduleKey && !canAccessModule(user, moduleKey)) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={moduleKey === 'dashboard' ? '/' : '/dashboard'} replace />;
   }
   return children;
 }
 
 // Role-based route wrapper — checks if logged in user has allowed role access
-function RoleProtectedRoute({ allowedRoles, moduleKey, children }) {
+function RoleProtectedRoute({ allowedRoles, moduleKey = null, children }) {
   const { user, isAuthenticated } = useAuth();
   if (!isAuthenticated) {
     if (hasMerchantSession()) return <Navigate to="/merchant" replace />;
@@ -124,7 +128,7 @@ function RoleProtectedRoute({ allowedRoles, moduleKey, children }) {
   return children;
 }
 
-// Admin, Merchant, and legacy standalone Seller only — Customers stay inside /dashboard
+// Admin, Merchant, and legacy standalone Seller only — Staff allowed only when 'products' permission is enabled
 function ProductsPlatformRoute({ children }) {
   const { user, isAuthenticated } = useAuth();
   if (!isAuthenticated) {
@@ -132,7 +136,7 @@ function ProductsPlatformRoute({ children }) {
   }
   const role = normalizeRole(user);
   if (role === ROLES.STAFF && !canAccessModule(user, 'products')) {
-    return <Navigate to="/dashboard?tab=my-products" replace />;
+    return <Navigate to="/dashboard" replace />;
   }
   return children;
 }
@@ -203,7 +207,7 @@ function AppRoutes() {
         }
       >
         <Route path="/dashboard" element={<DashboardRoute><Dashboard /></DashboardRoute>} />
-        <Route path="/admin" element={<AdminOnlyRoute><Dashboard /></AdminOnlyRoute>} />
+        <Route path="/admin" element={<AdminOnlyRoute moduleKey="dashboard"><Dashboard /></AdminOnlyRoute>} />
         <Route path="/categories" element={<AdminOnlyRoute moduleKey="categories"><Categories /></AdminOnlyRoute>} />
         <Route path="/merchants" element={<AdminOnlyRoute moduleKey="merchants"><Merchants /></AdminOnlyRoute>} />
         <Route path="/merchants/:id" element={<AdminOnlyRoute moduleKey="merchants"><MerchantDetail /></AdminOnlyRoute>} />
@@ -218,7 +222,7 @@ function AppRoutes() {
         <Route path="/seller-hub" element={<ProductsPlatformRoute><Products /></ProductsPlatformRoute>} />
 
 
-        {/* Restricted Admin / Super Admin routes */}
+        {/* Restricted Admin / Module-Protected routes */}
         <Route
           path="/registration-requests"
           element={
@@ -296,6 +300,14 @@ function AppRoutes() {
           element={
             <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]} moduleKey="subscribers">
               <Subscribers />
+            </RoleProtectedRoute>
+          }
+        />
+        <Route
+          path="/activity-logs"
+          element={
+            <RoleProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+              <ActivityLogs />
             </RoleProtectedRoute>
           }
         />

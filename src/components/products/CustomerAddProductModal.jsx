@@ -689,6 +689,14 @@ export default function CustomerAddProductModal({
       });
     } catch (err) {
       setErrorMsg(err.message || 'Razorpay checkout failed.');
+      if (err?.status === 409 || String(err?.message || '').toLowerCase().includes('only be subscribed to once')) {
+        if (getCustomerToken()) {
+          await fetchCustomerProfile().catch(() => null);
+        }
+        if (onSubscriptionActivated) {
+          await onSubscriptionActivated().catch(() => null);
+        }
+      }
     } finally {
       setIsSubscribing(false);
     }

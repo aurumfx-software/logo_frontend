@@ -662,6 +662,8 @@ export default function Users() {
         )}
       </AnimatePresence>
 
+      {!isAddModalOpen && !isEditModalOpen && (
+      <>
       <PageHeader
         title="Role & Access Control"
         subtitle="Manage 2-Role System (Admin & Staff) and set visibility permissions for Staff members"
@@ -912,68 +914,68 @@ export default function Users() {
           </div>
         </div>
       )}
+      </>
+      )}
 
-      {/* Modal: Create New Staff Account */}
-      <AnimatePresence>
-        {isAddModalOpen && (
+      {/* Full-Screen Main-Area View: Create New Staff Account (keeps left Admin sidebar visible) */}
+      {isAddModalOpen && (
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          style={{
+            background: 'white',
+            borderRadius: 18,
+            width: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            boxShadow: '0 8px 30px rgba(15, 23, 42, 0.08)',
+            border: '1px solid #E2E8F0',
+          }}
+        >
+          {/* Page Header */}
           <div
             style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0,0,0,0.65)',
-              backdropFilter: 'blur(5px)',
-              zIndex: 1100,
+              padding: '20px 26px',
+              background: 'linear-gradient(135deg, #1E1B4B 0%, #312E81 100%)',
+              color: 'white',
               display: 'flex',
+              justifyContent: 'space-between',
               alignItems: 'center',
-              justifyContent: 'center',
-              padding: '16px 12px',
-              overflowY: 'auto',
+              flexWrap: 'wrap',
+              gap: 12,
             }}
           >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <HiOutlineUserAdd size={24} style={{ color: '#A5B4FC' }} />
+              <div>
+                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Create New Staff Account</h3>
+                <p style={{ margin: 0, fontSize: 12, opacity: 0.85 }}>Only Staff members can be created here. Role is fixed.</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsAddModalOpen(false)}
               style={{
-                background: 'white',
-                borderRadius: 20,
-                width: '100%',
-                maxWidth: 600,
-                maxHeight: 'calc(100vh - 32px)',
-                display: 'flex',
-                flexDirection: 'column',
-                overflow: 'hidden',
-                boxShadow: '0 25px 60px -12px rgba(0, 0, 0, 0.35)',
+                background: 'rgba(255,255,255,0.14)',
+                border: '1px solid rgba(255,255,255,0.28)',
+                color: 'white',
+                fontSize: 13,
+                fontWeight: 700,
+                padding: '8px 16px',
+                borderRadius: 10,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
               }}
             >
-              {/* Modal Header */}
-              <div
-                style={{
-                  padding: '18px 22px',
-                  background: 'linear-gradient(135deg, #1E1B4B 0%, #312E81 100%)',
-                  color: 'white',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <HiOutlineUserAdd size={22} style={{ color: '#A5B4FC' }} />
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Create New {formData.role === 'Admin' ? 'Admin' : 'Staff'} Account</h3>
-                    <p style={{ margin: 0, fontSize: 11, opacity: 0.8 }}>{formData.role === 'Admin' ? 'This account will have administrator access.' : 'Staff access is configured by the administrator.'}</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setIsAddModalOpen(false)}
-                  style={{ background: 'none', border: 'none', color: 'white', fontSize: 22, cursor: 'pointer' }}
-                >
-                  <HiOutlineX />
-                </button>
-              </div>
+              <HiOutlineX size={16} /> Back to Accounts
+            </button>
+          </div>
 
-              {/* Modal Body */}
-              <form onSubmit={handleAddAccountSubmit} style={{ padding: '20px 22px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Form Body */}
+          <form onSubmit={handleAddAccountSubmit} style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 18 }}>
 
                 {modalError && (
                   <div
@@ -1177,72 +1179,68 @@ export default function Users() {
                   </button>
                 </div>
               </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+        </motion.div>
+      )}
 
-      {/* Modal: Edit Staff Account */}
-      <AnimatePresence>
-        {isEditModalOpen && (
+      {/* Full-Screen Main-Area View: Edit Staff Account (keeps left Admin sidebar visible) */}
+      {isEditModalOpen && (
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          style={{
+            background: 'white',
+            borderRadius: 18,
+            width: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            boxShadow: '0 8px 30px rgba(15, 23, 42, 0.08)',
+            border: '1px solid #E2E8F0',
+          }}
+        >
+          {/* Page Header */}
           <div
             style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0,0,0,0.65)',
-              backdropFilter: 'blur(5px)',
-              zIndex: 1100,
+              padding: '20px 26px',
+              background: 'linear-gradient(135deg, #1E1B4B 0%, #312E81 100%)',
+              color: 'white',
               display: 'flex',
+              justifyContent: 'space-between',
               alignItems: 'center',
-              justifyContent: 'center',
-              padding: '16px 12px',
-              overflowY: 'auto',
+              flexWrap: 'wrap',
+              gap: 12,
             }}
           >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <HiOutlinePencil size={24} style={{ color: '#A5B4FC' }} />
+              <div>
+                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Edit Staff Account Details</h3>
+                <p style={{ margin: 0, fontSize: 12, opacity: 0.85 }}>Update staff profile, assigned region, module access, or status.</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsEditModalOpen(false)}
               style={{
-                background: 'white',
-                borderRadius: 20,
-                width: '100%',
-                maxWidth: 600,
-                maxHeight: 'calc(100vh - 32px)',
-                display: 'flex',
-                flexDirection: 'column',
-                overflow: 'hidden',
-                boxShadow: '0 25px 60px -12px rgba(0, 0, 0, 0.35)',
+                background: 'rgba(255,255,255,0.14)',
+                border: '1px solid rgba(255,255,255,0.28)',
+                color: 'white',
+                fontSize: 13,
+                fontWeight: 700,
+                padding: '8px 16px',
+                borderRadius: 10,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
               }}
             >
-              {/* Modal Header */}
-              <div
-                style={{
-                  padding: '18px 22px',
-                  background: 'linear-gradient(135deg, #1E1B4B 0%, #312E81 100%)',
-                  color: 'white',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <HiOutlinePencil size={22} style={{ color: '#A5B4FC' }} />
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Edit Staff Account Details</h3>
-                    <p style={{ margin: 0, fontSize: 11, opacity: 0.8 }}>Update staff profile, assigned region, module access, or status.</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setIsEditModalOpen(false)}
-                  style={{ background: 'none', border: 'none', color: 'white', fontSize: 22, cursor: 'pointer' }}
-                >
-                  <HiOutlineX />
-                </button>
-              </div>
+              <HiOutlineX size={16} /> Back to Accounts
+            </button>
+          </div>
 
-              {/* Modal Body */}
-              <form onSubmit={handleEditSubmit} style={{ padding: '20px 22px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Form Body */}
+          <form onSubmit={handleEditSubmit} style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 18 }}>
 
                 {editModalError && (
                   <div
@@ -1424,10 +1422,8 @@ export default function Users() {
                   </button>
                 </div>
               </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+        </motion.div>
+      )}
     </motion.div>
   );
 }

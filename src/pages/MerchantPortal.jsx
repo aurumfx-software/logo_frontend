@@ -1121,6 +1121,9 @@ export default function MerchantPortal() {
       });
     } catch (err) {
       setErrorMsg(err?.message || 'Subscription failed.');
+      if (err?.status === 409 || String(err?.message || '').toLowerCase().includes('only be subscribed to once')) {
+        await loadMerchantWorkspace(true).catch(() => null);
+      }
     } finally {
       setSubscribingId(null);
     }

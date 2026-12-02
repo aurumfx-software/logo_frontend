@@ -640,6 +640,12 @@ export default function FieldStaffDashboard() {
       });
     } catch (err) {
       setErrorMsg(err.message || 'Subscription activation failed');
+      if (err?.status === 409 || String(err?.message || '').toLowerCase().includes('only be subscribed to once')) {
+        await syncCustomerAuthAndOverview().catch(() => null);
+        const summary = await fetchMyActiveSubscriptions().catch(() => null);
+        if (summary) setActiveSubData(summary);
+        await loadPanel(activePanel).catch(() => null);
+      }
     } finally {
       setSubscribingId(null);
     }

@@ -28,6 +28,7 @@ import {
   HiOutlineChevronRight,
   HiOutlineShieldCheck,
   HiOutlineCash,
+  HiOutlineClipboardList,
 } from 'react-icons/hi';
 import { useAuth } from '../../context/AuthContext';
 import { normalizeRole, getRoleDisplayTitle, ROLES, getStaffPermissions } from '../../utils/rbac';
@@ -61,11 +62,12 @@ const ALL_NAV_ITEMS = [
       { key: 'subscribers', path: '/subscribers', icon: HiOutlineShieldCheck, label: 'Subscribers' },
       { key: 'wallet', path: '/wallet', icon: HiOutlineCreditCard, label: 'Platform Wallet' },
       // { key: 'withdrawals', path: '/withdrawals', icon: HiOutlineCreditCard, label: 'Withdrawals', adminOnly: true },
-      { key: 'cash_in_hand', path: '/cash-transactions', icon: HiOutlineCash, label: 'Cash Transactions' },
+      { key: 'cash_in_hand', path: '/cash-transactions', icon: HiOutlineCash, label: 'Cash Transactions', staffLabel: 'Cash in Hand' },
       { key: 'complaints', path: '/complaints', icon: HiOutlineExclamationCircle, label: 'Complaints' },
       { key: 'content', path: '/content', icon: HiOutlineDocumentText, label: 'Content' },
       { key: 'geography', path: '/geography', icon: HiOutlineGlobe, label: 'Geography' },
       { key: 'reports', path: '/reports', icon: HiOutlineChartBar, label: 'Reports' },
+      { key: 'activity_logs', path: '/activity-logs', icon: HiOutlineClipboardList, label: 'Activity Logs', adminOnly: true },
     ],
   },
 ];
@@ -284,13 +286,14 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
             return !!staffPerms[item.key];
           })
           .map((item) => {
-            if (item.key === 'registrations') {
-              return { ...item, badge: regBadgeCount };
+            const baseItem = !isAdminUser && item.staffLabel ? { ...item, label: item.staffLabel } : item;
+            if (baseItem.key === 'registrations') {
+              return { ...baseItem, badge: regBadgeCount };
             }
-            if (item.key === 'withdrawals') {
-              return { ...item, badge: withdrawalsBadgeCount };
+            if (baseItem.key === 'withdrawals') {
+              return { ...baseItem, badge: withdrawalsBadgeCount };
             }
-            return item;
+            return baseItem;
           });
 
         return {

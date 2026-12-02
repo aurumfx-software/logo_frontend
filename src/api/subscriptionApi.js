@@ -305,11 +305,13 @@ export async function subscribeToPackage({
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(
+    const err = new Error(
       typeof data.detail === 'string'
         ? data.detail
         : data.message || 'Failed to activate subscription'
     );
+    err.status = response.status;
+    throw err;
   }
   if (audience !== 'MERCHANT' && getCustomerToken()) {
     await fetchCustomerProfile().catch(() => null);
