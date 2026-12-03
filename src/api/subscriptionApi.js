@@ -178,13 +178,41 @@ export async function fetchMyActiveSubscriptions(audience = 'USER', merchantProf
     return null;
   }
   const qs = merchantProfileId ? `?merchant_profile_id=${encodeURIComponent(merchantProfileId)}` : '';
-  const response = await apiFetch(`/api/v1/subscriptions/me/active${qs}`, {
-    method: 'GET',
-    headers,
-  });
+  const [response, myListRes] = await Promise.all([
+    apiFetch(`/api/v1/subscriptions/me/active${qs}`, {
+      method: 'GET',
+      headers,
+    }),
+    apiFetch('/api/v1/subscriptions/me', {
+      method: 'GET',
+      headers,
+    }).catch(() => null),
+  ]);
   if (!response.ok) return null;
   const data = await response.json().catch(() => null);
-  return data?.data || data;
+  const summary = data?.data || data;
+  if (!summary || typeof summary !== 'object') return summary;
+
+  let pendingSubs = [];
+  if (myListRes && myListRes.ok) {
+    const listJson = await myListRes.json().catch(() => null);
+    const list = Array.isArray(listJson?.data)
+      ? listJson.data
+      : Array.isArray(listJson)
+      ? listJson
+      : [];
+    pendingSubs = list.filter((s) => {
+      if (String(s?.status || '').toUpperCase() !== 'PENDING') return false;
+      if (audience === 'MERCHANT' && merchantProfileId && s.merchant_profile_id) {
+        return Number(s.merchant_profile_id) === Number(merchantProfileId);
+      }
+      return true;
+    });
+  }
+  return {
+    ...summary,
+    pending_subscriptions: pendingSubs,
+  };
 }
 
 export function computeDaysRemaining(sub) {
@@ -522,6 +550,7 @@ export async function startCustomerRazorpaySubscription({
         renew: Boolean(renew),
         upgrade: Boolean(upgrade),
         request_approval: Boolean(requestApproval),
+        request_approval: true,
         razorpay_order_id: rzpPayload.razorpay_order_id,
         razorpay_payment_id: rzpPayload.razorpay_payment_id,
         razorpay_signature: rzpPayload.razorpay_signature,

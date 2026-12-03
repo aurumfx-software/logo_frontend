@@ -742,6 +742,25 @@ export default function FieldStaffDashboard() {
       customerPlanList
     );
     const isBusy = subscribingId === (pkg.id || pkg.code);
+    const pendingList = Array.isArray(activeSubData?.pending_subscriptions)
+      ? activeSubData.pending_subscriptions
+      : [];
+    const isPendingApproval = pendingList.some(
+      (s) =>
+        Number(s.package_id) === Number(pkg.id) ||
+        (pkg.code && s.package_code && String(s.package_code).toUpperCase() === String(pkg.code).toUpperCase())
+    );
+    if (isBusy) {
+      return (
+        <button
+          type="button"
+          disabled
+          style={{ width: '100%', padding: '11px', borderRadius: 10, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13.5, fontWeight: 800, cursor: 'wait' }}
+        >
+          Processing...
+        </button>
+      );
+    }
     if (isSubscribed) {
       return (
         <button
@@ -751,6 +770,18 @@ export default function FieldStaffDashboard() {
         >
           <HiCheckCircle size={17} />
           <span>Subscribed</span>
+        </button>
+      );
+    }
+    if (isPendingApproval) {
+      return (
+        <button
+          type="button"
+          disabled
+          title="Payment verified. Waiting for Admin approval."
+          style={{ width: '100%', padding: '11px', borderRadius: 10, border: '1.5px solid #fcd34d', background: '#fef3c7', color: '#b45309', fontSize: 13.5, fontWeight: 800, cursor: 'not-allowed', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+        >
+          <span>⏳ Pending Approval</span>
         </button>
       );
     }

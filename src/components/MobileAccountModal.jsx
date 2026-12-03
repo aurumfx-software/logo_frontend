@@ -2643,6 +2643,25 @@ export default function MobileAccountModal({
                                 </button>
                               </div>
                             </div>
+                          ) : (Array.isArray(activeSubData?.pending_subscriptions) &&
+                              activeSubData.pending_subscriptions.some(
+                                (s) =>
+                                  Number(s.package_id) === Number(pkg.id) ||
+                                  (pkg.code && s.package_code && String(s.package_code).toUpperCase() === String(pkg.code).toUpperCase())
+                              )) ? (
+                            <button
+                              type="button"
+                              disabled
+                              style={{
+                                ...primaryBtnStyle,
+                                background: '#FEF3C7',
+                                color: '#B45309',
+                                border: '1.5px solid #FCD34D',
+                                cursor: 'not-allowed',
+                              }}
+                            >
+                              <span>⏳ Pending Approval</span>
+                            </button>
                           ) : canUpgrade ? (
                             <button
                               type="button"
