@@ -173,7 +173,7 @@ export async function fetchUsersList(filters = {}) {
       rawRole === 'SUPER_ADMIN' ||
       rawRole === 'SUPERADMIN' ||
       rawRole === 'SUPER ADMIN' ||
-      uEmail === 'admin@aurumfx.com'
+      (rawRole === 'ADMIN' && uEmail === 'admin@aurumfx.com')
     ) {
       displayRole = 'Super Admin';
     } else if (rawRole === 'ADMIN') {

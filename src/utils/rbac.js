@@ -137,6 +137,8 @@ export function isMainSuperAdmin(user) {
   if (!user) return false;
   const raw = (user.role || user.user_role || user.type || '').toString().toUpperCase().trim();
   const email = (user.email || '').toString().toLowerCase().trim();
+  const isAdminRole = raw === 'ADMIN' || raw === 'SUPER_ADMIN' || raw === 'SUPER ADMIN' || raw === 'SUPERADMIN';
+  if (!isAdminRole) return false;
   if (SUPER_ADMIN_EMAILS.includes(email)) return true;
   if (raw === 'SUPER_ADMIN' || raw === 'SUPER ADMIN' || raw === 'SUPERADMIN') return true;
   return false;
