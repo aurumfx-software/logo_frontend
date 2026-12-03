@@ -88,7 +88,7 @@ export default function Subscribers() {
 
   useEffect(() => {
     loadSubscribers();
-    fetchAdminSubscriptionPackages({ audience: 'ALL', activeOnly: false })
+    fetchAdminSubscriptionPackages({ activeOnly: false })
       .then((pkgs) => {
         if (Array.isArray(pkgs)) {
           const prices = pkgs
