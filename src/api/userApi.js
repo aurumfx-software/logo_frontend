@@ -240,6 +240,12 @@ export async function fetchUsersList(filters = {}) {
       role: displayRole,
       status,
       joined,
+      created_at: u.created_at || u.createdAt || null,
+      created_by: u.created_by || null,
+      created_by_user: u.created_by_user || null,
+      module_access: Array.isArray(u.module_access) ? u.module_access : u.moduleAccess || null,
+      regions: Array.isArray(u.regions) ? u.regions : null,
+      districts: Array.isArray(u.districts) ? u.districts : null,
       searches: u.searches || u.search_count || 0,
       lastActive: u.last_active || u.lastActive || 'Recent',
     };

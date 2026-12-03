@@ -101,13 +101,8 @@ export default function Subscribers() {
   }, [loadSubscribers]);
 
   const priceOptions = React.useMemo(() => {
-    const set = new Set(packagePrices);
-    subscribers.forEach((s) => {
-      const p = Number(s.amount_paid ?? s.package_price);
-      if (Number.isFinite(p) && p >= 0) set.add(p);
-    });
-    return Array.from(set).sort((a, b) => a - b);
-  }, [packagePrices, subscribers]);
+    return Array.from(new Set(packagePrices)).sort((a, b) => a - b);
+  }, [packagePrices]);
 
   const filteredSubscribers = React.useMemo(() => {
     if (priceFilter === 'ALL') return subscribers;

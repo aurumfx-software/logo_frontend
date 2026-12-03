@@ -47,6 +47,7 @@ export default function Users() {
   const [data, setData] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [detailUser, setDetailUser] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [modalError, setModalError] = useState('');
@@ -476,16 +477,17 @@ export default function Users() {
     {
       key: 'role',
       label: 'Role',
-      render: (val) => {
+      render: (val, row) => {
+        const isSuper = isMainSuperAdmin(row);
         const roleLower = (val || '').toLowerCase();
-        const isAdminAccount = roleLower.includes('admin');
+        const isAdminAccount = isSuper || roleLower.includes('admin');
 
         return (
           <span
             style={{
-              background: isAdminAccount ? '#EDE9FE' : '#D1FAE5',
-              color: isAdminAccount ? '#6D28D9' : '#065F46',
-              border: isAdminAccount ? '1px solid #C4B5FD' : '1px solid #A7F3D0',
+              background: isSuper ? '#FEF3C7' : isAdminAccount ? '#EDE9FE' : '#D1FAE5',
+              color: isSuper ? '#92400E' : isAdminAccount ? '#6D28D9' : '#065F46',
+              border: isSuper ? '1px solid #FDE68A' : isAdminAccount ? '1px solid #C4B5FD' : '1px solid #A7F3D0',
               padding: '4px 12px',
               borderRadius: 20,
               fontSize: 12,
@@ -497,7 +499,7 @@ export default function Users() {
             }}
           >
             {isAdminAccount ? <HiOutlineShieldCheck size={14} /> : <HiOutlineUserGroup size={14} />}
-            {isAdminAccount ? 'Admin' : 'Staff'}
+            {isSuper ? 'Super Admin' : isAdminAccount ? 'Admin' : 'Staff'}
           </span>
         );
       },
@@ -614,6 +616,14 @@ export default function Users() {
 
         return (
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', whiteSpace: 'nowrap' }}>
+            <button
+              className="btn btn-outline btn-sm btn-icon"
+              title={`View Details for ${row.name}`}
+              style={{ color: '#0284C7', borderColor: '#BAE6FD', background: '#F0F9FF' }}
+              onClick={() => setDetailUser(row)}
+            >
+              <HiOutlineEye />
+            </button>
             <button
               className="btn btn-outline btn-sm btn-icon"
               title={`Edit ${row.name}`}
@@ -1504,6 +1514,167 @@ export default function Users() {
                 </div>
               </form>
         </motion.div>
+      )}
+
+      {/* Account Full Details Modal (Eye button) */}
+      {detailUser && (
+        <div
+          onClick={() => setDetailUser(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1300,
+            padding: 16,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#ffffff',
+              borderRadius: 18,
+              width: '100%',
+              maxWidth: 620,
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.3)',
+            }}
+          >
+            <div
+              style={{
+                padding: '18px 22px',
+                background: 'linear-gradient(135deg, #1E1B4B 0%, #312E81 100%)',
+                color: '#ffffff',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>{detailUser.name}</h3>
+                <div style={{ fontSize: 12, opacity: 0.85, marginTop: 2 }}>
+                  {detailUser.email} • ID: {detailUser.login_id || detailUser.user_code || detailUser.id}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailUser(null)}
+                style={{ background: 'none', border: 'none', color: '#ffffff', fontSize: 22, cursor: 'pointer' }}
+              >
+                <HiOutlineX />
+              </button>
+            </div>
+
+            <div style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 16, fontSize: 13 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, background: '#f8fafc', padding: 14, borderRadius: 12, border: '1px solid #e2e8f0' }}>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Created By</div>
+                  <div style={{ fontWeight: 700, color: '#0f172a', marginTop: 3 }}>
+                    {detailUser.created_by_user
+                      ? `${detailUser.created_by_user.name} (${detailUser.created_by_user.login_id || detailUser.created_by_user.email})`
+                      : detailUser.created_by || 'System / Main Admin'}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Created Date &amp; Time</div>
+                  <div style={{ fontWeight: 700, color: '#0f172a', marginTop: 3 }}>
+                    {detailUser.created_at
+                      ? new Date(detailUser.created_at).toLocaleString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true,
+                        })
+                      : detailUser.joined || '—'}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Role &amp; Status</div>
+                  <div style={{ fontWeight: 700, color: '#0f172a', marginTop: 3 }}>
+                    {isMainSuperAdmin(detailUser) ? 'Super Admin' : detailUser.role} • {detailUser.status}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Phone</div>
+                  <div style={{ fontWeight: 700, color: '#0f172a', marginTop: 3 }}>{detailUser.phone || 'N/A'}</div>
+                </div>
+              </div>
+
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 800, color: '#1e293b', marginBottom: 8 }}>
+                  Assigned Places / Coverage
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {(() => {
+                    const places = [
+                      ...(detailUser.district ? detailUser.district.split(',').map((s) => s.trim()) : []),
+                      ...(Array.isArray(detailUser.regions) ? detailUser.regions : []),
+                    ].filter(Boolean);
+                    const uniquePlaces = Array.from(new Set(places));
+                    return uniquePlaces.length > 0 ? (
+                      uniquePlaces.map((p) => (
+                        <span
+                          key={p}
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: 999,
+                            background: '#eff6ff',
+                            border: '1px solid #bfdbfe',
+                            color: '#1d4ed8',
+                            fontSize: 12,
+                            fontWeight: 700,
+                          }}
+                        >
+                          📍 {p}
+                        </span>
+                      ))
+                    ) : (
+                      <span style={{ color: '#64748b' }}>{detailUser.city || 'All / Default Region'}</span>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 800, color: '#1e293b', marginBottom: 8 }}>
+                  Enabled Modules
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {Array.isArray(detailUser.module_access) && detailUser.module_access.length > 0 ? (
+                    detailUser.module_access.map((key) => {
+                      const modLabel = MODULE_NAMES.find((m) => m.key === key)?.label || key;
+                      return (
+                        <span
+                          key={key}
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: 8,
+                            background: '#f5f3ff',
+                            border: '1px solid #ddd6fe',
+                            color: '#5b21b6',
+                            fontSize: 12,
+                            fontWeight: 700,
+                          }}
+                        >
+                          ✓ {modLabel}
+                        </span>
+                      );
+                    })
+                  ) : (
+                    <span style={{ color: '#64748b' }}>
+                      {isMainSuperAdmin(detailUser) ? 'Full Super Admin Access (All Modules)' : 'Default Staff Permissions'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </motion.div>
   );

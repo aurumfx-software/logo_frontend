@@ -7,9 +7,18 @@ import {
 } from './customerApi';
 
 function _getActorToken() {
-  const cTok = getCustomerToken();
-  if (cTok && cTok.trim().length > 10) return cTok.trim();
+  const isMerchantCtx =
+    typeof window !== 'undefined' && window.location?.pathname?.startsWith('/merchant');
   const mTok = typeof window !== 'undefined' ? localStorage.getItem('logo_merchant_token') : '';
+  const cTok = getCustomerToken();
+  if (isMerchantCtx) {
+    if (mTok && mTok.trim().length > 10) return mTok.trim();
+    const accTok = getAccessToken();
+    if (accTok && accTok.trim().length > 10) return accTok.trim();
+    if (cTok && cTok.trim().length > 10) return cTok.trim();
+    return '';
+  }
+  if (cTok && cTok.trim().length > 10) return cTok.trim();
   if (mTok && mTok.trim().length > 10) return mTok.trim();
   const accTok = getAccessToken();
   if (accTok && accTok.trim().length > 10) return accTok.trim();
