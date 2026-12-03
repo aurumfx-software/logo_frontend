@@ -293,12 +293,13 @@ export async function subscribeToPackage({
   renew = false,
   upgrade = false,
   cash_in_hand = false,
+  request_approval = true,
 }) {
   const body = {
     package_id: Number(package_id),
     renew: Boolean(renew),
     upgrade: Boolean(upgrade),
-    request_approval: true,
+    request_approval: Boolean(request_approval),
   };
   if (merchant_profile_id) body.merchant_profile_id = Number(merchant_profile_id);
   if (payment_reference) body.payment_reference = String(payment_reference);
@@ -404,6 +405,7 @@ export async function startCustomerRazorpaySubscription({
   merchantProfileId = null,
   renew = false,
   upgrade = false,
+  requestApproval = true,
   onSuccess,
   onError,
   onDismiss,
@@ -519,6 +521,7 @@ export async function startCustomerRazorpaySubscription({
         merchant_profile_id: orderData.merchant_profile_id || (merchantProfileId ? Number(merchantProfileId) : undefined),
         renew: Boolean(renew),
         upgrade: Boolean(upgrade),
+        request_approval: Boolean(requestApproval),
         razorpay_order_id: rzpPayload.razorpay_order_id,
         razorpay_payment_id: rzpPayload.razorpay_payment_id,
         razorpay_signature: rzpPayload.razorpay_signature,
@@ -539,6 +542,7 @@ export async function startCustomerRazorpaySubscription({
         audience,
         renew: Boolean(renew),
         upgrade: Boolean(upgrade),
+        request_approval: Boolean(requestApproval),
       });
     }
     const vErr = await verifyRes.json().catch(() => ({}));

@@ -1107,8 +1107,11 @@ export default function MerchantPortal() {
         upgrade: Boolean(upgrade) && !renew,
         onSuccess: async (subRes) => {
           if (subRes?.cancelled) return;
+          const pendingApproval = String(subRes?.status || '').toUpperCase() === 'PENDING';
           showNotice(
-            renew
+            pendingApproval
+              ? `Payment verified. Your request for "${pkg.name || 'Subscription Plan'}" is awaiting admin approval.`
+              : renew
               ? `"${pkg.name}" renewed & validity extended!`
               : upgrade
               ? `"${pkg.name}" upgraded — remaining plan balance was applied as credit.`
@@ -1173,8 +1176,13 @@ export default function MerchantPortal() {
           phone: formData.phone_number || sellerAccountUser?.phone || '',
         },
         audience: 'USER',
-        onSuccess: async () => {
-          showNotice('₹500 Seller Plan activated! Product selling & customer orders are now unlocked.');
+        onSuccess: async (subRes) => {
+          const pendingApproval = String(subRes?.status || '').toUpperCase() === 'PENDING';
+          showNotice(
+            pendingApproval
+              ? 'Payment verified. Your ₹500 Seller Plan request is awaiting admin approval; features unlock after approval.'
+              : '₹500 Seller Plan activated! Product selling & customer orders are now unlocked.'
+          );
           await loadMerchantWorkspace(true);
           await loadMerchantSellerData(activePanel);
         },

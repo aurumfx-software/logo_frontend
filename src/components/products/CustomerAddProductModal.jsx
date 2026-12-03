@@ -676,14 +676,17 @@ export default function CustomerAddProductModal({
         packageItem: userPkg,
         customerUser,
         audience: 'USER',
-        onSuccess: async () => {
+        onSuccess: async (subRes) => {
+          const pendingApproval = String(subRes?.status || '').toUpperCase() === 'PENDING';
           if (getCustomerToken()) {
             await fetchCustomerProfile().catch(() => null);
           }
           if (onSubscriptionActivated) {
             await onSubscriptionActivated();
           }
-          setSuccessMsg('₹500 Seller Plan activated! You can now publish products.');
+          setSuccessMsg(pendingApproval
+            ? 'Payment verified. Your ₹500 Seller Plan request is awaiting admin approval; product publishing unlocks after approval.'
+            : '₹500 Seller Plan activated! You can now publish products.');
         },
         onError: (payErr) => setErrorMsg(payErr?.message || 'Razorpay checkout failed.'),
       });

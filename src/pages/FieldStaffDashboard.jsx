@@ -623,8 +623,11 @@ export default function FieldStaffDashboard() {
         upgrade: Boolean(upgrade) && !renew,
         onSuccess: async (subRes) => {
           if (subRes?.cancelled) return;
+          const pendingApproval = String(subRes?.status || '').toUpperCase() === 'PENDING';
           setNoticeMsg(
-            renew
+            pendingApproval
+              ? `Payment verified. Your request for "${pkg.name || 'Subscription Plan'}" is awaiting admin approval. Plan features unlock after approval.`
+              : renew
               ? `"${pkg.name}" renewed & validity extended!`
               : upgrade
               ? `"${pkg.name}" upgraded — remaining plan balance was applied as credit.`

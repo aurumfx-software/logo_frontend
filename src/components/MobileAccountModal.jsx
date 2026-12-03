@@ -953,9 +953,12 @@ export default function MobileAccountModal({
         audience: subAudience,
         merchantProfileId: subAudience === 'MERCHANT' ? merchantUser?.id : null,
         upgrade: Boolean(upgrade),
-        onSuccess: async () => {
+        onSuccess: async (subRes) => {
+          const pendingApproval = String(subRes?.status || '').toUpperCase() === 'PENDING';
           setSuccess(
-            upgrade
+            pendingApproval
+              ? `✓ Payment verified. Your request for ${pkg.name} is awaiting admin approval; features unlock after approval.`
+              : upgrade
               ? `✓ Upgraded to ${pkg.name}! Remaining plan balance was applied as credit.`
               : `✓ Activated ${pkg.name}! You can now create and sell products!`
           );
