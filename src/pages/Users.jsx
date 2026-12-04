@@ -15,15 +15,17 @@ import {
   HiOutlineCog,
   HiOutlineTrash,
   HiOutlinePencil,
+  HiOutlineLogin,
 } from 'react-icons/hi';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import PageHeader from '../components/UI/PageHeader';
 import DataTable from '../components/UI/DataTable';
 import StatusBadge from '../components/UI/StatusBadge';
 import MultiSelectLocationPicker from '../components/UI/MultiSelectLocationPicker';
 import CircularSpinner from '../components/UI/CircularSpinner';
 import { useAuth } from '../context/AuthContext';
-import { createAdminOrStaffAccount, fetchUsersList, toggleUserStatus, deleteAdminOrStaffAccount, updateAdminOrStaffAccount } from '../api/userApi';
+import { createAdminOrStaffAccount, fetchUsersList, toggleUserStatus, deleteAdminOrStaffAccount, updateAdminOrStaffAccount, impersonateMemberApi } from '../api/userApi';
+import { getAccessToken, getRefreshToken } from '../api/apiClient';
 import { toggleUserSellerPermission } from '../api/productApi';
 import { getStaffPermissions, saveStaffPermissions, MODULE_NAMES, isAdmin, isMainSuperAdmin } from '../utils/rbac';
 import {
@@ -40,8 +42,45 @@ import {
 
 export default function Users() {
   const location = useLocation();
-  const { user } = useAuth();
+  const navigate = useNavigate();
+  const { user, login } = useAuth();
   const isUserAdmin = isAdmin(user);
+
+  const handleImpersonateAccount = async (row) => {
+    if (!row || !isUserAdmin) return;
+    const targetId = row.rawId || row.id;
+    const displayName = row.name || row.email || `Account #${targetId}`;
+    if (!window.confirm(`Switch into "${displayName}" (${row.role}) account?`)) {
+      return;
+    }
+    try {
+      const res = await impersonateMemberApi(targetId);
+      const adminBackup = {
+        user: localStorage.getItem('logo_admin_user'),
+        userId: localStorage.getItem('user_id'),
+        userCode: localStorage.getItem('user_code'),
+        accessToken: getAccessToken(),
+        refreshToken: getRefreshToken(),
+      };
+      localStorage.setItem('admin_session_backup', JSON.stringify(adminBackup));
+      localStorage.setItem('is_impersonation', 'true');
+      localStorage.setItem(
+        'impersonated_user',
+        JSON.stringify(res.user || { name: displayName, role: res.role, user_code: res.user_code, login_id: res.login_id })
+      );
+      login(
+        res.user || { name: displayName, role: res.role, user_code: res.user_code, login_id: res.login_id },
+        {
+          accessToken: res.access_token,
+          refreshToken: res.refresh_token,
+        }
+      );
+      showToast(`Now viewing as ${displayName}`);
+      navigate('/dashboard');
+    } catch (err) {
+      showToast(err.message || 'Failed to impersonate account');
+    }
+  };
 
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'admins' | 'staff' | 'permissions'
   const [data, setData] = useState([]);
@@ -634,10 +673,15 @@ export default function Users() {
             </button>
             <button
               className="btn btn-outline btn-sm btn-icon"
-              title="Send Email"
-              onClick={() => showToast(`Opening email compose to ${row.email}`)}
+              title={`Impersonate ${row.name}`}
+              style={{
+                color: '#6D28D9',
+                borderColor: '#C4B5FD',
+                background: '#F5F3FF',
+              }}
+              onClick={() => handleImpersonateAccount(row)}
             >
-              <HiOutlineMail />
+              <HiOutlineLogin />
             </button>
             {isUserAdmin && (
               <button

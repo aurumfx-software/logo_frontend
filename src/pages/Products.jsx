@@ -28,6 +28,8 @@ import {
   fetchAdminOrders,
   createCustomerProduct,
   createAdminProduct,
+  fetchSellerProductLimit,
+  updateSellerProductLimit,
   fetchMyProducts,
   fetchMyOrders,
   updateCustomerProduct,
@@ -78,6 +80,13 @@ export default function Products() {
   const [orders, setOrders] = useState([]);
   const [isLoadingOrders, setIsLoadingOrders] = useState(false);
   const [orderSearch, setOrderSearch] = useState('');
+
+  // Seller Product Limit State
+  const [sellerProductLimit, setSellerProductLimit] = useState(0);
+  const [sellerProductCount, setSellerProductCount] = useState(0);
+  const [isLimitModalOpen, setIsLimitModalOpen] = useState(false);
+  const [limitInput, setLimitInput] = useState('0');
+  const [savingLimit, setSavingLimit] = useState(false);
 
   // Add Product Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -165,12 +174,38 @@ export default function Products() {
   };
 
   useEffect(() => {
+    fetchSellerProductLimit()
+      .then((res) => {
+        setSellerProductLimit(Number(res.max_products_per_seller || 0));
+        setSellerProductCount(Number(res.current_count || 0));
+        setLimitInput(String(res.max_products_per_seller || 0));
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     if (activeTab === 'products') {
       loadProducts();
     } else {
       loadOrders();
     }
   }, [activeTab, productFilter]);
+
+  const handleSaveSellerLimit = async (e) => {
+    e.preventDefault();
+    setSavingLimit(true);
+    try {
+      const parsed = Math.max(0, parseInt(limitInput, 10) || 0);
+      const res = await updateSellerProductLimit(parsed);
+      setSellerProductLimit(Number(res.max_products_per_seller ?? parsed));
+      setIsLimitModalOpen(false);
+      showToast('success', res.message || `Seller product limit set to ${parsed === 0 ? 'Unlimited' : parsed}`);
+    } catch (err) {
+      showToast('error', err.message || 'Failed to save product limit');
+    } finally {
+      setSavingLimit(false);
+    }
+  };
 
   // Handle Toggle Active (On/Off)
   const handleToggleActive = async (product) => {
@@ -386,23 +421,54 @@ export default function Products() {
             : 'Manage subscriber products, review pending requests, toggle On/Off and Allow/Deny settings, and process customer orders'
         }
       >
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => setIsAddModalOpen(true)}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '10px 18px',
-            fontWeight: 700,
-            borderRadius: 10,
-            whiteSpace: 'nowrap',
-          }}
-        >
-          <HiOutlinePlus size={18} />
-          <span>Post Product</span>
-        </button>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          {isAdmin && (
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => {
+                setLimitInput(String(sellerProductLimit || 0));
+                setIsLimitModalOpen(true);
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '10px 16px',
+                fontWeight: 700,
+                borderRadius: 10,
+                whiteSpace: 'nowrap',
+                borderColor: '#6366F1',
+                color: '#4F46E5',
+                background: '#EEF2FF',
+              }}
+            >
+              <HiOutlineShoppingBag size={17} />
+              <span>
+                {sellerProductLimit > 0
+                  ? `Product Limit: ${sellerProductLimit}/Seller`
+                  : 'Set Product Limit (Unlimited)'}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setIsAddModalOpen(true)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 18px',
+              fontWeight: 700,
+              borderRadius: 10,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <HiOutlinePlus size={18} />
+            <span>Post Product</span>
+          </button>
+        </div>
       </PageHeader>
 
       {/* Admin Alert Banner for Pending Requests */}
@@ -1747,6 +1813,48 @@ export default function Products() {
                 : isSeller
                 ? 'Submit Request to Admin 🚀'
                 : 'Publish Product Live 🚀'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* MODAL: ADMIN SET SELLER PRODUCT LIMIT */}
+      <Modal
+        isOpen={isLimitModalOpen}
+        onClose={() => setIsLimitModalOpen(false)}
+        title="Set Maximum Products Per Seller"
+        size="sm"
+      >
+        <form onSubmit={handleSaveSellerLimit}>
+          <p style={{ fontSize: 13, color: '#475569', marginBottom: 14, lineHeight: 1.5 }}>
+            Set how many products each User, Customer, or Merchant seller can create. Enter <strong>0</strong> for unlimited products.
+          </p>
+          <div className="form-group">
+            <label className="form-label">Max Products Per Seller</label>
+            <input
+              type="number"
+              min="0"
+              className="form-input"
+              value={limitInput}
+              onChange={(e) => setLimitInput(e.target.value)}
+              placeholder="e.g. 5 (0 = Unlimited)"
+              required
+            />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => setIsLimitModalOpen(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={savingLimit}
+            >
+              {savingLimit ? 'Saving...' : 'Save Limit'}
             </button>
           </div>
         </form>

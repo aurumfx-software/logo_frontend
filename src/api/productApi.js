@@ -1361,3 +1361,28 @@ export async function startProductOrderRazorpayCheckout({
     throw err;
   }
 }
+
+export async function fetchSellerProductLimit() {
+  const response = await apiFetch('/api/v1/products/seller-limit', { method: 'GET' });
+  if (!response || !response.ok) {
+    return { max_products_per_seller: 0, current_count: 0 };
+  }
+  const data = await response.json().catch(() => ({}));
+  return {
+    max_products_per_seller: Number(data.max_products_per_seller || 0),
+    current_count: Number(data.current_count || 0),
+  };
+}
+
+export async function updateSellerProductLimit(maxProducts) {
+  const response = await apiFetch('/api/v1/admin/products/seller-limit', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ max_products_per_seller: Number(maxProducts || 0) }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response || !response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to update product limit');
+  }
+  return data;
+}

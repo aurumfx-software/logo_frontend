@@ -490,62 +490,101 @@ export default function ActivityLogs() {
           </div>
         )}
 
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '12px 16px',
-              borderTop: '1px solid #e2e8f0',
-              background: '#f8fafc',
-              fontSize: 13,
-            }}
-          >
-            <span style={{ color: '#64748b', fontWeight: 600 }}>
-              Page {page} of {totalPages}
-            </span>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="button"
-                disabled={page <= 1 || loading}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  padding: '6px 12px',
-                  borderRadius: 8,
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  cursor: page <= 1 ? 'not-allowed' : 'pointer',
-                  opacity: page <= 1 ? 0.5 : 1,
-                }}
-              >
-                <HiOutlineChevronLeft size={15} /> Prev
-              </button>
-              <button
-                type="button"
-                disabled={page >= totalPages || loading}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  padding: '6px 12px',
-                  borderRadius: 8,
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  cursor: page >= totalPages ? 'not-allowed' : 'pointer',
-                  opacity: page >= totalPages ? 0.5 : 1,
-                }}
-              >
-                Next <HiOutlineChevronRight size={15} />
-              </button>
+        {/* Pagination (100 per page) */}
+        {items.length > 0 && (() => {
+          const totalItems = Number(pagination?.total_items || items.length);
+          const startItem = (page - 1) * pageSize + 1;
+          const endItem = Math.min(totalItems, page * pageSize);
+          const pageNumbers = [];
+          const maxButtons = 5;
+          let startPage = Math.max(1, page - 2);
+          let endPage = Math.min(totalPages, startPage + maxButtons - 1);
+          if (endPage - startPage + 1 < maxButtons) {
+            startPage = Math.max(1, endPage - maxButtons + 1);
+          }
+          for (let i = startPage; i <= endPage; i += 1) pageNumbers.push(i);
+
+          return (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 10,
+                padding: '12px 16px',
+                borderTop: '1px solid #e2e8f0',
+                background: '#f8fafc',
+                fontSize: 13,
+              }}
+            >
+              <span style={{ color: '#64748b', fontWeight: 600 }}>
+                Showing {startItem}–{endItem} of {totalItems.toLocaleString('en-IN')} • Page {page} of {totalPages} (100/page)
+              </span>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  disabled={page <= 1 || loading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    fontWeight: 700,
+                    cursor: page <= 1 ? 'not-allowed' : 'pointer',
+                    opacity: page <= 1 ? 0.5 : 1,
+                  }}
+                >
+                  <HiOutlineChevronLeft size={15} /> Prev
+                </button>
+                {pageNumbers.map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => setPage(num)}
+                    style={{
+                      minWidth: 32,
+                      height: 32,
+                      padding: '0 8px',
+                      borderRadius: 8,
+                      border: num === page ? '1px solid #2563EB' : '1px solid #cbd5e1',
+                      background: num === page ? '#2563EB' : '#ffffff',
+                      color: num === page ? '#ffffff' : '#334155',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {num}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={page >= totalPages || loading}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    fontWeight: 700,
+                    cursor: page >= totalPages ? 'not-allowed' : 'pointer',
+                    opacity: page >= totalPages ? 0.5 : 1,
+                  }}
+                >
+                  Next <HiOutlineChevronRight size={15} />
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
 
       {/* Details Modal */}
