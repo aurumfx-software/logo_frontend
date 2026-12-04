@@ -252,8 +252,8 @@ export default function Merchants() {
       selectedSourceWallet === 'added_fund'
         ? 'Added Fund'
         : selectedSourceWallet === 'commission'
-        ? 'Commission Fund'
-        : 'Received Fund';
+          ? 'Commission Fund'
+          : 'Received Fund';
 
     setWalletOpLoading(true);
     setWalletOpMsg({ type: '', text: '' });
@@ -290,9 +290,8 @@ export default function Merchants() {
         user_email: merchantWalletModal.merchant.email || merchantWalletModal.merchant.phone,
         type: 'ADMIN_SEND_FUNDS',
         amount: numericAmount,
-        description: `Cash sent to ${merchantName} (${merchantCode}) from ${sourceWalletLabel}${
-          walletOp.note ? ': ' + walletOp.note : ''
-        }`,
+        description: `Cash sent to ${merchantName} (${merchantCode}) from ${sourceWalletLabel}${walletOp.note ? ': ' + walletOp.note : ''
+          }`,
         created_at: new Date().toISOString(),
       };
       const savedCustom = JSON.parse(localStorage.getItem('admin_custom_cash_entries') || '[]');
@@ -553,20 +552,20 @@ export default function Merchants() {
     const resolvedDistricts = Array.isArray(merchantRow.districts) && merchantRow.districts.length > 0
       ? merchantRow.districts
       : merchantRow.district
-      ? merchantRow.district.split(',').map((s) => s.trim())
-      : [DEFAULT_DISTRICT];
+        ? merchantRow.district.split(',').map((s) => s.trim())
+        : [DEFAULT_DISTRICT];
 
     const resolvedStates = Array.isArray(merchantRow.states) && merchantRow.states.length > 0
       ? merchantRow.states
       : merchantRow.state
-      ? merchantRow.state.split(',').map((s) => s.trim())
-      : [getStateForDistrict(resolvedDistricts[0], DEFAULT_STATE)];
+        ? merchantRow.state.split(',').map((s) => s.trim())
+        : [getStateForDistrict(resolvedDistricts[0], DEFAULT_STATE)];
 
     const resolvedCities = Array.isArray(merchantRow.cities) && merchantRow.cities.length > 0
       ? merchantRow.cities
       : merchantRow.city
-      ? merchantRow.city.split(',').map((s) => s.trim())
-      : [getCitiesForDistrict(resolvedStates[0], resolvedDistricts[0])[0] || 'Payyanur'];
+        ? merchantRow.city.split(',').map((s) => s.trim())
+        : [getCitiesForDistrict(resolvedStates[0], resolvedDistricts[0])[0] || 'Payyanur'];
 
     setEditFormData({
       id: merchantRow.id,
@@ -716,6 +715,9 @@ export default function Merchants() {
       // On SUCCESS: Close popup modal!
       setIsEditModalOpen(false);
       setEditingMerchant(null);
+      if (normalized === 'suspended') {
+        setActiveTab('suspended');
+      }
       window.dispatchEvent(new Event('merchants-updated'));
     } catch (err) {
       console.error('Update merchant submit error:', err);
@@ -757,8 +759,8 @@ export default function Merchants() {
       normalized === 'suspended'
         ? 'suspend'
         : normalized === 'inactive'
-        ? 'deactivate'
-        : 'un-suspend & activate';
+          ? 'deactivate'
+          : 'un-suspend & activate';
     if (!window.confirm(`Are you sure you want to ${actionLabel} "${targetName}"?`)) {
       return;
     }
@@ -771,10 +773,10 @@ export default function Merchants() {
         prev.map((m) =>
           m.id === id
             ? {
-                ...m,
-                status: normalized === 'active' ? 'approved' : normalized,
-                ...(nextAppStatus ? { approval_status: nextAppStatus } : {}),
-              }
+              ...m,
+              status: normalized === 'active' ? 'approved' : normalized,
+              ...(nextAppStatus ? { approval_status: nextAppStatus } : {}),
+            }
             : m
         )
       );
@@ -782,12 +784,15 @@ export default function Merchants() {
         setSelectedMerchant((prev) =>
           prev
             ? {
-                ...prev,
-                status: normalized === 'active' ? 'approved' : normalized,
-                ...(nextAppStatus ? { approval_status: nextAppStatus } : {}),
-              }
+              ...prev,
+              status: normalized === 'active' ? 'approved' : normalized,
+              ...(nextAppStatus ? { approval_status: nextAppStatus } : {}),
+            }
             : null
         );
+      }
+      if (normalized === 'suspended') {
+        setActiveTab('suspended');
       }
       window.dispatchEvent(new Event('merchants-updated'));
     } catch (err) {
@@ -805,7 +810,7 @@ export default function Merchants() {
         const currentUserCode = user?.user_code || user?.userCode;
         // For Admins, fetch ALL merchants including suspended/inactive without public_only filter
         const apiMerchants = await fetchMerchantsList(
-          isStaff ? { user_code: currentUserCode, status: 'all', limit: 2000 } : { status: 'all', limit: 2000 }
+          isStaff ? { user_code: currentUserCode, status: 'all', limit: 5000 } : { status: 'all', limit: 5000 }
         );
         if (Array.isArray(apiMerchants)) {
           // Only show approved / suspended / inactive merchants in the Merchants directory (pending registrations stay in Registrations section)
@@ -881,7 +886,7 @@ export default function Merchants() {
           window.history.replaceState({}, '', '/merchants');
         }
       }
-    } catch (_) {}
+    } catch (_) { }
   }, [location.search, location.state, data]);
 
   const locationScopedData = data.filter((m) => matchesUserLocation(user, m));
@@ -889,15 +894,15 @@ export default function Merchants() {
     activeTab === 'all'
       ? locationScopedData
       : locationScopedData.filter((m) => {
-          const st = String(m.status || '').toLowerCase();
-          if (activeTab === 'active') {
-            return st === 'active' || st === 'approved';
-          }
-          if (activeTab === 'inactive') {
-            return st === 'inactive' || st === 'rejected';
-          }
-          return st === activeTab;
-        });
+        const st = String(m.status || '').toLowerCase();
+        if (activeTab === 'active') {
+          return st === 'active' || st === 'approved';
+        }
+        if (activeTab === 'inactive') {
+          return st === 'inactive' || st === 'rejected';
+        }
+        return st === activeTab;
+      });
 
   const columns = [
     {
@@ -1074,13 +1079,13 @@ export default function Merchants() {
   ];
 
   const counts = {
-    all: data.length,
-    active: data.filter((m) => {
+    all: locationScopedData.length,
+    active: locationScopedData.filter((m) => {
       const st = String(m.status || '').toLowerCase();
       return st === 'active' || st === 'approved';
     }).length,
-    suspended: data.filter((m) => String(m.status || '').toLowerCase() === 'suspended').length,
-    inactive: data.filter((m) => {
+    suspended: locationScopedData.filter((m) => String(m.status || '').toLowerCase() === 'suspended').length,
+    inactive: locationScopedData.filter((m) => {
       const st = String(m.status || '').toLowerCase();
       return st === 'inactive' || st === 'rejected';
     }).length,

@@ -255,8 +255,6 @@ export default function RegistrationRequests() {
 
       setData(formatted);
       if (activeTab === 'pending') {
-        const pendingCount = formatted.filter((r) => r.status === 'pending').length;
-        localStorage.setItem('registration_requests_count', String(pendingCount));
         window.dispatchEvent(new Event('registration-count-updated'));
       }
     } catch (err) {

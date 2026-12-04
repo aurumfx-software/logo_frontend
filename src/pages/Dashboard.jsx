@@ -25,9 +25,11 @@ import {
   Legend,
 } from 'recharts';
 import StatsCard from '../components/UI/StatsCard';
-import { dashboardStats, platformGrowthData, categoryDistribution, recentActivity } from '../data/mockData';
+import { dashboardStats, platformGrowthData, categoryDistribution } from '../data/mockData';
 import { useAuth } from '../context/AuthContext';
 import adminService from '../services/adminService';
+import { fetchAdminActivityLogs } from '../api/activityLogApi';
+import { apiFetch } from '../api/apiClient';
 import { getCustomerToken, getStoredCustomerUser } from '../api/customerApi';
 import FieldStaffDashboard from './FieldStaffDashboard';
 import AdminDashboard from './AdminDashboard';
@@ -100,7 +102,13 @@ export default function Dashboard() {
   const [stats, setStats] = useState(dashboardStats);
   const [growthData, setGrowthData] = useState(platformGrowthData);
   const [catDistribution, setCatDistribution] = useState(categoryDistribution);
-  const [activityFeed, setActivityFeed] = useState(recentActivity);
+  const [activityFeed, setActivityFeed] = useState([]);
+  const [quickCounts, setQuickCounts] = useState({
+    pendingRegistrations: 0,
+    openComplaints: 0,
+    suspendedMerchants: 0,
+    activePromotions: 0,
+  });
 
   const storedCustomer = getCustomerToken() ? getStoredCustomerUser() : null;
   const viewCustomer = searchParams.get('view') === 'customer';
@@ -146,14 +154,29 @@ export default function Dashboard() {
       }
 
       try {
-        const liveActivities = await adminService.getDashboardRecentActivity(10);
-        if (Array.isArray(liveActivities) && liveActivities.length > 0) {
-          const formatted = liveActivities.map((act, index) => {
-            const rawType = (act.type || act.action_type || act.category || 'registration').toString().toLowerCase();
+        const formatRelative = (iso) => {
+          if (!iso) return 'Recent';
+          const d = new Date(iso);
+          if (Number.isNaN(d.getTime())) return String(iso);
+          const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+          if (diffSec < 60) return 'Just now';
+          if (diffSec < 3600) return `${Math.floor(diffSec / 60)} min ago`;
+          if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} hr ago`;
+          return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        };
+
+        const logsRes = await fetchAdminActivityLogs({ limit: 8 }).catch(() => null);
+        const rawLogs = Array.isArray(logsRes?.items) && logsRes.items.length > 0
+          ? logsRes.items
+          : await adminService.getDashboardRecentActivity(8).catch(() => []);
+
+        if (Array.isArray(rawLogs) && rawLogs.length > 0) {
+          const formatted = rawLogs.map((act, index) => {
+            const rawType = (act.type || act.action_type || act.action || act.entity_type || 'registration').toString().toLowerCase();
             let type = 'registration';
             if (rawType.includes('approve') || rawType.includes('active')) type = 'approval';
             else if (rawType.includes('complaint')) type = 'complaint';
-            else if (rawType.includes('user')) type = 'user';
+            else if (rawType.includes('user') || rawType.includes('impersonat')) type = 'user';
             else if (rawType.includes('promo')) type = 'promotion';
             else if (rawType.includes('suspend') || rawType.includes('reject')) type = 'suspension';
 
@@ -165,14 +188,22 @@ export default function Dashboard() {
               promotion: { color: '#FFB946', bgColor: '#FEF3C7' },
               suspension: { color: '#EF4444', bgColor: '#FEE2E2' },
             };
-
             const colors = defaultColorMap[type] || defaultColorMap.registration;
+            const actor = act.user_name || act.user_email || 'System';
+            const cleanAction = String(act.action || '').replace(/_/g, ' ');
+            const entityPart = act.entity_type ? `${act.entity_type}${act.entity_id ? ` #${act.entity_id}` : ''}` : '';
+            const labelText =
+              act.text ||
+              act.description ||
+              act.message ||
+              [actor, cleanAction, entityPart].filter(Boolean).join(' • ') ||
+              'Activity recorded';
 
             return {
               id: act.id || act._id || `act-${index}`,
               type,
-              text: act.text || act.description || act.title || act.message || act.action || 'Activity recorded',
-              time: act.time || act.created_at || act.timestamp || act.formatted_time || 'Recent',
+              text: labelText,
+              time: formatRelative(act.created_at || act.timestamp || act.time),
               color: act.color || colors.color,
               bgColor: act.bgColor || act.bg_color || colors.bgColor,
             };
@@ -182,6 +213,29 @@ export default function Dashboard() {
       } catch (actErr) {
         console.warn('Backend live recent activity notice:', actErr);
       }
+
+      try {
+        const [regRes, promoReqRes, subReqRes, compRes, mStatsRes, promosRes] = await Promise.all([
+          apiFetch('/api/v1/merchants/registration-requests?status=PENDING&limit=100').then((r) => r.json()).catch(() => null),
+          apiFetch('/api/v1/merchants/promo-access-requests?status=PENDING').then((r) => r.json()).catch(() => null),
+          apiFetch('/api/v1/subscriptions/admin/requests?status=PENDING').then((r) => r.json()).catch(() => null),
+          apiFetch('/api/v1/complaints/counts').then((r) => r.json()).catch(() => null),
+          apiFetch('/api/v1/merchants/stats').then((r) => r.json()).catch(() => null),
+          apiFetch('/api/v1/promotions?status=active').then((r) => r.json()).catch(() => null),
+        ]);
+        const regCount = Array.isArray(regRes?.data) ? regRes.data.length : 0;
+        const promoReqCount = Array.isArray(promoReqRes?.data) ? promoReqRes.data.length : 0;
+        const subReqCount = Array.isArray(subReqRes?.data) ? subReqRes.data.length : 0;
+        const openComp = Number(compRes?.data?.open ?? compRes?.open ?? 0);
+        const suspendedM = Number(mStatsRes?.data?.suspended ?? mStatsRes?.suspended ?? 0);
+        const activeP = Array.isArray(promosRes?.data) ? promosRes.data.length : Array.isArray(promosRes?.promotions) ? promosRes.promotions.length : 0;
+        setQuickCounts({
+          pendingRegistrations: regCount + promoReqCount + subReqCount,
+          openComplaints: openComp,
+          suspendedMerchants: suspendedM,
+          activePromotions: activeP,
+        });
+      } catch (_) {}
     }
     loadLiveDashboard();
   }, [isCustomerDashboard]);
@@ -344,7 +398,11 @@ export default function Dashboard() {
             </button>
           </div>
           <div className="card-body" style={{ padding: '12px 24px' }}>
-            {activityFeed.map((item) => (
+            {activityFeed.length === 0 ? (
+              <div style={{ padding: '24px 0', textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>
+                No recent activity recorded yet.
+              </div>
+            ) : activityFeed.map((item) => (
               <div key={item.id} className="activity-item">
                 <div
                   className="activity-icon"
@@ -382,13 +440,14 @@ export default function Dashboard() {
           <div className="card-body">
             <div className="dashboard-quick-actions-grid">
               {[
-                { icon: <HiOutlineClipboardCheck size={24} />, label: 'Pending Registrations', count: '12', color: '#6C63FF', bg: '#F0EFFF' },
-                { icon: <HiOutlineExclamationCircle size={24} />, label: 'Open Complaints', count: '5', color: '#EF4444', bg: '#FEE2E2' },
-                { icon: <HiOutlineOfficeBuilding size={24} />, label: 'Suspended Merchants', count: '3', color: '#F59E0B', bg: '#FEF3C7' },
-                { icon: <HiOutlineSpeakerphone size={24} />, label: 'Active Promotions', count: '4', color: '#10B981', bg: '#D1FAE5' },
+                { icon: <HiOutlineClipboardCheck size={24} />, label: 'Pending Registrations', count: String(quickCounts.pendingRegistrations), color: '#6C63FF', bg: '#F0EFFF', path: '/registration-requests' },
+                { icon: <HiOutlineExclamationCircle size={24} />, label: 'Open Complaints', count: String(quickCounts.openComplaints), color: '#EF4444', bg: '#FEE2E2', path: '/complaints' },
+                { icon: <HiOutlineOfficeBuilding size={24} />, label: 'Suspended Merchants', count: String(quickCounts.suspendedMerchants), color: '#F59E0B', bg: '#FEF3C7', path: '/merchants' },
+                { icon: <HiOutlineSpeakerphone size={24} />, label: 'Active Promotions', count: String(quickCounts.activePromotions), color: '#10B981', bg: '#D1FAE5', path: '/promotions' },
               ].map((action, idx) => (
                 <button
                   key={idx}
+                  onClick={() => navigate(action.path)}
                   style={{
                     display: 'flex',
                     flexDirection: 'column',

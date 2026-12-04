@@ -33,6 +33,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { normalizeRole, getRoleDisplayTitle, ROLES, getStaffPermissions, isMainSuperAdmin, canAccessModule } from '../../utils/rbac';
 import { fetchAdminWithdrawals } from '../../api/walletApi';
+import { apiFetch } from '../../api/apiClient';
 import { getCustomerToken, getStoredCustomerUser, logoutCustomerSession } from '../../api/customerApi';
 import { getMerchantToken, getStoredMerchantUser, logoutMerchantSession } from '../../api/merchantApi';
 
@@ -156,14 +157,24 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
     const handlePermChange = () => {
       setStaffPerms(getStaffPermissions());
     };
-    const handleCountChange = () => {
+    const syncRegistrationBadge = async () => {
       try {
-        const stored = localStorage.getItem('registration_requests_count');
-        if (stored !== null) {
-          const parsed = parseInt(stored, 10);
-          setRegBadgeCount(isNaN(parsed) ? 0 : Math.max(0, parsed));
-        }
+        const [regRes, promoRes, subRes] = await Promise.all([
+          apiFetch('/api/v1/merchants/registration-requests?status=PENDING&limit=500').then((r) => r.json()).catch(() => null),
+          apiFetch('/api/v1/merchants/promo-access-requests?status=PENDING').then((r) => r.json()).catch(() => null),
+          apiFetch('/api/v1/subscriptions/admin/requests?status=PENDING').then((r) => r.json()).catch(() => null),
+        ]);
+        const c1 = Array.isArray(regRes?.data) ? regRes.data.length : 0;
+        const c2 = Array.isArray(promoRes?.data) ? promoRes.data.length : 0;
+        const c3 = Array.isArray(subRes?.data) ? subRes.data.length : 0;
+        const total = c1 + c2 + c3;
+        setRegBadgeCount(total);
+        localStorage.setItem('registration_requests_count', String(total));
       } catch (e) {}
+    };
+
+    const handleCountChange = () => {
+      syncRegistrationBadge();
     };
     const handleWithdrawalsCountChange = (e) => {
       try {
@@ -173,6 +184,7 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
     };
 
     if (isAdminUser) {
+      syncRegistrationBadge();
       fetchAdminWithdrawals({ status: 'PENDING', page: 1, pageSize: 1 })
         .then((res) => {
           const total = res?.total ?? 0;

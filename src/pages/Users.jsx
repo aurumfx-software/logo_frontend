@@ -555,7 +555,7 @@ export default function Users() {
         return (
           <div
             style={{
-              maxWidth: 220,
+              maxWidth: 160,
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -567,15 +567,6 @@ export default function Users() {
           </div>
         );
       },
-    },
-    {
-      key: 'phone',
-      label: 'Phone',
-      render: (val) => (
-        <span style={{ whiteSpace: 'nowrap', fontSize: 13, fontFamily: 'monospace' }}>
-          {val || 'N/A'}
-        </span>
-      ),
     },
     {
       key: 'lastActive',
@@ -593,33 +584,6 @@ export default function Users() {
           );
         }
         return <span style={{ whiteSpace: 'nowrap', fontSize: 13 }}>{val}</span>;
-      },
-    },
-    {
-      key: 'can_sell_products',
-      label: '₹500 Seller',
-      render: (_, row) => {
-        const canSell = Boolean(row.can_sell_products || row.is_subscriber);
-        return (
-          <button
-            type="button"
-            onClick={() => handleToggleSeller(row)}
-            style={{
-              padding: '3px 8px',
-              borderRadius: 6,
-              fontSize: 11,
-              fontWeight: 800,
-              cursor: 'pointer',
-              border: canSell ? '1.5px solid #16a34a' : '1.5px solid #cbd5e1',
-              background: canSell ? '#f0fdf4' : '#f8fafc',
-              color: canSell ? '#15803d' : '#94a3b8',
-              whiteSpace: 'nowrap',
-            }}
-            title={canSell ? 'Seller Access Allowed (Click to Deny)' : 'Seller Access Denied (Click to Allow)'}
-          >
-            {canSell ? '⭐ Allowed' : '❌ Denied'}
-          </button>
-        );
       },
     },
     {
