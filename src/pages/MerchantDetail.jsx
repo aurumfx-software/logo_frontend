@@ -30,6 +30,7 @@ import { fetchMerchantsList, getMerchantById, formatMediaUrl } from '../api/merc
 import { getUnlockedPermissionItems } from '../utils/merchantPermissions';
 import { computeDaysRemaining } from '../api/subscriptionApi';
 import { useAuth } from '../context/AuthContext';
+import { isMainSuperAdmin } from '../utils/rbac';
 import ZeashellShopModal from '../components/landing/ZeashellShopModal';
 import MerchantAdBanner from '../components/landing/MerchantAdBanner';
 
@@ -402,7 +403,7 @@ export default function MerchantDetail({ isPublic = false }) {
               {copied ? 'Copied Link!' : 'Share'}
             </button>
 
-            {isAuthenticated && (
+            {isAuthenticated && isMainSuperAdmin(user) && (
               <button
                 onClick={() =>
                   navigate(`/merchants?edit=${merchant.id || merchant.merchant_id}`, {

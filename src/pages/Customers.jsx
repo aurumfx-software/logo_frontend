@@ -35,7 +35,7 @@ import {
 import { apiFetch, getAccessToken, getRefreshToken } from '../api/apiClient';
 import { setCustomerSession } from '../api/customerApi';
 import { useAuth } from '../context/AuthContext';
-import { matchesUserLocation } from '../utils/rbac';
+import { matchesUserLocation, isMainSuperAdmin } from '../utils/rbac';
 import { adminAdjustWallet } from '../api/walletApi';
 
 const KERALA_DISTRICTS = [
@@ -57,6 +57,7 @@ const KERALA_DISTRICTS = [
 
 export default function Customers() {
   const { user, login } = useAuth();
+  const isSuperAdminUser = isMainSuperAdmin(user);
   const navigate = useNavigate();
   const [customers, setCustomers] = useState([]);
 
@@ -527,67 +528,71 @@ export default function Customers() {
             >
               <HiOutlineEye />
             </button>
-            <button
-              className="btn btn-outline btn-sm btn-icon"
-              title="Edit Customer"
-              style={{ color: 'var(--primary)', borderColor: 'var(--primary-light)' }}
-              onClick={() => handleOpenEditModal(row)}
-            >
-              <HiOutlinePencil />
-            </button>
-            {isAdminOrSuper && (
-              <button
-                className="btn btn-outline btn-sm btn-icon"
-                title="Login as Customer (Impersonate Account)"
-                style={{
-                  color: '#6D28D9',
-                  borderColor: '#C4B5FD',
-                  background: '#F5F3FF',
-                }}
-                onClick={() => handleImpersonateCustomer(row)}
-              >
-                <HiOutlineLogin />
-              </button>
+            {isSuperAdminUser && (
+              <>
+                <button
+                  className="btn btn-outline btn-sm btn-icon"
+                  title="Edit Customer"
+                  style={{ color: 'var(--primary)', borderColor: 'var(--primary-light)' }}
+                  onClick={() => handleOpenEditModal(row)}
+                >
+                  <HiOutlinePencil />
+                </button>
+                {isAdminOrSuper && (
+                  <button
+                    className="btn btn-outline btn-sm btn-icon"
+                    title="Login as Customer (Impersonate Account)"
+                    style={{
+                      color: '#6D28D9',
+                      borderColor: '#C4B5FD',
+                      background: '#F5F3FF',
+                    }}
+                    onClick={() => handleImpersonateCustomer(row)}
+                  >
+                    <HiOutlineLogin />
+                  </button>
+                )}
+                <button
+                  className="btn btn-outline btn-sm btn-icon"
+                  title="Customer Wallet (Send Cash / Credit)"
+                  style={{ color: '#059669', borderColor: '#A7F3D0' }}
+                  onClick={() => {
+                    setWalletModalCustomer(row);
+                    setWalletOp({ operation: 'credit', amount: '', note: '' });
+                    setWalletMsg({ type: '', text: '' });
+                  }}
+                >
+                  <HiOutlineCreditCard />
+                </button>
+                {isActive ? (
+                  <button
+                    className="btn btn-outline btn-sm btn-icon"
+                    title="Suspend Customer"
+                    style={{ color: 'var(--danger)', borderColor: '#FCA5A5' }}
+                    onClick={() => handleStatusToggle(row)}
+                  >
+                    <HiOutlineBan />
+                  </button>
+                ) : (
+                  <button
+                    className="btn btn-outline btn-sm btn-icon"
+                    title="Activate Customer"
+                    style={{ color: 'var(--success)', borderColor: '#86EFAC' }}
+                    onClick={() => handleStatusToggle(row)}
+                  >
+                    <HiOutlineCheckCircle />
+                  </button>
+                )}
+                <button
+                  className="btn btn-outline btn-sm btn-icon"
+                  title="Delete Customer"
+                  style={{ color: '#EF4444', borderColor: '#FCA5A5' }}
+                  onClick={() => handleDeleteCustomer(row)}
+                >
+                  <HiOutlineTrash />
+                </button>
+              </>
             )}
-            <button
-              className="btn btn-outline btn-sm btn-icon"
-              title="Customer Wallet (Send Cash / Credit)"
-              style={{ color: '#059669', borderColor: '#A7F3D0' }}
-              onClick={() => {
-                setWalletModalCustomer(row);
-                setWalletOp({ operation: 'credit', amount: '', note: '' });
-                setWalletMsg({ type: '', text: '' });
-              }}
-            >
-              <HiOutlineCreditCard />
-            </button>
-            {isActive ? (
-              <button
-                className="btn btn-outline btn-sm btn-icon"
-                title="Suspend Customer"
-                style={{ color: 'var(--danger)', borderColor: '#FCA5A5' }}
-                onClick={() => handleStatusToggle(row)}
-              >
-                <HiOutlineBan />
-              </button>
-            ) : (
-              <button
-                className="btn btn-outline btn-sm btn-icon"
-                title="Activate Customer"
-                style={{ color: 'var(--success)', borderColor: '#86EFAC' }}
-                onClick={() => handleStatusToggle(row)}
-              >
-                <HiOutlineCheckCircle />
-              </button>
-            )}
-            <button
-              className="btn btn-outline btn-sm btn-icon"
-              title="Delete Customer"
-              style={{ color: '#EF4444', borderColor: '#FCA5A5' }}
-              onClick={() => handleDeleteCustomer(row)}
-            >
-              <HiOutlineTrash />
-            </button>
           </div>
         );
       },
@@ -606,16 +611,18 @@ export default function Customers() {
         subtitle="View, search, and manage registered mobile application users and customer wallets"
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button
-            className="btn btn-primary"
-            onClick={() => {
-              setAddCustError('');
-              setIsAddModalOpen(true);
-            }}
-            title="Create new customer account"
-          >
-            <HiOutlinePlus /> Add Customer
-          </button>
+          {isSuperAdminUser && (
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                setAddCustError('');
+                setIsAddModalOpen(true);
+              }}
+              title="Create new customer account"
+            >
+              <HiOutlinePlus /> Add Customer
+            </button>
+          )}
           <button className="btn btn-outline" onClick={loadCustomers} title="Refresh customer list">
             <HiOutlineRefresh /> Refresh
           </button>

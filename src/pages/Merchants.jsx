@@ -43,7 +43,7 @@ import { fetchAdminSubscriptionPackages } from '../api/subscriptionApi';
 import { getPackagePermissionStatusList } from '../utils/merchantPermissions';
 import { getAccessToken, getRefreshToken } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
-import { matchesUserLocation } from '../utils/rbac';
+import { matchesUserLocation, isMainSuperAdmin } from '../utils/rbac';
 import {
   STATE_DISTRICT_REGIONS,
   DEFAULT_STATE,
@@ -113,6 +113,7 @@ export default function Merchants() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const isSuperAdminUser = isMainSuperAdmin(user);
   const isSuperOrAdmin =
     !user?.role ||
     user?.role === 'SUPER_ADMIN' ||
@@ -1009,70 +1010,74 @@ export default function Merchants() {
           >
             <HiOutlineEye />
           </button>
-          <button
-            className="btn btn-outline btn-sm btn-icon"
-            title="Edit Merchant"
-            style={{ color: 'var(--primary)', borderColor: 'var(--primary-light)' }}
-            onClick={() => handleOpenEditModal(row)}
-          >
-            <HiOutlinePencil />
-          </button>
-          {isSuperOrAdmin && (
-            <button
-              className="btn btn-outline btn-sm btn-icon"
-              title="Login as Merchant (Impersonate)"
-              style={{
-                color: '#6D28D9',
-                borderColor: '#DDD6FE',
-                background: '#F5F3FF',
-                fontWeight: 900,
-                fontSize: 13,
-                minWidth: 32,
-              }}
-              onClick={() => handleImpersonateMerchant(row)}
-            >
-              <span style={{ fontFamily: 'monospace', fontWeight: 900 }}>I</span>
-            </button>
+          {isSuperAdminUser && (
+            <>
+              <button
+                className="btn btn-outline btn-sm btn-icon"
+                title="Edit Merchant"
+                style={{ color: 'var(--primary)', borderColor: 'var(--primary-light)' }}
+                onClick={() => handleOpenEditModal(row)}
+              >
+                <HiOutlinePencil />
+              </button>
+              {isSuperOrAdmin && (
+                <button
+                  className="btn btn-outline btn-sm btn-icon"
+                  title="Login as Merchant (Impersonate)"
+                  style={{
+                    color: '#6D28D9',
+                    borderColor: '#DDD6FE',
+                    background: '#F5F3FF',
+                    fontWeight: 900,
+                    fontSize: 13,
+                    minWidth: 32,
+                  }}
+                  onClick={() => handleImpersonateMerchant(row)}
+                >
+                  <span style={{ fontFamily: 'monospace', fontWeight: 900 }}>I</span>
+                </button>
+              )}
+              <button
+                className="btn btn-outline btn-sm btn-icon"
+                title="Merchant Wallet (Send / Adjust Cash)"
+                style={{ color: '#059669', borderColor: '#A7F3D0' }}
+                onClick={() => {
+                  setMerchantWalletModal({ merchant: row });
+                  setWalletOp({ operation: 'credit', amount: '', note: '' });
+                  setWalletOpMsg({ type: '', text: '' });
+                }}
+              >
+                <HiOutlineCreditCard />
+              </button>
+              {row.status === 'active' || row.status === 'approved' ? (
+                <button
+                  className="btn btn-outline btn-sm btn-icon"
+                  title="Suspend Merchant"
+                  style={{ color: 'var(--danger)' }}
+                  onClick={() => handleStatusChange(row.id, 'suspended', row.business_name || row.name)}
+                >
+                  <HiOutlineBan />
+                </button>
+              ) : (
+                <button
+                  className="btn btn-outline btn-sm btn-icon"
+                  title={row.status === 'suspended' ? 'Un-suspend Merchant' : 'Activate Merchant'}
+                  style={{ color: 'var(--success)' }}
+                  onClick={() => handleStatusChange(row.id, 'active', row.business_name || row.name)}
+                >
+                  <HiOutlineCheckCircle />
+                </button>
+              )}
+              <button
+                className="btn btn-outline btn-sm btn-icon"
+                title="Delete Merchant"
+                style={{ color: '#EF4444', borderColor: '#FCA5A5' }}
+                onClick={() => handleDeleteMerchant(row)}
+              >
+                <HiOutlineTrash />
+              </button>
+            </>
           )}
-          <button
-            className="btn btn-outline btn-sm btn-icon"
-            title="Merchant Wallet (Send / Adjust Cash)"
-            style={{ color: '#059669', borderColor: '#A7F3D0' }}
-            onClick={() => {
-              setMerchantWalletModal({ merchant: row });
-              setWalletOp({ operation: 'credit', amount: '', note: '' });
-              setWalletOpMsg({ type: '', text: '' });
-            }}
-          >
-            <HiOutlineCreditCard />
-          </button>
-          {row.status === 'active' || row.status === 'approved' ? (
-            <button
-              className="btn btn-outline btn-sm btn-icon"
-              title="Suspend Merchant"
-              style={{ color: 'var(--danger)' }}
-              onClick={() => handleStatusChange(row.id, 'suspended', row.business_name || row.name)}
-            >
-              <HiOutlineBan />
-            </button>
-          ) : (
-            <button
-              className="btn btn-outline btn-sm btn-icon"
-              title={row.status === 'suspended' ? 'Un-suspend Merchant' : 'Activate Merchant'}
-              style={{ color: 'var(--success)' }}
-              onClick={() => handleStatusChange(row.id, 'active', row.business_name || row.name)}
-            >
-              <HiOutlineCheckCircle />
-            </button>
-          )}
-          <button
-            className="btn btn-outline btn-sm btn-icon"
-            title="Delete Merchant"
-            style={{ color: '#EF4444', borderColor: '#FCA5A5' }}
-            onClick={() => handleDeleteMerchant(row)}
-          >
-            <HiOutlineTrash />
-          </button>
         </div>
       ),
     },
@@ -1097,9 +1102,11 @@ export default function Merchants() {
         title="Merchants"
         subtitle="View, search, edit, and manage all registered merchants"
       >
-        <button className="btn btn-primary" onClick={() => { setAddModalError(''); setShowAddModal(true); }}>
-          <HiOutlinePlus /> Add New Merchant
-        </button>
+        {isSuperAdminUser && (
+          <button className="btn btn-primary" onClick={() => { setAddModalError(''); setShowAddModal(true); }}>
+            <HiOutlinePlus /> Add New Merchant
+          </button>
+        )}
       </PageHeader>
 
       <div className="tabs">

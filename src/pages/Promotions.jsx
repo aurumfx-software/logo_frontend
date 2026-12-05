@@ -828,20 +828,22 @@ export default function Promotions() {
           <button className="btn btn-outline" onClick={loadData} title="Refresh Live Data">
             <HiOutlineRefresh /> Refresh
           </button>
-          <button
-            className="btn btn-primary"
-            onClick={() => {
-              setAddError('');
-              setNewPromo({
-                ...initialFormState,
-                placement: activeTab || 'Home Top',
-                type: activeTab === 'Moving Text' ? 'Text Carousel' : 'Banner',
-              });
-              setShowAddModal(true);
-            }}
-          >
-            <HiOutlinePlus /> Add New Ad
-          </button>
+          {isSuperAdminUser && (
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                setAddError('');
+                setNewPromo({
+                  ...initialFormState,
+                  placement: activeTab || 'Home Top',
+                  type: activeTab === 'Moving Text' ? 'Text Carousel' : 'Banner',
+                });
+                setShowAddModal(true);
+              }}
+            >
+              <HiOutlinePlus /> Add New Ad
+            </button>
+          )}
         </div>
       </PageHeader>
 
@@ -1275,34 +1277,36 @@ export default function Promotions() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setAddError('');
-            setNewPromo({
-              ...initialFormState,
-              placement: activeTab || 'Home Top',
-              type: activeTab === 'Moving Text' ? 'Text Carousel' : 'Banner',
-            });
-            setShowAddModal(true);
-          }}
-          style={{
-            background: '#ffffff',
-            color: '#1d4ed8',
-            border: 'none',
-            padding: '12px 22px',
-            borderRadius: 12,
-            fontWeight: 800,
-            fontSize: 13.5,
-            cursor: 'pointer',
-            boxShadow: '0 4px 14px rgba(0, 0, 0, 0.15)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-          }}
-        >
-          <HiOutlinePlus size={18} /> Add {activeTab === 'Moving Text' ? 'Moving Text' : `Ad to ${currentSection.label}`}
-        </button>
+        {isSuperAdminUser && (
+          <button
+            type="button"
+            onClick={() => {
+              setAddError('');
+              setNewPromo({
+                ...initialFormState,
+                placement: activeTab || 'Home Top',
+                type: activeTab === 'Moving Text' ? 'Text Carousel' : 'Banner',
+              });
+              setShowAddModal(true);
+            }}
+            style={{
+              background: '#ffffff',
+              color: '#1d4ed8',
+              border: 'none',
+              padding: '12px 22px',
+              borderRadius: 12,
+              fontWeight: 800,
+              fontSize: 13.5,
+              cursor: 'pointer',
+              boxShadow: '0 4px 14px rgba(0, 0, 0, 0.15)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <HiOutlinePlus size={18} /> Add {activeTab === 'Moving Text' ? 'Moving Text' : `Ad to ${currentSection.label}`}
+          </button>
+        )}
       </div>
 
       {/* ========================================================

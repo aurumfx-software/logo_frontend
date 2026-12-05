@@ -22,6 +22,8 @@ import PageHeader from '../components/UI/PageHeader';
 import DataTable from '../components/UI/DataTable';
 import StatusBadge from '../components/UI/StatusBadge';
 import Modal from '../components/UI/Modal';
+import { useAuth } from '../context/AuthContext';
+import { isMainSuperAdmin } from '../utils/rbac';
 import { complaintsApi } from '../api/operationsApi';
 import { fetchMerchantsList } from '../api/merchantApi';
 import { complaints as fallbackComplaints } from '../data/mockData';
@@ -51,6 +53,8 @@ const initialAddFormState = {
 };
 
 export default function Complaints() {
+  const { user } = useAuth();
+  const isSuperAdminUser = isMainSuperAdmin(user);
   const [activeTab, setActiveTab] = useState('all');
   const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [editComplaint, setEditComplaint] = useState(null);
@@ -355,26 +359,6 @@ export default function Complaints() {
       render: (_, row) => (
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <button
-            className="btn btn-primary btn-sm"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              padding: '4px 10px',
-              fontSize: 12,
-              fontWeight: 600,
-              borderRadius: 6,
-            }}
-            title="Reply to Merchant / User"
-            onClick={() => {
-              setReplyModalComplaint(row);
-              setReplyText(row.admin_response || '');
-              setReplyStatus(row.status === 'resolved' ? 'resolved' : 'in-progress');
-            }}
-          >
-            <HiOutlineReply /> Reply
-          </button>
-          <button
             className="btn btn-outline btn-sm btn-icon"
             title="View Details"
             onClick={() => {
@@ -384,21 +368,45 @@ export default function Complaints() {
           >
             <HiOutlineEye />
           </button>
-          <button
-            className="btn btn-outline btn-sm btn-icon"
-            title="Edit Complaint"
-            onClick={() => setEditComplaint({ ...row })}
-          >
-            <HiOutlinePencil />
-          </button>
-          <button
-            className="btn btn-outline btn-sm btn-icon"
-            style={{ color: 'var(--danger)', borderColor: 'rgba(239, 68, 68, 0.25)' }}
-            title="Delete Complaint"
-            onClick={() => handleDelete(row.id)}
-          >
-            <HiOutlineTrash />
-          </button>
+          {isSuperAdminUser && (
+            <>
+              <button
+                className="btn btn-primary btn-sm"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  padding: '4px 10px',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  borderRadius: 6,
+                }}
+                title="Reply to Merchant / User"
+                onClick={() => {
+                  setReplyModalComplaint(row);
+                  setReplyText(row.admin_response || '');
+                  setReplyStatus(row.status === 'resolved' ? 'resolved' : 'in-progress');
+                }}
+              >
+                <HiOutlineReply /> Reply
+              </button>
+              <button
+                className="btn btn-outline btn-sm btn-icon"
+                title="Edit Complaint"
+                onClick={() => setEditComplaint({ ...row })}
+              >
+                <HiOutlinePencil />
+              </button>
+              <button
+                className="btn btn-outline btn-sm btn-icon"
+                style={{ color: 'var(--danger)', borderColor: 'rgba(239, 68, 68, 0.25)' }}
+                title="Delete Complaint"
+                onClick={() => handleDelete(row.id)}
+              >
+                <HiOutlineTrash />
+              </button>
+            </>
+          )}
         </div>
       ),
     },
@@ -754,31 +762,35 @@ export default function Complaints() {
         size="lg"
         footer={
           <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              className="btn btn-primary"
-              onClick={() => {
-                const c = selectedComplaint;
-                setSelectedComplaint(null);
-                setReplyModalComplaint(c);
-                setReplyText(c.admin_response || '');
-                setReplyStatus(c.status === 'resolved' ? 'resolved' : 'in-progress');
-              }}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            >
-              <HiOutlineReply /> Reply to Merchant
-            </button>
-            <button
-              className="btn btn-outline"
-              onClick={() => {
-                const toEdit = { ...selectedComplaint };
-                setSelectedComplaint(null);
-                setEditComplaint(toEdit);
-              }}
-            >
-              <HiOutlinePencil /> Edit
-            </button>
+            {isSuperAdminUser && (
+              <>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => {
+                    const c = selectedComplaint;
+                    setSelectedComplaint(null);
+                    setReplyModalComplaint(c);
+                    setReplyText(c.admin_response || '');
+                    setReplyStatus(c.status === 'resolved' ? 'resolved' : 'in-progress');
+                  }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <HiOutlineReply /> Reply to Merchant
+                </button>
+                <button
+                  className="btn btn-outline"
+                  onClick={() => {
+                    const toEdit = { ...selectedComplaint };
+                    setSelectedComplaint(null);
+                    setEditComplaint(toEdit);
+                  }}
+                >
+                  <HiOutlinePencil /> Edit
+                </button>
+              </>
+            )}
             <button className="btn btn-outline" onClick={() => setSelectedComplaint(null)}>Close</button>
-            {selectedComplaint?.status !== 'resolved' && (
+            {isSuperAdminUser && selectedComplaint?.status !== 'resolved' && (
               <button
                 className="btn btn-outline"
                 disabled={actionLoading}

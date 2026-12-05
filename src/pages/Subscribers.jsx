@@ -18,6 +18,8 @@ import DataTable from '../components/UI/DataTable';
 import StatusBadge from '../components/UI/StatusBadge';
 import Modal from '../components/UI/Modal';
 import CircularSpinner from '../components/UI/CircularSpinner';
+import { useAuth } from '../context/AuthContext';
+import { isMainSuperAdmin } from '../utils/rbac';
 import {
   fetchAdminSubscribers,
   fetchAdminSubscriptionPackages,
@@ -40,6 +42,8 @@ function formatDateTime(value) {
 }
 
 export default function Subscribers() {
+  const { user } = useAuth();
+  const isSuperAdminUser = isMainSuperAdmin(user);
   const [audienceTab, setAudienceTab] = useState('MERCHANT'); // 'MERCHANT' | 'USER' | 'STOPPED'
   const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED'
   const [priceFilter, setPriceFilter] = useState('ALL');
@@ -296,7 +300,7 @@ export default function Subscribers() {
             >
               <HiOutlineEye size={14} /> Details
             </button>
-            {isActive && (
+            {isSuperAdminUser && isActive && (
               <button
                 type="button"
                 className="btn btn-danger btn-sm"
@@ -308,7 +312,7 @@ export default function Subscribers() {
                 {stoppingId === row.subscription_id ? 'Stopping...' : 'Stop'}
               </button>
             )}
-            {isStopped && (
+            {isSuperAdminUser && isStopped && (
               <button
                 type="button"
                 className="btn btn-success btn-sm"

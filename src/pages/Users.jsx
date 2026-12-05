@@ -815,7 +815,7 @@ export default function Users() {
         title="Role & Access Control"
         subtitle="Manage 2-Role System (Admin & Staff) and set visibility permissions for Staff members"
       >
-        {isUserAdmin && (
+        {isSuperAdminUser && (
           <button
             className="btn btn-primary"
             onClick={() => {

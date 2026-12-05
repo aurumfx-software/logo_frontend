@@ -20,6 +20,8 @@ import {
 import PageHeader from '../components/UI/PageHeader';
 import StatsCard from '../components/UI/StatsCard';
 import Modal from '../components/UI/Modal';
+import { useAuth } from '../context/AuthContext';
+import { isMainSuperAdmin } from '../utils/rbac';
 import {
   fetchAdminSubscriptionPackages,
   createAdminSubscriptionPackage,
@@ -88,6 +90,8 @@ function createInitialMerchantBuilder(existingPackages = []) {
 }
 
 export default function Subscriptions() {
+  const { user } = useAuth();
+  const isSuperAdminUser = isMainSuperAdmin(user);
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeAudience, setActiveAudience] = useState('MERCHANT');
@@ -538,29 +542,33 @@ export default function Subscriptions() {
             <HiOutlineRefresh className={loading ? 'animate-spin' : ''} />
             Refresh
           </button>
-          <button
-            onClick={handleResetMerchantBuilder}
-            className="btn btn-primary"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              backgroundColor: '#1E3A8A',
-              borderColor: '#1E3A8A',
-              color: '#FFFFFF',
-            }}
-          >
-            <HiOutlinePlus style={{ fontSize: 18 }} />
-            New Merchant Plan Form
-          </button>
-          <button
-            onClick={handleOpenCreateUserModal}
-            className="btn btn-outline"
-            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            <HiOutlineUserGroup />
-            + Customer / Seller Plan
-          </button>
+          {isSuperAdminUser && (
+            <>
+              <button
+                onClick={handleResetMerchantBuilder}
+                className="btn btn-primary"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  backgroundColor: '#1E3A8A',
+                  borderColor: '#1E3A8A',
+                  color: '#FFFFFF',
+                }}
+              >
+                <HiOutlinePlus style={{ fontSize: 18 }} />
+                New Merchant Plan Form
+              </button>
+              <button
+                onClick={handleOpenCreateUserModal}
+                className="btn btn-outline"
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                <HiOutlineUserGroup />
+                + Customer / Seller Plan
+              </button>
+            </>
+          )}
         </div>
       </PageHeader>
 
@@ -727,7 +735,7 @@ export default function Subscriptions() {
       </div>
 
       {/* INLINE SINGLE MERCHANT SUBSCRIPTION FORM BUILDER */}
-      {activeAudience !== 'USER' && (
+      {isSuperAdminUser && activeAudience !== 'USER' && (
         <div
           ref={builderRef}
           style={{
@@ -1234,7 +1242,7 @@ export default function Subscriptions() {
                     {isUser ? 'USER / SELLER PLAN' : 'MERCHANT PERMISSION PLAN'}
                   </span>
                   <span
-                    onClick={() => handleToggleActive(pkg)}
+                    onClick={() => isSuperAdminUser && handleToggleActive(pkg)}
                     style={{
                       fontSize: 11,
                       fontWeight: '800',
@@ -1242,9 +1250,9 @@ export default function Subscriptions() {
                       borderRadius: 12,
                       backgroundColor: pkg.is_active ? '#DCFCE7' : '#F3F4F6',
                       color: pkg.is_active ? '#15803D' : '#6B7280',
-                      cursor: 'pointer',
+                      cursor: isSuperAdminUser ? 'pointer' : 'default',
                     }}
-                    title="Click to toggle active status"
+                    title={isSuperAdminUser ? 'Click to toggle active status' : 'Package Status'}
                   >
                     {pkg.is_active ? '● ACTIVE' : '○ INACTIVE'}
                   </span>
@@ -1330,7 +1338,8 @@ export default function Subscriptions() {
                   )}
                 </div>
 
-                {/* Action buttons */}
+                {/* Action buttons (Super Admin only) */}
+                {isSuperAdminUser && (
                 <div style={{ display: 'flex', gap: 8, paddingTop: 12, borderTop: '1px solid #F1F5F9', flexWrap: 'wrap' }}>
                   <button
                     onClick={() => handleOpenEditPackage(pkg)}
@@ -1392,6 +1401,7 @@ export default function Subscriptions() {
                     <HiOutlineTrash />
                   </button>
                 </div>
+                )}
               </div>
             );
           })}

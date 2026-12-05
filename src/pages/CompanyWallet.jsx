@@ -28,6 +28,8 @@ import {
 } from 'react-icons/hi';
 import PageHeader from '../components/UI/PageHeader';
 import Modal from '../components/UI/Modal';
+import { useAuth } from '../context/AuthContext';
+import { isMainSuperAdmin } from '../utils/rbac';
 import { fetchUsersList } from '../api/userApi';
 import { fetchMerchantsList } from '../api/merchantApi';
 import {
@@ -42,6 +44,8 @@ import {
 } from '../api/walletApi';
 
 export default function CompanyWallet() {
+  const { user } = useAuth();
+  const isSuperAdminUser = isMainSuperAdmin(user);
   // ── Summary State ──
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryData, setSummaryData] = useState(null);
@@ -969,7 +973,7 @@ export default function CompanyWallet() {
                 }}
               >
                 <span>🟣 Added Fund</span>
-                {activeTab === 'added_fund' && (
+                {isSuperAdminUser && activeTab === 'added_fund' && (
                   <span
                     style={{
                       fontSize: 10,
@@ -1011,41 +1015,43 @@ export default function CompanyWallet() {
             </div>
 
             {/* + Add Fund Button */}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowAddFundModal(true);
-              }}
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 12,
-                background: 'rgba(255, 255, 255, 0.25)',
-                border: '1.5px solid rgba(255, 255, 255, 0.4)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#FFFFFF',
-                fontSize: 22,
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-              }}
-              title="Add Capital / Float to Added Fund"
-              onMouseOver={(e) => {
-                e.currentTarget.style.transform = 'scale(1.08)';
-                e.currentTarget.style.background = '#FFFFFF';
-                e.currentTarget.style.color = '#4F46E5';
-              }}
-              onMouseOut={(e) => {
-                e.currentTarget.style.transform = 'scale(1)';
-                e.currentTarget.style.background = 'rgba(255, 255, 255, 0.25)';
-                e.currentTarget.style.color = '#FFFFFF';
-              }}
-            >
-              <HiOutlinePlus style={{ strokeWidth: 3 }} />
-            </button>
+            {isSuperAdminUser && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowAddFundModal(true);
+                }}
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 12,
+                  background: 'rgba(255, 255, 255, 0.25)',
+                  border: '1.5px solid rgba(255, 255, 255, 0.4)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#FFFFFF',
+                  fontSize: 22,
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                  boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+                }}
+                title="Add Capital / Float to Added Fund"
+                onMouseOver={(e) => {
+                  e.currentTarget.style.transform = 'scale(1.08)';
+                  e.currentTarget.style.background = '#FFFFFF';
+                  e.currentTarget.style.color = '#4F46E5';
+                }}
+                onMouseOut={(e) => {
+                  e.currentTarget.style.transform = 'scale(1)';
+                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.25)';
+                  e.currentTarget.style.color = '#FFFFFF';
+                }}
+              >
+                <HiOutlinePlus style={{ strokeWidth: 3 }} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -1282,7 +1288,7 @@ export default function CompanyWallet() {
               >
                 <HiOutlinePaperAirplane style={{ fontSize: 13, transform: 'rotate(45deg)' }} />
                 <span>💸 Cash Send</span>
-                {activeTab === 'cash_send' && (
+                {isSuperAdminUser && activeTab === 'cash_send' && (
                   <span
                     style={{
                       fontSize: 10,
@@ -1440,7 +1446,7 @@ export default function CompanyWallet() {
         >
           {/* Left: Dynamic Header Badge & Subtitle */}
           <div>
-            {activeTab === 'added_fund' && (
+            {isSuperAdminUser && activeTab === 'added_fund' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <span
                   style={{
@@ -1500,7 +1506,7 @@ export default function CompanyWallet() {
                 </span>
               </div>
             )}
-            {activeTab === 'cash_send' && (
+            {isSuperAdminUser && activeTab === 'cash_send' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <span
                   style={{
@@ -1524,7 +1530,7 @@ export default function CompanyWallet() {
 
           {/* Right: Actions / Filters */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {activeTab === 'added_fund' && (
+            {isSuperAdminUser && activeTab === 'added_fund' && (
               <button
                 type="button"
                 className="btn btn-primary"
@@ -1543,7 +1549,7 @@ export default function CompanyWallet() {
               </button>
             )}
 
-            {activeTab === 'cash_send' && (
+            {isSuperAdminUser && activeTab === 'cash_send' && (
               <button
                 type="button"
                 className="btn btn-primary"
@@ -2147,37 +2153,41 @@ export default function CompanyWallet() {
 
                       <td style={{ textAlign: 'center' }}>
                         {isPending ? (
-                          <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                            <button
-                              type="button"
-                              onClick={() => handleApproveWithdrawal(w.transaction_group_id || w.id, w.amount)}
-                              disabled={isSendingThis || isRejectingThis}
-                              className="btn btn-primary"
-                              style={{
-                                padding: '4px 10px',
-                                fontSize: 11.5,
-                                fontWeight: 700,
-                                background: '#059669',
-                                borderColor: '#059669',
-                              }}
-                            >
-                              {isSendingThis ? 'Approving...' : 'Approve'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRejectWithdrawal(w.transaction_group_id || w.id, w.amount)}
-                              disabled={isSendingThis || isRejectingThis}
-                              className="btn btn-outline"
-                              style={{
-                                padding: '4px 8px',
-                                fontSize: 11.5,
-                                color: '#DC2626',
-                                borderColor: '#FCA5A5',
-                              }}
-                            >
-                              {isRejectingThis ? 'Rejecting...' : 'Reject'}
-                            </button>
-                          </div>
+                          isSuperAdminUser ? (
+                            <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                              <button
+                                type="button"
+                                onClick={() => handleApproveWithdrawal(w.transaction_group_id || w.id, w.amount)}
+                                disabled={isSendingThis || isRejectingThis}
+                                className="btn btn-primary"
+                                style={{
+                                  padding: '4px 10px',
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  background: '#059669',
+                                  borderColor: '#059669',
+                                }}
+                              >
+                                {isSendingThis ? 'Approving...' : 'Approve'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRejectWithdrawal(w.transaction_group_id || w.id, w.amount)}
+                                disabled={isSendingThis || isRejectingThis}
+                                className="btn btn-outline"
+                                style={{
+                                  padding: '4px 8px',
+                                  fontSize: 11.5,
+                                  color: '#DC2626',
+                                  borderColor: '#FCA5A5',
+                                }}
+                              >
+                                {isRejectingThis ? 'Rejecting...' : 'Reject'}
+                              </button>
+                            </div>
+                          ) : (
+                            <span style={{ fontSize: 12, fontWeight: 600, color: '#D97706' }}>Pending</span>
+                          )
                         ) : isCompleted ? (
                           <span style={{ fontSize: 12, fontWeight: 700, color: '#15803D' }}>Approved ✓</span>
                         ) : (
@@ -2412,13 +2422,13 @@ export default function CompanyWallet() {
               gap: 12,
             }}
           >
-            {activeTab === 'added_fund' && (
+            {isSuperAdminUser && activeTab === 'added_fund' && (
               <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
                 Showing all {addedFundEntries.length} Added Fund entries
               </div>
             )}
 
-            {activeTab === 'cash_send' && (
+            {isSuperAdminUser && activeTab === 'cash_send' && (
               <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
                 Showing all {cashSendEntries.length} admin cash transfers
               </div>

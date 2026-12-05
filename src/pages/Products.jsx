@@ -38,7 +38,7 @@ import {
 import { fetchCategoriesList } from '../api/categoryApi';
 import { uploadMerchantMedia } from '../api/merchantApi';
 import { useAuth } from '../context/AuthContext';
-import { normalizeRole, ROLES } from '../utils/rbac';
+import { normalizeRole, ROLES, isMainSuperAdmin } from '../utils/rbac';
 
 const PRODUCT_CATEGORIES = [
   'Kerala Kasavu Sarees',
@@ -65,6 +65,7 @@ export default function Products() {
   const { user } = useAuth();
   const userRole = normalizeRole(user);
   const isAdmin = userRole === ROLES.ADMIN;
+  const isSuperAdminUser = isMainSuperAdmin(user);
   const isSeller = !isAdmin && (userRole === ROLES.SELLER || (user?.email || '').toLowerCase() === 'user01@gmail.com');
 
   const [activeTab, setActiveTab] = useState('products'); // 'products' | 'orders'
@@ -422,7 +423,7 @@ export default function Products() {
         }
       >
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          {isAdmin && (
+          {isSuperAdminUser && (
             <button
               type="button"
               className="btn btn-outline"
@@ -451,23 +452,25 @@ export default function Products() {
               </span>
             </button>
           )}
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setIsAddModalOpen(true)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 18px',
-              fontWeight: 700,
-              borderRadius: 10,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <HiOutlinePlus size={18} />
-            <span>Post Product</span>
-          </button>
+          {(isSuperAdminUser || isSeller) && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setIsAddModalOpen(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '10px 18px',
+                fontWeight: 700,
+                borderRadius: 10,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <HiOutlinePlus size={18} />
+              <span>Post Product</span>
+            </button>
+          )}
         </div>
       </PageHeader>
 
@@ -962,7 +965,7 @@ export default function Products() {
                       </div>
 
                       {/* If PENDING: Special Notice / Admin Action Box */}
-                      {p.approval_status === 'PENDING' && isAdmin && (
+                      {p.approval_status === 'PENDING' && isSuperAdminUser && (
                         <div
                           style={{
                             background: '#FEF3C7',
@@ -1023,6 +1026,7 @@ export default function Products() {
                       )}
 
                       {/* Action Bar (Allow/Deny + Live On/Off + Delete) */}
+                      {(isSuperAdminUser || isSeller) && (
                       <div
                         style={{
                           marginTop: 'auto',
@@ -1053,7 +1057,7 @@ export default function Products() {
                             </button>
 
                             {/* Admin Deny Button */}
-                            {isAdmin && (
+                            {isSuperAdminUser && (
                               <button
                                 type="button"
                                 className="btn btn-sm btn-outline"
@@ -1067,7 +1071,7 @@ export default function Products() {
                           </>
                         ) : p.approval_status === 'DENIED' ? (
                           <>
-                            {isAdmin && (
+                            {isSuperAdminUser && (
                               <button
                                 type="button"
                                 className="btn btn-sm btn-success"
@@ -1086,7 +1090,7 @@ export default function Products() {
                         ) : (
                           /* PENDING */
                           <div style={{ flex: 1, fontSize: 11, color: '#B45309', fontWeight: 700 }}>
-                            {isAdmin ? '⚠️ Pending Approval above' : '⏳ Admin review in progress'}
+                            {isSuperAdminUser ? '⚠️ Pending Approval above' : '⏳ Admin review in progress'}
                           </div>
                         )}
 
@@ -1101,6 +1105,7 @@ export default function Products() {
                           <HiOutlineTrash />
                         </button>
                       </div>
+                      )}
                     </div>
                   </div>
                 );

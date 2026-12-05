@@ -23,6 +23,8 @@ import Modal from '../components/UI/Modal';
 import CircularSpinner from '../components/UI/CircularSpinner';
 import PromotionImageCropperModal, { PLACEMENT_SPECS } from '../components/UI/PromotionImageCropperModal';
 import VideoAdCropModal from '../components/UI/VideoAdCropModal';
+import { useAuth } from '../context/AuthContext';
+import { isMainSuperAdmin } from '../utils/rbac';
 import adminService from '../services/adminService';
 import {
   fetchRegistrationRequests,
@@ -73,6 +75,8 @@ const AD_BG_PRESETS = [
 ];
 
 export default function RegistrationRequests() {
+  const { user } = useAuth();
+  const isSuperAdminUser = isMainSuperAdmin(user);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialSection = searchParams.get('section') === 'promo-access' ? 'promo-access' : 'registrations';
   const [currentSection, setCurrentSection] = useState(initialSection);
@@ -530,35 +534,39 @@ export default function RegistrationRequests() {
             >
               <HiOutlineEye />
             </button>
-            <button
-              className="btn btn-outline btn-sm btn-icon"
-              title="Edit Merchant Application Details"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleOpenEditModal(row);
-              }}
-              style={{ color: '#2563EB', borderColor: '#BFDBFE' }}
-            >
-              <HiOutlinePencil />
-            </button>
-            {!isApproved && (
+            {isSuperAdminUser && (
               <>
                 <button
-                  className="btn btn-success btn-sm btn-icon"
-                  title="Approve Merchant Application"
-                  disabled={actionLoading}
-                  onClick={() => handleApprove(row.id)}
+                  className="btn btn-outline btn-sm btn-icon"
+                  title="Edit Merchant Application Details"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenEditModal(row);
+                  }}
+                  style={{ color: '#2563EB', borderColor: '#BFDBFE' }}
                 >
-                  {actionLoading ? <CircularSpinner size={14} color="#FFFFFF" /> : <HiOutlineCheck />}
+                  <HiOutlinePencil />
                 </button>
-                <button
-                  className="btn btn-danger btn-sm btn-icon"
-                  title="Reject Application"
-                  disabled={actionLoading}
-                  onClick={() => handleReject(row.id)}
-                >
-                  {actionLoading ? <CircularSpinner size={14} color="#FFFFFF" /> : <HiOutlineX />}
-                </button>
+                {!isApproved && (
+                  <>
+                    <button
+                      className="btn btn-success btn-sm btn-icon"
+                      title="Approve Merchant Application"
+                      disabled={actionLoading}
+                      onClick={() => handleApprove(row.id)}
+                    >
+                      {actionLoading ? <CircularSpinner size={14} color="#FFFFFF" /> : <HiOutlineCheck />}
+                    </button>
+                    <button
+                      className="btn btn-danger btn-sm btn-icon"
+                      title="Reject Application"
+                      disabled={actionLoading}
+                      onClick={() => handleReject(row.id)}
+                    >
+                      {actionLoading ? <CircularSpinner size={14} color="#FFFFFF" /> : <HiOutlineX />}
+                    </button>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -683,6 +691,9 @@ export default function RegistrationRequests() {
       sortable: false,
       render: (_, row) => {
         const isPending = (row.status || '').toUpperCase() === 'PENDING';
+        if (!isSuperAdminUser) {
+          return <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>{row.status || 'View Only'}</span>;
+        }
         return (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             {isPending ? (
@@ -1154,38 +1165,42 @@ export default function RegistrationRequests() {
             >
               <HiOutlineEye /> Preview
             </button>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              title="Edit Advertisement"
-              onClick={() => openEditAdModal(row)}
-              style={{ color: '#2563EB', borderColor: '#BFDBFE', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 9px', fontSize: 11.5 }}
-            >
-              <HiOutlinePencil /> Edit
-            </button>
-            {!isLive && (
-              <button
-                type="button"
-                className="btn btn-success btn-sm"
-                title="Accept & Publish to Landing Page"
-                disabled={promoActionLoading}
-                onClick={() => handleApproveAdSubmission(row)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', fontSize: 11.5 }}
-              >
-                <HiOutlineCheck /> Accept
-              </button>
-            )}
-            {st !== 'rejected' && (
-              <button
-                type="button"
-                className="btn btn-danger btn-sm"
-                title="Reject Advertisement"
-                disabled={promoActionLoading}
-                onClick={() => handleRejectAdSubmission(row)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', fontSize: 11.5 }}
-              >
-                <HiOutlineX /> Reject
-              </button>
+            {isSuperAdminUser && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  title="Edit Advertisement"
+                  onClick={() => openEditAdModal(row)}
+                  style={{ color: '#2563EB', borderColor: '#BFDBFE', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 9px', fontSize: 11.5 }}
+                >
+                  <HiOutlinePencil /> Edit
+                </button>
+                {!isLive && (
+                  <button
+                    type="button"
+                    className="btn btn-success btn-sm"
+                    title="Accept & Publish to Landing Page"
+                    disabled={promoActionLoading}
+                    onClick={() => handleApproveAdSubmission(row)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', fontSize: 11.5 }}
+                  >
+                    <HiOutlineCheck /> Accept
+                  </button>
+                )}
+                {st !== 'rejected' && (
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    title="Reject Advertisement"
+                    disabled={promoActionLoading}
+                    onClick={() => handleRejectAdSubmission(row)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', fontSize: 11.5 }}
+                  >
+                    <HiOutlineX /> Reject
+                  </button>
+                )}
+              </>
             )}
           </div>
         );
@@ -1592,7 +1607,7 @@ export default function RegistrationRequests() {
                             <StatusBadge status={String(s.status || '').toLowerCase()} />
                           </td>
                           <td style={{ padding: '12px 14px', textAlign: 'right' }}>
-                            {isPending ? (
+                            {isPending && isSuperAdminUser ? (
                               <div style={{ display: 'inline-flex', gap: 6 }}>
                                 <button
                                   type="button"
@@ -1666,7 +1681,8 @@ export default function RegistrationRequests() {
               </div>
             </div>
             <div style={{ display: 'flex', gap: 10 }}>
-              {String(previewAdModal.status || '').toLowerCase() !== 'active' &&
+              {isSuperAdminUser &&
+                String(previewAdModal.status || '').toLowerCase() !== 'active' &&
                 String(previewAdModal.status || '').toLowerCase() !== 'approved' && (
                   <button
                     type="button"
@@ -1805,39 +1821,43 @@ export default function RegistrationRequests() {
                 <button className="btn btn-outline" onClick={() => setSelectedRequest(null)}>
                   Close
                 </button>
-                <button
-                  className="btn btn-outline"
-                  onClick={() => handleOpenEditModal(selectedRequest)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#2563EB', borderColor: '#BFDBFE' }}
-                >
-                  <HiOutlinePencil /> Edit Details
-                </button>
-                {(selectedRequest.status || '').toLowerCase() !== 'approved' && (selectedRequest.status || '').toLowerCase() !== 'active' && (
+                {isSuperAdminUser && (
                   <>
                     <button
-                      className="btn btn-danger"
-                      disabled={actionLoading}
-                      onClick={() => handleReject(selectedRequest.id)}
+                      className="btn btn-outline"
+                      onClick={() => handleOpenEditModal(selectedRequest)}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#2563EB', borderColor: '#BFDBFE' }}
                     >
-                      {actionLoading ? <CircularSpinner size={14} color="#FFFFFF" /> : <HiOutlineX style={{ marginRight: 4 }} />} Reject
+                      <HiOutlinePencil /> Edit Details
                     </button>
-                    <button
-                      className="btn btn-success"
-                      disabled={actionLoading}
-                      onClick={() => handleApprove(selectedRequest.id)}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                    >
-                      {actionLoading ? (
-                        <>
-                          <CircularSpinner size={14} color="#FFFFFF" />
-                          <span>Approving...</span>
-                        </>
-                      ) : (
-                        <>
-                          <HiOutlineCheck style={{ marginRight: 4 }} /> Approve Merchant
-                        </>
-                      )}
-                    </button>
+                    {(selectedRequest.status || '').toLowerCase() !== 'approved' && (selectedRequest.status || '').toLowerCase() !== 'active' && (
+                      <>
+                        <button
+                          className="btn btn-danger"
+                          disabled={actionLoading}
+                          onClick={() => handleReject(selectedRequest.id)}
+                        >
+                          {actionLoading ? <CircularSpinner size={14} color="#FFFFFF" /> : <HiOutlineX style={{ marginRight: 4 }} />} Reject
+                        </button>
+                        <button
+                          className="btn btn-success"
+                          disabled={actionLoading}
+                          onClick={() => handleApprove(selectedRequest.id)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        >
+                          {actionLoading ? (
+                            <>
+                              <CircularSpinner size={14} color="#FFFFFF" />
+                              <span>Approving...</span>
+                            </>
+                          ) : (
+                            <>
+                              <HiOutlineCheck style={{ marginRight: 4 }} /> Approve Merchant
+                            </>
+                          )}
+                        </button>
+                      </>
+                    )}
                   </>
                 )}
               </div>

@@ -20,6 +20,8 @@ import PageHeader from '../components/UI/PageHeader';
 import Modal from '../components/UI/Modal';
 import StatsCard from '../components/UI/StatsCard';
 import KeralaGeographyMap from '../components/geography/KeralaGeographyMap';
+import { useAuth } from '../context/AuthContext';
+import { isMainSuperAdmin } from '../utils/rbac';
 import { geographyApi } from '../api/operationsApi';
 import { fetchMerchantsList, EMPTY_MERCHANT_IMAGE } from '../api/merchantApi';
 
@@ -42,6 +44,8 @@ const KERALA_DISTRICTS = [
 ];
 
 export default function Geography() {
+  const { user } = useAuth();
+  const isSuperAdminUser = isMainSuperAdmin(user);
   // View mode: 'towns', 'districts', or 'map'
   const [viewMode, setViewMode] = useState('towns');
   const [selectedDistrict, setSelectedDistrict] = useState('All Districts');
@@ -230,18 +234,20 @@ export default function Geography() {
             <HiOutlineRefresh className={loading ? 'animate-spin' : ''} />
             <span>Refresh</span>
           </button>
-          <button
-            className="btn btn-primary"
-            onClick={() => {
-              setAddModalError('');
-              setAddModalSuccess('');
-              setShowAddModal(true);
-            }}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <HiOutlinePlus />
-            <span>Add Kerala Town</span>
-          </button>
+          {isSuperAdminUser && (
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                setAddModalError('');
+                setAddModalSuccess('');
+                setShowAddModal(true);
+              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <HiOutlinePlus />
+              <span>Add Kerala Town</span>
+            </button>
+          )}
         </div>
       </PageHeader>
 

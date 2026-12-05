@@ -23,7 +23,7 @@ import StatusBadge from '../components/UI/StatusBadge';
 import Modal from '../components/UI/Modal';
 import { categories as mockCategories } from '../data/mockData';
 import { useAuth } from '../context/AuthContext';
-import { canModifyCategories } from '../utils/rbac';
+import { canModifyCategories, isMainSuperAdmin } from '../utils/rbac';
 import {
   fetchCategoriesList,
   createCategory,
@@ -36,7 +36,7 @@ import { fetchMerchantsList } from '../api/merchantApi';
 export default function Categories() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const canModify = canModifyCategories(user);
+  const canModify = isMainSuperAdmin(user);
 
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -335,7 +335,7 @@ export default function Categories() {
           <HiOutlineOfficeBuilding style={{ fontSize: 48, color: '#CBD5E1', display: 'block', margin: '0 auto 12px' }} />
           <h3 style={{ fontSize: 18, fontWeight: 700, margin: '0 0 8px 0' }}>No Categories Found</h3>
           <p style={{ color: 'var(--text-secondary)', fontSize: 14, margin: '0 0 20px 0' }}>Click below to add the first category.</p>
-          <button className="btn btn-primary" onClick={handleOpenAddModal}><HiOutlinePlus /> Add Category</button>
+          {canModify && <button className="btn btn-primary" onClick={handleOpenAddModal}><HiOutlinePlus /> Add Category</button>}
         </div>
       )}
 

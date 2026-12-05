@@ -11,9 +11,13 @@ import {
 } from 'react-icons/hi';
 import PageHeader from '../components/UI/PageHeader';
 import Modal from '../components/UI/Modal';
+import { useAuth } from '../context/AuthContext';
+import { isMainSuperAdmin } from '../utils/rbac';
 import { contentApi } from '../api/operationsApi';
 
 export default function Content() {
+  const { user } = useAuth();
+  const isSuperAdminUser = isMainSuperAdmin(user);
   const [activeTab, setActiveTab] = useState('terms');
   const [policies, setPolicies] = useState({});
   const [notifications, setNotifications] = useState([]);
@@ -149,7 +153,7 @@ export default function Content() {
             )}
           </div>
 
-          {(activeTab === 'terms' || activeTab === 'privacy') && (
+          {isSuperAdminUser && (activeTab === 'terms' || activeTab === 'privacy') && (
             <button
               className="btn btn-primary btn-sm"
               onClick={() => {
@@ -161,7 +165,7 @@ export default function Content() {
             </button>
           )}
 
-          {activeTab === 'notifications' && (
+          {isSuperAdminUser && activeTab === 'notifications' && (
             <button className="btn btn-primary btn-sm" onClick={() => setShowNotifModal(true)}>
               <HiOutlinePlus /> Create Notification
             </button>
@@ -253,14 +257,16 @@ export default function Content() {
                           >
                             {notif.status}
                           </span>
-                          <button
-                            className="btn btn-outline btn-sm btn-icon"
-                            style={{ color: 'var(--danger)' }}
-                            onClick={() => handleDeleteNotification(notif.id)}
-                            title="Delete Notification"
-                          >
-                            <HiOutlineTrash />
-                          </button>
+                          {isSuperAdminUser && (
+                            <button
+                              className="btn btn-outline btn-sm btn-icon"
+                              style={{ color: 'var(--danger)' }}
+                              onClick={() => handleDeleteNotification(notif.id)}
+                              title="Delete Notification"
+                            >
+                              <HiOutlineTrash />
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))
