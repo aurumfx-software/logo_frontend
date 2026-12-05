@@ -23,8 +23,34 @@ export function getAuthHeaders(customHeaders = {}) {
  * Register a new Admin or Field Staff account via backend API.
  * @param {Object} payload - { name, email, phone, role, password, city }
  */
-export async function createAdminOrStaffAccount({ name, email, phone, role, password, city, district, regions, module_access, moduleAccess, address }) {
-  const roleCode = ['Admin', 'ADMIN'].includes(role) ? 'ADMIN' : 'FIELD_STAFF';
+export const STAFF_TYPES = [
+  { value: 'FIELD_CEO', label: 'Field CEO', defaultRole: 'FIELD_STAFF' },
+  { value: 'ACCOUNTANT', label: 'Accountant', defaultRole: 'FIELD_STAFF' },
+  { value: 'HEAD_OFFICE_MANAGER', label: 'HO Manager', defaultRole: 'FIELD_STAFF' },
+  { value: 'MERCHANT_STAFF', label: 'Merchant Staff', defaultRole: 'FIELD_STAFF' },
+  { value: 'CUSTOMER_FIELD_STAFF', label: 'Field Staff Customer', defaultRole: 'FIELD_STAFF' },
+  { value: 'AREA_MANAGER', label: 'Area Manager', defaultRole: 'FIELD_STAFF' },
+  { value: 'ADMINISTRATOR', label: 'Admin', defaultRole: 'ADMIN' },
+  { value: 'DATA_ENTRY', label: 'Data Entry', defaultRole: 'FIELD_STAFF' },
+  { value: 'TELE_CALLER', label: 'Tele Caller', defaultRole: 'FIELD_STAFF' },
+];
+
+export function getStaffTypeLabel(value) {
+  if (!value) return 'Unassigned';
+  const match = STAFF_TYPES.find((t) => t.value === String(value).toUpperCase());
+  return match ? match.label : value;
+}
+
+export async function createAdminOrStaffAccount({ name, email, phone, role, staff_type, password, city, district, regions, module_access, moduleAccess, address }) {
+  const rawRole = String(role || '').toUpperCase().trim();
+  const roleCode =
+    rawRole === 'ADMIN'
+      ? 'ADMIN'
+      : rawRole === 'MERCHANT'
+      ? 'MERCHANT'
+      : ['Admin', 'ADMIN'].includes(role)
+      ? 'ADMIN'
+      : 'FIELD_STAFF';
   const isStaff = roleCode === 'FIELD_STAFF';
 
   const resolvedModuleAccess = Array.isArray(module_access)
@@ -39,6 +65,7 @@ export async function createAdminOrStaffAccount({ name, email, phone, role, pass
     phone: phone ? phone.trim() : '9847055667',
     password: password ? password.trim() : 'Password123',
     role: roleCode,
+    staff_type: staff_type || null,
     is_staff: isStaff,
     district: district || city || 'Kannur',
     city: city || 'Payyanur',
@@ -109,6 +136,7 @@ export async function createAdminOrStaffAccount({ name, email, phone, role, pass
 export async function fetchUsersList(filters = {}) {
   const searchVal = typeof filters === 'string' ? filters : (filters.search || filters.query || filters.q || filters.searchQuery || '');
   const role = filters.role;
+  const staffType = filters.staff_type || filters.staffType;
   const status = filters.status;
   const state = filters.state;
   const district = filters.district;
@@ -116,6 +144,7 @@ export async function fetchUsersList(filters = {}) {
 
   const params = new URLSearchParams();
   if (role && role !== 'all') params.set('role', role);
+  if (staffType && staffType !== 'all' && staffType !== 'UNASSIGNED') params.set('staff_type', staffType);
   if (status && status !== 'all') params.set('status', status);
   if (state && state !== 'all') params.set('state', state);
   if (district && district !== 'all') params.set('district', district);
@@ -238,6 +267,7 @@ export async function fetchUsersList(filters = {}) {
         u.region ||
         'Payyanur',
       role: displayRole,
+      staff_type: u.staff_type || null,
       status,
       joined,
       created_at: u.created_at || u.createdAt || null,
@@ -315,7 +345,16 @@ export async function updateAdminOrStaffAccount(userId, updatedData) {
     city: updatedData.city || updatedData.district || undefined,
     district: updatedData.district || undefined,
     regions: updatedData.regions || undefined,
-    role: updatedData.role ? (updatedData.role.toLowerCase().includes('staff') ? 'FIELD_STAFF' : 'ADMIN') : undefined,
+    role: updatedData.role
+      ? (() => {
+          const r = String(updatedData.role).toUpperCase().trim();
+          if (r === 'ADMIN') return 'ADMIN';
+          if (r === 'MERCHANT') return 'MERCHANT';
+          if (r === 'FIELD_STAFF' || r.includes('STAFF')) return 'FIELD_STAFF';
+          return 'ADMIN';
+        })()
+      : undefined,
+    ...(updatedData.staff_type !== undefined ? { staff_type: updatedData.staff_type || null } : {}),
     status: updatedData.status || undefined,
     ...(resolvedModuleAccess ? { module_access: resolvedModuleAccess } : {}),
   };

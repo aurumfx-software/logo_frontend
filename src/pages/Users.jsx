@@ -24,7 +24,7 @@ import StatusBadge from '../components/UI/StatusBadge';
 import MultiSelectLocationPicker from '../components/UI/MultiSelectLocationPicker';
 import CircularSpinner from '../components/UI/CircularSpinner';
 import { useAuth } from '../context/AuthContext';
-import { createAdminOrStaffAccount, fetchUsersList, toggleUserStatus, deleteAdminOrStaffAccount, updateAdminOrStaffAccount, impersonateMemberApi } from '../api/userApi';
+import { createAdminOrStaffAccount, fetchUsersList, toggleUserStatus, deleteAdminOrStaffAccount, updateAdminOrStaffAccount, impersonateMemberApi, STAFF_TYPES, getStaffTypeLabel } from '../api/userApi';
 import { getAccessToken, getRefreshToken } from '../api/apiClient';
 import { toggleUserSellerPermission } from '../api/productApi';
 import { getStaffPermissions, saveStaffPermissions, MODULE_NAMES, isAdmin, isMainSuperAdmin } from '../utils/rbac';
@@ -83,6 +83,8 @@ export default function Users() {
   };
 
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'admins' | 'staff' | 'permissions'
+  const [activeStaffType, setActiveStaffType] = useState('all'); // 'all' | 'UNASSIGNED' | STAFF_TYPES[].value
+  const [allUsersCache, setAllUsersCache] = useState([]);
   const [data, setData] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -113,26 +115,30 @@ export default function Users() {
     name: '',
     email: '',
     phone: '',
-    role: 'Admin',
+    role: 'FIELD_STAFF',
+    staff_type: 'FIELD_CEO',
     states: [DEFAULT_STATE],
     districts: [DEFAULT_DISTRICT],
     regions: [],                  // multi-select cities
-    userCode: generateUserCode('Admin'), // auto-generated
+    userCode: generateUserCode('Staff'), // auto-generated
     password: '',
     sendEmail: true,              // send credentials to email
     moduleAccess: {},             // per-user module visibility overrides
   });
 
-  // Load users on mount
+  // Load users on mount & when activeStaffType changes
   useEffect(() => {
     async function loadUsers() {
       try {
         setLoadingUsers(true);
-        const apiUsers = await fetchUsersList();
-        if (Array.isArray(apiUsers)) {
-          setData(apiUsers);
+        if (activeStaffType === 'all' || activeStaffType === 'UNASSIGNED') {
+          const apiUsers = await fetchUsersList();
+          const list = Array.isArray(apiUsers) ? apiUsers : [];
+          setAllUsersCache(list);
+          setData(activeStaffType === 'UNASSIGNED' ? list.filter((u) => !u.staff_type) : list);
         } else {
-          setData([]);
+          const apiUsers = await fetchUsersList({ staff_type: activeStaffType });
+          setData(Array.isArray(apiUsers) ? apiUsers : []);
         }
       } catch (err) {
         console.warn('Backend users list error:', err);
@@ -142,7 +148,7 @@ export default function Users() {
       }
     }
     loadUsers();
-  }, []);
+  }, [activeStaffType]);
 
   // Handle URL query parameters for modal
   useEffect(() => {
@@ -227,7 +233,8 @@ export default function Users() {
       name: formData.name,
       email: formData.email,
       phone: formData.phone,
-      role: formData.role || 'Admin',
+      role: formData.role || 'FIELD_STAFF',
+      staff_type: formData.staff_type || null,
       password: formData.password || 'Password123!',
       city: regionLabel,
       district: selectedDistricts.join(', '),
@@ -244,19 +251,27 @@ export default function Users() {
     setIsSubmitting(true);
     try {
       const newAccount = await createAdminOrStaffAccount(payload);
-      setData((prev) => [newAccount, ...prev]);
+      setAllUsersCache((prev) => [newAccount, ...prev]);
+      if (
+        activeStaffType === 'all' ||
+        (activeStaffType === 'UNASSIGNED' && !newAccount.staff_type) ||
+        activeStaffType === newAccount.staff_type
+      ) {
+        setData((prev) => [newAccount, ...prev]);
+      }
       setIsAddModalOpen(false);
-      const roleLabel = formData.role === 'Admin' ? 'Admin' : 'Staff';
-      showToast(`✅ ${roleLabel} "${formData.name}" created successfully! Code: ${formData.userCode}`);
+      const typeLabel = getStaffTypeLabel(formData.staff_type);
+      showToast(`✅ ${typeLabel} "${formData.name}" created successfully!`);
       setFormData({
         name: '',
         email: '',
         phone: '',
-        role: 'Admin',
+        role: 'FIELD_STAFF',
+        staff_type: activeStaffType !== 'all' && activeStaffType !== 'UNASSIGNED' ? activeStaffType : 'FIELD_CEO',
         states: [DEFAULT_STATE],
         districts: [DEFAULT_DISTRICT],
         regions: [],
-        userCode: generateUserCode('Admin'),
+        userCode: generateUserCode('Staff'),
         password: '',
         sendEmail: true,
         moduleAccess: {},
@@ -357,7 +372,13 @@ export default function Users() {
       regions: resolvedRegions,
       city: userRow.city || '',
       status: userRow.status || 'active',
-      role: userRow.role || 'Staff',
+      role: (() => {
+        const r = String(userRow.role || '').toUpperCase();
+        if (r.includes('ADMIN')) return 'ADMIN';
+        if (r.includes('MERCHANT')) return 'MERCHANT';
+        return 'FIELD_STAFF';
+      })(),
+      staff_type: userRow.staff_type || '',
       userCode: userRow.user_code || userRow.userCode || userRow.id || '',
       moduleAccess: normalizedModuleAccess,
     });
@@ -390,6 +411,8 @@ export default function Users() {
         name: editFormData.name.trim(),
         email: editFormData.email.trim(),
         phone: editFormData.phone.trim(),
+        role: editFormData.role || 'FIELD_STAFF',
+        staff_type: editFormData.staff_type || null,
         city: regionLabel,
         district: selectedDistricts.join(', '),
         state: selectedStates.join(', '),
@@ -401,25 +424,24 @@ export default function Users() {
         moduleAccess: editFormData.moduleAccess,
       });
 
+      const updatedFields = {
+        name: editFormData.name.trim(),
+        email: editFormData.email.trim(),
+        phone: editFormData.phone.trim(),
+        role: editFormData.role === 'ADMIN' ? 'Admin' : editFormData.role === 'MERCHANT' ? 'Merchant' : 'Field Staff',
+        staff_type: editFormData.staff_type || null,
+        city: regionLabel,
+        district: selectedDistricts.join(', '),
+        state: selectedStates.join(', '),
+        states: selectedStates,
+        districts: selectedDistricts,
+        regions: editFormData.regions,
+        status: editFormData.status,
+        moduleAccess: editFormData.moduleAccess,
+      };
+      setAllUsersCache((prev) => prev.map((u) => (u.id === editFormData.id ? { ...u, ...updatedFields } : u)));
       setData((prev) =>
-        prev.map((u) =>
-          u.id === editFormData.id
-            ? {
-                ...u,
-                name: editFormData.name.trim(),
-                email: editFormData.email.trim(),
-                phone: editFormData.phone.trim(),
-                city: regionLabel,
-                district: selectedDistricts.join(', '),
-                state: selectedStates.join(', '),
-                states: selectedStates,
-                districts: selectedDistricts,
-                regions: editFormData.regions,
-                status: editFormData.status,
-                moduleAccess: editFormData.moduleAccess,
-              }
-            : u
-        )
+        prev.map((u) => (u.id === editFormData.id ? { ...u, ...updatedFields } : u))
       );
 
       setIsEditModalOpen(false);
@@ -522,24 +544,40 @@ export default function Users() {
         const isAdminAccount = isSuper || roleLower.includes('admin');
 
         return (
-          <span
-            style={{
-              background: isSuper ? '#FEF3C7' : isAdminAccount ? '#EDE9FE' : '#D1FAE5',
-              color: isSuper ? '#92400E' : isAdminAccount ? '#6D28D9' : '#065F46',
-              border: isSuper ? '1px solid #FDE68A' : isAdminAccount ? '1px solid #C4B5FD' : '1px solid #A7F3D0',
-              padding: '4px 12px',
-              borderRadius: 20,
-              fontSize: 12,
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {isAdminAccount ? <HiOutlineShieldCheck size={14} /> : <HiOutlineUserGroup size={14} />}
-            {isSuper ? 'Super Admin' : isAdminAccount ? 'Admin' : 'Staff'}
-          </span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+            <span
+              style={{
+                background: isSuper ? '#FEF3C7' : isAdminAccount ? '#EDE9FE' : '#D1FAE5',
+                color: isSuper ? '#92400E' : isAdminAccount ? '#6D28D9' : '#065F46',
+                border: isSuper ? '1px solid #FDE68A' : isAdminAccount ? '1px solid #C4B5FD' : '1px solid #A7F3D0',
+                padding: '3px 10px',
+                borderRadius: 20,
+                fontSize: 11.5,
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {isAdminAccount ? <HiOutlineShieldCheck size={13} /> : <HiOutlineUserGroup size={13} />}
+              {isSuper ? 'Super Admin' : isAdminAccount ? 'Admin' : roleLower.includes('merchant') ? 'Merchant' : 'Staff'}
+            </span>
+            <span
+              style={{
+                fontSize: 10.5,
+                fontWeight: 700,
+                color: row.staff_type ? '#1D4ED8' : '#64748B',
+                background: row.staff_type ? '#EFF6FF' : '#F1F5F9',
+                border: row.staff_type ? '1px solid #BFDBFE' : '1px solid #E2E8F0',
+                padding: '1px 7px',
+                borderRadius: 6,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {getStaffTypeLabel(row.staff_type)}
+            </span>
+          </div>
         );
       },
     },
@@ -718,7 +756,19 @@ export default function Users() {
         {isUserAdmin && (
           <button
             className="btn btn-primary"
-            onClick={() => setIsAddModalOpen(true)}
+            onClick={() => {
+              const presetType =
+                activeStaffType !== 'all' && activeStaffType !== 'UNASSIGNED'
+                  ? activeStaffType
+                  : 'FIELD_CEO';
+              const presetMeta = STAFF_TYPES.find((t) => t.value === presetType);
+              setFormData((prev) => ({
+                ...prev,
+                staff_type: presetType,
+                role: presetMeta?.defaultRole || 'FIELD_STAFF',
+              }));
+              setIsAddModalOpen(true);
+            }}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -732,13 +782,15 @@ export default function Users() {
             }}
           >
             <HiOutlineUserAdd size={18} />
-            + Create New Account
+            {activeStaffType !== 'all' && activeStaffType !== 'UNASSIGNED'
+              ? `+ Create ${getStaffTypeLabel(activeStaffType)}`
+              : '+ Create New Account'}
           </button>
         )}
       </PageHeader>
 
       {/* Tabs */}
-      <div className="tabs" style={{ flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
+      <div className="tabs" style={{ flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
         <button
           className={`tab ${activeTab === 'all' ? 'active' : ''}`}
           onClick={() => setActiveTab('all')}
@@ -765,6 +817,76 @@ export default function Users() {
           ⚙️ Staff Permissions & Visibility Control
         </button>
       </div>
+
+      {/* Staff Type Classification Sections */}
+      {activeTab !== 'permissions' && (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 6,
+            padding: '10px 14px',
+            background: '#F8FAFC',
+            border: '1px solid #E2E8F0',
+            borderRadius: 12,
+            marginBottom: 18,
+            alignItems: 'center',
+          }}
+        >
+          <span style={{ fontSize: 11.5, fontWeight: 800, color: '#64748B', marginRight: 4, textTransform: 'uppercase' }}>
+            Staff Sections:
+          </span>
+          {[
+            { value: 'all', label: 'All Sections', count: allUsersCache.length || data.length },
+            ...STAFF_TYPES.map((t) => ({
+              value: t.value,
+              label: t.label,
+              count: allUsersCache.filter((u) => u.staff_type === t.value).length,
+            })),
+            {
+              value: 'UNASSIGNED',
+              label: 'Unassigned',
+              count: allUsersCache.filter((u) => !u.staff_type).length,
+            },
+          ].map((sec) => {
+            const isSel = activeStaffType === sec.value;
+            return (
+              <button
+                key={sec.value}
+                type="button"
+                onClick={() => setActiveStaffType(sec.value)}
+                style={{
+                  padding: '5px 11px',
+                  borderRadius: 999,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  border: isSel ? '1.5px solid #2563EB' : '1px solid #CBD5E1',
+                  background: isSel ? '#2563EB' : '#FFFFFF',
+                  color: isSel ? '#FFFFFF' : '#334155',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                <span>{sec.label}</span>
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 800,
+                    padding: '0 6px',
+                    borderRadius: 999,
+                    background: isSel ? 'rgba(255,255,255,0.22)' : '#F1F5F9',
+                    color: isSel ? '#FFFFFF' : '#475569',
+                  }}
+                >
+                  {sec.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* TAB: Staff Permissions Settings */}
       {activeTab === 'permissions' ? (
@@ -996,8 +1118,12 @@ export default function Users() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <HiOutlineUserAdd size={24} style={{ color: '#A5B4FC' }} />
               <div>
-                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Create New Staff Account</h3>
-                <p style={{ margin: 0, fontSize: 12, opacity: 0.85 }}>Only Staff members can be created here. Role is fixed.</p>
+                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
+                  {formData.staff_type ? `Create ${getStaffTypeLabel(formData.staff_type)} Account` : 'Create New Staff / User Account'}
+                </h3>
+                <p style={{ margin: 0, fontSize: 12, opacity: 0.85 }}>
+                  Role: {formData.role || 'FIELD_STAFF'} · Classification: {getStaffTypeLabel(formData.staff_type)} · Module visibility controlled below.
+                </p>
               </div>
             </div>
             <button
@@ -1087,12 +1213,42 @@ export default function Users() {
                   </div>
                 </div>
 
-                {/* Account role */}
-                <div style={{ background: '#F0FDF4', border: '1px solid #A7F3D0', borderRadius: 10, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <HiOutlineUserGroup style={{ color: '#059669', fontSize: 20 }} />
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#065F46' }}>Role: {formData.role === 'Admin' ? 'Admin' : 'Field Staff'}</div>
-                    <div style={{ fontSize: 11, color: '#047857' }}>{formData.role === 'Admin' ? 'Administrator accounts have full admin access.' : 'Staff access is configured by the administrator.'}</div>
+                {/* Access Role & Staff Type Classification */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ fontWeight: 600 }}>Access Role *</label>
+                    <select
+                      className="form-input"
+                      value={formData.role}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, role: e.target.value }))}
+                    >
+                      <option value="FIELD_STAFF">Field Staff (FIELD_STAFF)</option>
+                      <option value="ADMIN">Admin (ADMIN)</option>
+                      <option value="MERCHANT">Merchant (MERCHANT)</option>
+                    </select>
+                  </div>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ fontWeight: 600 }}>Staff Type *</label>
+                    <select
+                      className="form-input"
+                      value={formData.staff_type || ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const meta = STAFF_TYPES.find((t) => t.value === val);
+                        setFormData((prev) => ({
+                          ...prev,
+                          staff_type: val || null,
+                          role: meta?.defaultRole || prev.role,
+                        }));
+                      }}
+                    >
+                      <option value="">Unassigned (None)</option>
+                      {STAFF_TYPES.map((t) => (
+                        <option key={t.value} value={t.value}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
@@ -1380,12 +1536,34 @@ export default function Users() {
                   </div>
                 </div>
 
-                {/* Fixed Role Indicator */}
-                <div style={{ background: '#F0FDF4', border: '1px solid #A7F3D0', borderRadius: 10, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <HiOutlineUserGroup style={{ color: '#059669', fontSize: 20 }} />
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#065F46' }}>Role: Staff (Field Operations)</div>
-                    <div style={{ fontSize: 11, color: '#047857' }}>Account role is set to Staff. Admin roles are system-controlled.</div>
+                {/* Access Role & Staff Type Classification */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ fontWeight: 600 }}>Access Role *</label>
+                    <select
+                      className="form-input"
+                      value={editFormData.role || 'FIELD_STAFF'}
+                      onChange={(e) => setEditFormData((prev) => ({ ...prev, role: e.target.value }))}
+                    >
+                      <option value="FIELD_STAFF">Field Staff (FIELD_STAFF)</option>
+                      <option value="ADMIN">Admin (ADMIN)</option>
+                      <option value="MERCHANT">Merchant (MERCHANT)</option>
+                    </select>
+                  </div>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ fontWeight: 600 }}>Staff Type</label>
+                    <select
+                      className="form-input"
+                      value={editFormData.staff_type || ''}
+                      onChange={(e) => setEditFormData((prev) => ({ ...prev, staff_type: e.target.value || '' }))}
+                    >
+                      <option value="">Unassigned (None)</option>
+                      {STAFF_TYPES.map((t) => (
+                        <option key={t.value} value={t.value}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
