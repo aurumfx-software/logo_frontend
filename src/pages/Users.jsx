@@ -602,42 +602,30 @@ export default function Users() {
         const isSuper = isMainSuperAdmin(row);
         const roleLower = (val || '').toLowerCase();
         const isAdminAccount = isSuper || roleLower.includes('admin');
+        const staffTypeLabel = row.staff_type ? getStaffTypeLabel(row.staff_type) : '';
+        const displayRole = isSuper
+          ? 'Super Admin'
+          : staffTypeLabel || (isAdminAccount ? 'Admin' : roleLower.includes('merchant') ? 'Merchant' : '—');
 
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
-            <span
-              style={{
-                background: isSuper ? '#FEF3C7' : isAdminAccount ? '#EDE9FE' : '#D1FAE5',
-                color: isSuper ? '#92400E' : isAdminAccount ? '#6D28D9' : '#065F46',
-                border: isSuper ? '1px solid #FDE68A' : isAdminAccount ? '1px solid #C4B5FD' : '1px solid #A7F3D0',
-                padding: '3px 10px',
-                borderRadius: 20,
-                fontSize: 11.5,
-                fontWeight: 700,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {isAdminAccount ? <HiOutlineShieldCheck size={13} /> : <HiOutlineUserGroup size={13} />}
-              {isSuper ? 'Super Admin' : isAdminAccount ? 'Admin' : roleLower.includes('merchant') ? 'Merchant' : 'Staff'}
-            </span>
-            <span
-              style={{
-                fontSize: 10.5,
-                fontWeight: 700,
-                color: row.staff_type ? '#1D4ED8' : '#64748B',
-                background: row.staff_type ? '#EFF6FF' : '#F1F5F9',
-                border: row.staff_type ? '1px solid #BFDBFE' : '1px solid #E2E8F0',
-                padding: '1px 7px',
-                borderRadius: 6,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {getStaffTypeLabel(row.staff_type)}
-            </span>
-          </div>
+          <span
+            style={{
+              background: isSuper ? '#FEF3C7' : isAdminAccount || row.staff_type === 'ADMINISTRATOR' ? '#EDE9FE' : staffTypeLabel ? '#EFF6FF' : '#F1F5F9',
+              color: isSuper ? '#92400E' : isAdminAccount || row.staff_type === 'ADMINISTRATOR' ? '#6D28D9' : staffTypeLabel ? '#1D4ED8' : '#64748B',
+              border: isSuper ? '1px solid #FDE68A' : isAdminAccount || row.staff_type === 'ADMINISTRATOR' ? '1px solid #C4B5FD' : staffTypeLabel ? '1px solid #BFDBFE' : '1px solid #E2E8F0',
+              padding: '4px 12px',
+              borderRadius: 20,
+              fontSize: 12,
+              fontWeight: 700,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {isAdminAccount || row.staff_type === 'ADMINISTRATOR' ? <HiOutlineShieldCheck size={14} /> : <HiOutlineUserGroup size={14} />}
+            {displayRole}
+          </span>
         );
       },
     },
@@ -851,106 +839,68 @@ export default function Users() {
         )}
       </PageHeader>
 
-      {/* Tabs */}
-      <div className="tabs" style={{ flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-        <button
-          className={`tab ${activeTab === 'all' ? 'active' : ''}`}
-          onClick={() => setActiveTab('all')}
-        >
-          All Accounts ({counts.all})
-        </button>
-        <button
-          className={`tab ${activeTab === 'admins' ? 'active' : ''}`}
-          onClick={() => setActiveTab('admins')}
-        >
-          🛡️ Admin Accounts ({counts.admins})
-        </button>
-        <button
-          className={`tab ${activeTab === 'staff' ? 'active' : ''}`}
-          onClick={() => setActiveTab('staff')}
-        >
-          👥 Staff Accounts ({counts.staff})
-        </button>
-        {isSuperAdminUser && (
-          <button
-            className={`tab ${activeTab === 'permissions' ? 'active' : ''}`}
-            onClick={() => setActiveTab('permissions')}
-            style={{ background: activeTab === 'permissions' ? '#1E1B4B' : undefined, color: activeTab === 'permissions' ? '#A5B4FC' : undefined, fontWeight: 700 }}
-          >
-            ⚙️ Staff Permissions & Visibility Control
-          </button>
-        )}
-      </div>
-
-      {/* Staff Type Classification Sections */}
-      {activeTab !== 'permissions' && (
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 6,
-            padding: '10px 14px',
-            background: '#F8FAFC',
-            border: '1px solid #E2E8F0',
-            borderRadius: 12,
-            marginBottom: 18,
-            alignItems: 'center',
-          }}
-        >
-          <span style={{ fontSize: 11.5, fontWeight: 800, color: '#64748B', marginRight: 4, textTransform: 'uppercase' }}>
-            Staff Sections:
-          </span>
-          {[
-            { value: 'all', label: 'All Sections', count: allUsersCache.length || data.length },
-            ...STAFF_TYPES.map((t) => ({
-              value: t.value,
-              label: t.label,
-              count: allUsersCache.filter((u) => u.staff_type === t.value).length,
-            })),
-            {
-              value: 'UNASSIGNED',
-              label: 'Unassigned',
-              count: allUsersCache.filter((u) => !u.staff_type).length,
-            },
-          ].map((sec) => {
-            const isSel = activeStaffType === sec.value;
-            return (
-              <button
-                key={sec.value}
-                type="button"
-                onClick={() => setActiveStaffType(sec.value)}
+      {/* Staff Classification Sections (Straight Horizontal Bar) */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'nowrap',
+          overflowX: 'auto',
+          gap: 8,
+          padding: '12px 16px',
+          background: '#F8FAFC',
+          border: '1px solid #E2E8F0',
+          borderRadius: 14,
+          marginBottom: 18,
+          alignItems: 'center',
+        }}
+      >
+        {[
+          { value: 'all', label: 'All Sections', count: allUsersCache.length || data.length },
+          ...STAFF_TYPES.map((t) => ({
+            value: t.value,
+            label: t.label,
+            count: allUsersCache.filter((u) => u.staff_type === t.value).length,
+          })),
+        ].map((sec) => {
+          const isSel = activeStaffType === sec.value;
+          return (
+            <button
+              key={sec.value}
+              type="button"
+              onClick={() => setActiveStaffType(sec.value)}
+              style={{
+                padding: '8px 16px',
+                borderRadius: 999,
+                fontSize: 13.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+                border: isSel ? '1.5px solid #2563EB' : '1px solid #CBD5E1',
+                background: isSel ? '#2563EB' : '#FFFFFF',
+                color: isSel ? '#FFFFFF' : '#334155',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7,
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              <span>{sec.label}</span>
+              <span
                 style={{
-                  padding: '5px 11px',
-                  borderRadius: 999,
                   fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  border: isSel ? '1.5px solid #2563EB' : '1px solid #CBD5E1',
-                  background: isSel ? '#2563EB' : '#FFFFFF',
-                  color: isSel ? '#FFFFFF' : '#334155',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
+                  fontWeight: 800,
+                  padding: '1px 7px',
+                  borderRadius: 999,
+                  background: isSel ? 'rgba(255,255,255,0.22)' : '#F1F5F9',
+                  color: isSel ? '#FFFFFF' : '#475569',
                 }}
               >
-                <span>{sec.label}</span>
-                <span
-                  style={{
-                    fontSize: 10.5,
-                    fontWeight: 800,
-                    padding: '0 6px',
-                    borderRadius: 999,
-                    background: isSel ? 'rgba(255,255,255,0.22)' : '#F1F5F9',
-                    color: isSel ? '#FFFFFF' : '#475569',
-                  }}
-                >
-                  {sec.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+                {sec.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
       {/* TAB: Staff Permissions Settings */}
       {activeTab === 'permissions' ? (
@@ -1316,7 +1266,7 @@ export default function Users() {
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                     <div className="form-group" style={{ margin: 0 }}>
-                      <label className="form-label" style={{ fontWeight: 600 }}>House Phone Number</label>
+                      <label className="form-label" style={{ fontWeight: 600 }}>Alternative Number</label>
                       <input
                         type="tel"
                         placeholder="+91 98471 00000"
@@ -1720,7 +1670,7 @@ export default function Users() {
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                     <div className="form-group" style={{ margin: 0 }}>
-                      <label className="form-label" style={{ fontWeight: 600 }}>House Phone Number</label>
+                      <label className="form-label" style={{ fontWeight: 600 }}>Alternative Number</label>
                       <input
                         type="tel"
                         placeholder="+91 98471 00000"
@@ -2024,7 +1974,7 @@ export default function Users() {
                   <div style={{ fontWeight: 700, color: '#0f172a', marginTop: 3 }}>{detailUser.phone || 'N/A'}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>House Phone</div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Alternative Number</div>
                   <div style={{ fontWeight: 700, color: '#0f172a', marginTop: 3 }}>{detailUser.house_phone || 'N/A'}</div>
                 </div>
                 <div>
