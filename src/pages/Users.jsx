@@ -839,27 +839,22 @@ export default function Users() {
         )}
       </PageHeader>
 
-      {/* Staff Classification Sections (Straight Horizontal Bar) */}
+      {/* Staff Classification Sections (Single-Screen 5x2 Grid) */}
       <div
         style={{
-          display: 'flex',
-          flexWrap: 'nowrap',
-          overflowX: 'auto',
-          gap: 8,
-          padding: '12px 16px',
-          background: '#F8FAFC',
-          border: '1px solid #E2E8F0',
-          borderRadius: 14,
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))',
+          gap: 10,
           marginBottom: 18,
-          alignItems: 'center',
         }}
       >
         {[
-          { value: 'all', label: 'All Sections', count: allUsersCache.length || data.length },
-          ...STAFF_TYPES.map((t) => ({
+          { value: 'all', label: 'All Sections', count: allUsersCache.length || data.length, accent: '#2563EB' },
+          ...STAFF_TYPES.map((t, idx) => ({
             value: t.value,
             label: t.label,
             count: allUsersCache.filter((u) => u.staff_type === t.value).length,
+            accent: ['#4F46E5', '#0284C7', '#7C3AED', '#059669', '#D97706', '#DB2777', '#0D9488', '#6366F1', '#EA580C'][idx % 9],
           })),
         ].map((sec) => {
           const isSel = activeStaffType === sec.value;
@@ -869,30 +864,64 @@ export default function Users() {
               type="button"
               onClick={() => setActiveStaffType(sec.value)}
               style={{
-                padding: '8px 16px',
-                borderRadius: 999,
-                fontSize: 13.5,
-                fontWeight: 700,
+                padding: '11px 14px',
+                borderRadius: 12,
                 cursor: 'pointer',
-                border: isSel ? '1.5px solid #2563EB' : '1px solid #CBD5E1',
-                background: isSel ? '#2563EB' : '#FFFFFF',
-                color: isSel ? '#FFFFFF' : '#334155',
-                display: 'inline-flex',
+                border: isSel ? '1.5px solid transparent' : '1px solid #E2E8F0',
+                background: isSel
+                  ? `linear-gradient(135deg, ${sec.accent} 0%, #1E40AF 100%)`
+                  : '#FFFFFF',
+                color: isSel ? '#FFFFFF' : '#1E293B',
+                display: 'flex',
                 alignItems: 'center',
-                gap: 7,
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
+                justifyContent: 'space-between',
+                gap: 8,
+                boxShadow: isSel
+                  ? '0 6px 16px rgba(37, 99, 235, 0.24)'
+                  : '0 1px 3px rgba(15, 23, 42, 0.04)',
+                transition: 'all 0.16s ease',
+                textAlign: 'left',
               }}
             >
-              <span>{sec.label}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: isSel ? '#FFFFFF' : sec.accent,
+                    flexShrink: 0,
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 700,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {sec.label}
+                </span>
+              </div>
               <span
                 style={{
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: 800,
-                  padding: '1px 7px',
+                  padding: '2px 9px',
                   borderRadius: 999,
-                  background: isSel ? 'rgba(255,255,255,0.22)' : '#F1F5F9',
-                  color: isSel ? '#FFFFFF' : '#475569',
+                  background: isSel
+                    ? 'rgba(255, 255, 255, 0.22)'
+                    : sec.count > 0
+                    ? '#EEF2FF'
+                    : '#F1F5F9',
+                  color: isSel
+                    ? '#FFFFFF'
+                    : sec.count > 0
+                    ? sec.accent
+                    : '#64748B',
+                  flexShrink: 0,
                 }}
               >
                 {sec.count}
