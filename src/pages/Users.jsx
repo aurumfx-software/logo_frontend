@@ -26,6 +26,7 @@ import CircularSpinner from '../components/UI/CircularSpinner';
 import { useAuth } from '../context/AuthContext';
 import { createAdminOrStaffAccount, fetchUsersList, toggleUserStatus, deleteAdminOrStaffAccount, updateAdminOrStaffAccount, impersonateMemberApi, STAFF_TYPES, getStaffTypeLabel } from '../api/userApi';
 import { getAccessToken, getRefreshToken } from '../api/apiClient';
+import { uploadMerchantMedia } from '../api/merchantApi';
 import { toggleUserSellerPermission } from '../api/productApi';
 import { getStaffPermissions, saveStaffPermissions, MODULE_NAMES, isAdmin, isMainSuperAdmin } from '../utils/rbac';
 import {
@@ -45,6 +46,29 @@ export default function Users() {
   const navigate = useNavigate();
   const { user, login } = useAuth();
   const isUserAdmin = isAdmin(user);
+  const isSuperAdminUser = isMainSuperAdmin(user);
+  const [uploadingAadhaar, setUploadingAadhaar] = useState({});
+
+  const handleAadhaarUpload = async (file, field, isEdit = false) => {
+    if (!file) return;
+    const key = `${isEdit ? 'edit' : 'create'}_${field}`;
+    setUploadingAadhaar((prev) => ({ ...prev, [key]: true }));
+    try {
+      const res = await uploadMerchantMedia(file, 'kyc');
+      const url = res?.url || res?.secure_url || res?.file_url || '';
+      if (!url) throw new Error('Upload succeeded but no URL was returned.');
+      if (isEdit) {
+        setEditFormData((prev) => ({ ...prev, [field]: url }));
+      } else {
+        setFormData((prev) => ({ ...prev, [field]: url }));
+      }
+      showToast('Aadhaar photo uploaded successfully.');
+    } catch (err) {
+      showToast(`Upload failed: ${err.message || 'Could not upload image'}`);
+    } finally {
+      setUploadingAadhaar((prev) => ({ ...prev, [key]: false }));
+    }
+  };
 
   const handleImpersonateAccount = async (row) => {
     if (!row || !isUserAdmin) return;
@@ -115,6 +139,12 @@ export default function Users() {
     name: '',
     email: '',
     phone: '',
+    house_phone: '',
+    address: '',
+    place: '',
+    aadhar_number: '',
+    aadhar_front_url: '',
+    aadhar_back_url: '',
     role: 'FIELD_STAFF',
     staff_type: 'FIELD_CEO',
     states: [DEFAULT_STATE],
@@ -233,6 +263,12 @@ export default function Users() {
       name: formData.name,
       email: formData.email,
       phone: formData.phone,
+      house_phone: formData.house_phone?.trim() || null,
+      address: formData.address?.trim() || null,
+      place: formData.place?.trim() || null,
+      aadhar_number: formData.aadhar_number?.trim() || null,
+      aadhar_front_url: formData.aadhar_front_url || null,
+      aadhar_back_url: formData.aadhar_back_url || null,
       role: formData.role || 'FIELD_STAFF',
       staff_type: formData.staff_type || null,
       password: formData.password || 'Password123!',
@@ -266,6 +302,12 @@ export default function Users() {
         name: '',
         email: '',
         phone: '',
+        house_phone: '',
+        address: '',
+        place: '',
+        aadhar_number: '',
+        aadhar_front_url: '',
+        aadhar_back_url: '',
         role: 'FIELD_STAFF',
         staff_type: activeStaffType !== 'all' && activeStaffType !== 'UNASSIGNED' ? activeStaffType : 'FIELD_CEO',
         states: [DEFAULT_STATE],
@@ -367,6 +409,12 @@ export default function Users() {
       name: userRow.name || '',
       email: userRow.email || '',
       phone: userRow.phone && userRow.phone !== 'N/A' ? userRow.phone : '',
+      house_phone: userRow.house_phone || '',
+      address: userRow.address || '',
+      place: userRow.place || '',
+      aadhar_number: userRow.aadhar_number || '',
+      aadhar_front_url: userRow.aadhar_front_url || '',
+      aadhar_back_url: userRow.aadhar_back_url || '',
       states: resolvedStates,
       districts: resolvedDistricts,
       regions: resolvedRegions,
@@ -411,6 +459,12 @@ export default function Users() {
         name: editFormData.name.trim(),
         email: editFormData.email.trim(),
         phone: editFormData.phone.trim(),
+        house_phone: editFormData.house_phone?.trim() || null,
+        address: editFormData.address?.trim() || null,
+        place: editFormData.place?.trim() || null,
+        aadhar_number: editFormData.aadhar_number?.trim() || null,
+        aadhar_front_url: editFormData.aadhar_front_url || null,
+        aadhar_back_url: editFormData.aadhar_back_url || null,
         role: editFormData.role || 'FIELD_STAFF',
         staff_type: editFormData.staff_type || null,
         city: regionLabel,
@@ -428,6 +482,12 @@ export default function Users() {
         name: editFormData.name.trim(),
         email: editFormData.email.trim(),
         phone: editFormData.phone.trim(),
+        house_phone: editFormData.house_phone?.trim() || null,
+        address: editFormData.address?.trim() || null,
+        place: editFormData.place?.trim() || null,
+        aadhar_number: editFormData.aadhar_number?.trim() || null,
+        aadhar_front_url: editFormData.aadhar_front_url || null,
+        aadhar_back_url: editFormData.aadhar_back_url || null,
         role: editFormData.role === 'ADMIN' ? 'Admin' : editFormData.role === 'MERCHANT' ? 'Merchant' : 'Field Staff',
         staff_type: editFormData.staff_type || null,
         city: regionLabel,
@@ -665,44 +725,46 @@ export default function Users() {
             >
               <HiOutlineEye />
             </button>
-            <button
-              className="btn btn-outline btn-sm btn-icon"
-              title={`Edit ${row.name}`}
-              style={{ color: '#4F46E5', borderColor: '#C7D2FE' }}
-              onClick={() => handleOpenEditModal(row)}
-            >
-              <HiOutlinePencil />
-            </button>
-            <button
-              className="btn btn-outline btn-sm btn-icon"
-              title={`Impersonate ${row.name}`}
-              style={{
-                color: '#6D28D9',
-                borderColor: '#C4B5FD',
-                background: '#F5F3FF',
-              }}
-              onClick={() => handleImpersonateAccount(row)}
-            >
-              <HiOutlineLogin />
-            </button>
-            {isUserAdmin && (
-              <button
-                className="btn btn-outline btn-sm btn-icon"
-                title={row.status === 'active' ? 'Suspend Account' : 'Reactivate Account'}
-                style={{ color: row.status === 'active' ? 'var(--danger)' : '#10B981' }}
-                onClick={() => handleToggleSuspend(row)}
-              >
-                {row.status === 'active' ? <HiOutlineBan /> : <HiOutlineCheckCircle />}
-              </button>
+            {isSuperAdminUser && (
+              <>
+                <button
+                  className="btn btn-outline btn-sm btn-icon"
+                  title={`Edit ${row.name}`}
+                  style={{ color: '#4F46E5', borderColor: '#C7D2FE' }}
+                  onClick={() => handleOpenEditModal(row)}
+                >
+                  <HiOutlinePencil />
+                </button>
+                <button
+                  className="btn btn-outline btn-sm btn-icon"
+                  title={`Impersonate ${row.name}`}
+                  style={{
+                    color: '#6D28D9',
+                    borderColor: '#C4B5FD',
+                    background: '#F5F3FF',
+                  }}
+                  onClick={() => handleImpersonateAccount(row)}
+                >
+                  <HiOutlineLogin />
+                </button>
+                <button
+                  className="btn btn-outline btn-sm btn-icon"
+                  title={row.status === 'active' ? 'Suspend Account' : 'Reactivate Account'}
+                  style={{ color: row.status === 'active' ? 'var(--danger)' : '#10B981' }}
+                  onClick={() => handleToggleSuspend(row)}
+                >
+                  {row.status === 'active' ? <HiOutlineBan /> : <HiOutlineCheckCircle />}
+                </button>
+                <button
+                  className="btn btn-outline btn-sm btn-icon"
+                  title={`Delete ${row.name}`}
+                  style={{ color: '#EF4444', borderColor: '#FCA5A5' }}
+                  onClick={() => handleDeleteAccount(row)}
+                >
+                  <HiOutlineTrash />
+                </button>
+              </>
             )}
-            <button
-              className="btn btn-outline btn-sm btn-icon"
-              title={`Delete ${row.name}`}
-              style={{ color: '#EF4444', borderColor: '#FCA5A5' }}
-              onClick={() => handleDeleteAccount(row)}
-            >
-              <HiOutlineTrash />
-            </button>
           </div>
         );
       },
@@ -809,13 +871,15 @@ export default function Users() {
         >
           👥 Staff Accounts ({counts.staff})
         </button>
-        <button
-          className={`tab ${activeTab === 'permissions' ? 'active' : ''}`}
-          onClick={() => setActiveTab('permissions')}
-          style={{ background: activeTab === 'permissions' ? '#1E1B4B' : undefined, color: activeTab === 'permissions' ? '#A5B4FC' : undefined, fontWeight: 700 }}
-        >
-          ⚙️ Staff Permissions & Visibility Control
-        </button>
+        {isSuperAdminUser && (
+          <button
+            className={`tab ${activeTab === 'permissions' ? 'active' : ''}`}
+            onClick={() => setActiveTab('permissions')}
+            style={{ background: activeTab === 'permissions' ? '#1E1B4B' : undefined, color: activeTab === 'permissions' ? '#A5B4FC' : undefined, fontWeight: 700 }}
+          >
+            ⚙️ Staff Permissions & Visibility Control
+          </button>
+        )}
       </div>
 
       {/* Staff Type Classification Sections */}
@@ -1213,42 +1277,121 @@ export default function Users() {
                   </div>
                 </div>
 
-                {/* Access Role & Staff Type Classification */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 600 }}>Access Role *</label>
-                    <select
-                      className="form-input"
-                      value={formData.role}
-                      onChange={(e) => setFormData((prev) => ({ ...prev, role: e.target.value }))}
-                    >
-                      <option value="FIELD_STAFF">Field Staff (FIELD_STAFF)</option>
-                      <option value="ADMIN">Admin (ADMIN)</option>
-                      <option value="MERCHANT">Merchant (MERCHANT)</option>
-                    </select>
-                  </div>
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 600 }}>Staff Type *</label>
-                    <select
-                      className="form-input"
-                      value={formData.staff_type || ''}
-                      onChange={(e) => {
-                        const val = e.target.value;
+                {/* Access Role (includes all Staff Classifications in exact order) */}
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ fontWeight: 600 }}>Access Role *</label>
+                  <select
+                    className="form-input"
+                    value={formData.staff_type || (formData.role === 'MERCHANT' ? 'MERCHANT' : formData.role === 'ADMIN' ? 'ADMINISTRATOR' : '')}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === 'MERCHANT') {
+                        setFormData((prev) => ({ ...prev, role: 'MERCHANT', staff_type: null }));
+                      } else if (!val) {
+                        setFormData((prev) => ({ ...prev, role: 'FIELD_STAFF', staff_type: null }));
+                      } else {
                         const meta = STAFF_TYPES.find((t) => t.value === val);
                         setFormData((prev) => ({
                           ...prev,
-                          staff_type: val || null,
-                          role: meta?.defaultRole || prev.role,
+                          staff_type: val,
+                          role: meta?.defaultRole || 'FIELD_STAFF',
                         }));
-                      }}
-                    >
-                      <option value="">Unassigned (None)</option>
-                      {STAFF_TYPES.map((t) => (
-                        <option key={t.value} value={t.value}>
-                          {t.label}
-                        </option>
-                      ))}
-                    </select>
+                      }
+                    }}
+                  >
+                    {STAFF_TYPES.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                    <option value="">Unassigned (Field Staff)</option>
+                    <option value="MERCHANT">Merchant</option>
+                  </select>
+                </div>
+
+                {/* Optional Personal & Aadhaar KYC Details */}
+                <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B' }}>
+                    Personal &amp; Aadhaar KYC Details <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(Optional)</span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label" style={{ fontWeight: 600 }}>House Phone Number</label>
+                      <input
+                        type="tel"
+                        placeholder="+91 98471 00000"
+                        value={formData.house_phone}
+                        onChange={(e) => setFormData((prev) => ({ ...prev, house_phone: e.target.value }))}
+                        className="form-input"
+                      />
+                    </div>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label" style={{ fontWeight: 600 }}>Place</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Payyanur"
+                        value={formData.place}
+                        onChange={(e) => setFormData((prev) => ({ ...prev, place: e.target.value }))}
+                        className="form-input"
+                      />
+                    </div>
+                  </div>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ fontWeight: 600 }}>Address</label>
+                    <textarea
+                      rows={2}
+                      placeholder="House name, street, post office, pin code..."
+                      value={formData.address}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, address: e.target.value }))}
+                      className="form-input"
+                      style={{ resize: 'vertical' }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Number</label>
+                    <input
+                      type="text"
+                      placeholder="1234 5678 9012"
+                      value={formData.aadhar_number}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, aadhar_number: e.target.value }))}
+                      className="form-input"
+                    />
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Front Photo</label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleAadhaarUpload(e.target.files?.[0], 'aadhar_front_url', false)}
+                        className="form-input"
+                        style={{ padding: 6 }}
+                      />
+                      {uploadingAadhaar.create_aadhar_front_url && <span style={{ fontSize: 11, color: '#4F46E5' }}>Uploading...</span>}
+                      {formData.aadhar_front_url && (
+                        <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <img src={formData.aadhar_front_url} alt="Aadhaar Front" style={{ width: 64, height: 42, objectFit: 'cover', borderRadius: 6, border: '1px solid #CBD5E1' }} />
+                          <button type="button" onClick={() => setFormData((p) => ({ ...p, aadhar_front_url: '' }))} style={{ fontSize: 11, color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Remove</button>
+                        </div>
+                      )}
+                    </div>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Back Photo</label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleAadhaarUpload(e.target.files?.[0], 'aadhar_back_url', false)}
+                        className="form-input"
+                        style={{ padding: 6 }}
+                      />
+                      {uploadingAadhaar.create_aadhar_back_url && <span style={{ fontSize: 11, color: '#4F46E5' }}>Uploading...</span>}
+                      {formData.aadhar_back_url && (
+                        <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <img src={formData.aadhar_back_url} alt="Aadhaar Back" style={{ width: 64, height: 42, objectFit: 'cover', borderRadius: 6, border: '1px solid #CBD5E1' }} />
+                          <button type="button" onClick={() => setFormData((p) => ({ ...p, aadhar_back_url: '' }))} style={{ fontSize: 11, color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Remove</button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -1267,7 +1410,8 @@ export default function Users() {
                   }}
                 />
 
-                {/* Module Visibility for this staff */}
+                {/* Module Visibility for this staff (Super Admin only) */}
+                {isSuperAdminUser && (
                 <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0' }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1339,6 +1483,7 @@ export default function Users() {
                     })}
                   </div>
                 </div>
+                )}
 
                 {/* Password */}
                 <div className="form-group" style={{ margin: 0 }}>
@@ -1536,34 +1681,121 @@ export default function Users() {
                   </div>
                 </div>
 
-                {/* Access Role & Staff Type Classification */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 600 }}>Access Role *</label>
-                    <select
-                      className="form-input"
-                      value={editFormData.role || 'FIELD_STAFF'}
-                      onChange={(e) => setEditFormData((prev) => ({ ...prev, role: e.target.value }))}
-                    >
-                      <option value="FIELD_STAFF">Field Staff (FIELD_STAFF)</option>
-                      <option value="ADMIN">Admin (ADMIN)</option>
-                      <option value="MERCHANT">Merchant (MERCHANT)</option>
-                    </select>
+                {/* Access Role (includes all Staff Classifications in exact order) */}
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ fontWeight: 600 }}>Access Role *</label>
+                  <select
+                    className="form-input"
+                    value={editFormData.staff_type || (editFormData.role === 'MERCHANT' ? 'MERCHANT' : editFormData.role === 'ADMIN' ? 'ADMINISTRATOR' : '')}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === 'MERCHANT') {
+                        setEditFormData((prev) => ({ ...prev, role: 'MERCHANT', staff_type: '' }));
+                      } else if (!val) {
+                        setEditFormData((prev) => ({ ...prev, role: 'FIELD_STAFF', staff_type: '' }));
+                      } else {
+                        const meta = STAFF_TYPES.find((t) => t.value === val);
+                        setEditFormData((prev) => ({
+                          ...prev,
+                          staff_type: val,
+                          role: meta?.defaultRole || 'FIELD_STAFF',
+                        }));
+                      }
+                    }}
+                  >
+                    {STAFF_TYPES.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                    <option value="">Unassigned (Field Staff)</option>
+                    <option value="MERCHANT">Merchant</option>
+                  </select>
+                </div>
+
+                {/* Optional Personal & Aadhaar KYC Details */}
+                <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B' }}>
+                    Personal &amp; Aadhaar KYC Details <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(Optional)</span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label" style={{ fontWeight: 600 }}>House Phone Number</label>
+                      <input
+                        type="tel"
+                        placeholder="+91 98471 00000"
+                        value={editFormData.house_phone || ''}
+                        onChange={(e) => setEditFormData((prev) => ({ ...prev, house_phone: e.target.value }))}
+                        className="form-input"
+                      />
+                    </div>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label" style={{ fontWeight: 600 }}>Place</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Payyanur"
+                        value={editFormData.place || ''}
+                        onChange={(e) => setEditFormData((prev) => ({ ...prev, place: e.target.value }))}
+                        className="form-input"
+                      />
+                    </div>
                   </div>
                   <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 600 }}>Staff Type</label>
-                    <select
+                    <label className="form-label" style={{ fontWeight: 600 }}>Address</label>
+                    <textarea
+                      rows={2}
+                      placeholder="House name, street, post office, pin code..."
+                      value={editFormData.address || ''}
+                      onChange={(e) => setEditFormData((prev) => ({ ...prev, address: e.target.value }))}
                       className="form-input"
-                      value={editFormData.staff_type || ''}
-                      onChange={(e) => setEditFormData((prev) => ({ ...prev, staff_type: e.target.value || '' }))}
-                    >
-                      <option value="">Unassigned (None)</option>
-                      {STAFF_TYPES.map((t) => (
-                        <option key={t.value} value={t.value}>
-                          {t.label}
-                        </option>
-                      ))}
-                    </select>
+                      style={{ resize: 'vertical' }}
+                    />
+                  </div>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Number</label>
+                    <input
+                      type="text"
+                      placeholder="1234 5678 9012"
+                      value={editFormData.aadhar_number || ''}
+                      onChange={(e) => setEditFormData((prev) => ({ ...prev, aadhar_number: e.target.value }))}
+                      className="form-input"
+                    />
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Front Photo</label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleAadhaarUpload(e.target.files?.[0], 'aadhar_front_url', true)}
+                        className="form-input"
+                        style={{ padding: 6 }}
+                      />
+                      {uploadingAadhaar.edit_aadhar_front_url && <span style={{ fontSize: 11, color: '#4F46E5' }}>Uploading...</span>}
+                      {editFormData.aadhar_front_url && (
+                        <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <img src={editFormData.aadhar_front_url} alt="Aadhaar Front" style={{ width: 64, height: 42, objectFit: 'cover', borderRadius: 6, border: '1px solid #CBD5E1' }} />
+                          <button type="button" onClick={() => setEditFormData((p) => ({ ...p, aadhar_front_url: '' }))} style={{ fontSize: 11, color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Remove</button>
+                        </div>
+                      )}
+                    </div>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Back Photo</label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleAadhaarUpload(e.target.files?.[0], 'aadhar_back_url', true)}
+                        className="form-input"
+                        style={{ padding: 6 }}
+                      />
+                      {uploadingAadhaar.edit_aadhar_back_url && <span style={{ fontSize: 11, color: '#4F46E5' }}>Uploading...</span>}
+                      {editFormData.aadhar_back_url && (
+                        <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <img src={editFormData.aadhar_back_url} alt="Aadhaar Back" style={{ width: 64, height: 42, objectFit: 'cover', borderRadius: 6, border: '1px solid #CBD5E1' }} />
+                          <button type="button" onClick={() => setEditFormData((p) => ({ ...p, aadhar_back_url: '' }))} style={{ fontSize: 11, color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Remove</button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -1582,7 +1814,8 @@ export default function Users() {
                   }}
                 />
 
-                {/* Module Access Overrides */}
+                {/* Module Access Overrides (Super Admin only) */}
+                {isSuperAdminUser && (
                 <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0' }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1653,6 +1886,7 @@ export default function Users() {
                     })}
                   </div>
                 </div>
+                )}
 
                 {/* Account Status Selection */}
                 <div className="form-group" style={{ margin: 0 }}>
@@ -1789,7 +2023,45 @@ export default function Users() {
                   <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Phone</div>
                   <div style={{ fontWeight: 700, color: '#0f172a', marginTop: 3 }}>{detailUser.phone || 'N/A'}</div>
                 </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>House Phone</div>
+                  <div style={{ fontWeight: 700, color: '#0f172a', marginTop: 3 }}>{detailUser.house_phone || 'N/A'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Place</div>
+                  <div style={{ fontWeight: 700, color: '#0f172a', marginTop: 3 }}>{detailUser.place || 'N/A'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Aadhaar Number</div>
+                  <div style={{ fontWeight: 700, color: '#0f172a', marginTop: 3 }}>{detailUser.aadhar_number || 'N/A'}</div>
+                </div>
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Address</div>
+                  <div style={{ fontWeight: 600, color: '#0f172a', marginTop: 3 }}>{detailUser.address || 'N/A'}</div>
+                </div>
               </div>
+
+              {(detailUser.aadhar_front_url || detailUser.aadhar_back_url) && (
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: '#1e293b', marginBottom: 8 }}>
+                    Aadhaar KYC Photos
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    {detailUser.aadhar_front_url && (
+                      <a href={detailUser.aadhar_front_url} target="_blank" rel="noreferrer" style={{ display: 'block', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden', background: '#f8fafc', textDecoration: 'none' }}>
+                        <img src={detailUser.aadhar_front_url} alt="Aadhaar Front" style={{ width: '100%', height: 120, objectFit: 'cover', display: 'block' }} />
+                        <div style={{ padding: '6px 10px', fontSize: 11, fontWeight: 700, color: '#334155' }}>Aadhaar Front</div>
+                      </a>
+                    )}
+                    {detailUser.aadhar_back_url && (
+                      <a href={detailUser.aadhar_back_url} target="_blank" rel="noreferrer" style={{ display: 'block', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden', background: '#f8fafc', textDecoration: 'none' }}>
+                        <img src={detailUser.aadhar_back_url} alt="Aadhaar Back" style={{ width: '100%', height: 120, objectFit: 'cover', display: 'block' }} />
+                        <div style={{ padding: '6px 10px', fontSize: 11, fontWeight: 700, color: '#334155' }}>Aadhaar Back</div>
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <div style={{ fontSize: 12, fontWeight: 800, color: '#1e293b', marginBottom: 8 }}>

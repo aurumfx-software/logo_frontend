@@ -24,13 +24,13 @@ export function getAuthHeaders(customHeaders = {}) {
  * @param {Object} payload - { name, email, phone, role, password, city }
  */
 export const STAFF_TYPES = [
-  { value: 'FIELD_CEO', label: 'Field CEO', defaultRole: 'FIELD_STAFF' },
-  { value: 'ACCOUNTANT', label: 'Accountant', defaultRole: 'FIELD_STAFF' },
+  { value: 'FIELD_CEO', label: 'CEO', defaultRole: 'FIELD_STAFF' },
   { value: 'HEAD_OFFICE_MANAGER', label: 'HO Manager', defaultRole: 'FIELD_STAFF' },
+  { value: 'ADMINISTRATOR', label: 'Admin', defaultRole: 'ADMIN' },
+  { value: 'ACCOUNTANT', label: 'Accountant', defaultRole: 'FIELD_STAFF' },
+  { value: 'AREA_MANAGER', label: 'Area Manager', defaultRole: 'FIELD_STAFF' },
   { value: 'MERCHANT_STAFF', label: 'Merchant Staff', defaultRole: 'FIELD_STAFF' },
   { value: 'CUSTOMER_FIELD_STAFF', label: 'Field Staff Customer', defaultRole: 'FIELD_STAFF' },
-  { value: 'AREA_MANAGER', label: 'Area Manager', defaultRole: 'FIELD_STAFF' },
-  { value: 'ADMINISTRATOR', label: 'Admin', defaultRole: 'ADMIN' },
   { value: 'DATA_ENTRY', label: 'Data Entry', defaultRole: 'FIELD_STAFF' },
   { value: 'TELE_CALLER', label: 'Tele Caller', defaultRole: 'FIELD_STAFF' },
 ];
@@ -41,7 +41,7 @@ export function getStaffTypeLabel(value) {
   return match ? match.label : value;
 }
 
-export async function createAdminOrStaffAccount({ name, email, phone, role, staff_type, password, city, district, regions, module_access, moduleAccess, address }) {
+export async function createAdminOrStaffAccount({ name, email, phone, house_phone, address, place, aadhar_number, aadhar_front_url, aadhar_back_url, role, staff_type, password, city, district, regions, module_access, moduleAccess }) {
   const rawRole = String(role || '').toUpperCase().trim();
   const roleCode =
     rawRole === 'ADMIN'
@@ -67,6 +67,12 @@ export async function createAdminOrStaffAccount({ name, email, phone, role, staf
     role: roleCode,
     staff_type: staff_type || null,
     is_staff: isStaff,
+    house_phone: house_phone ? house_phone.trim() : null,
+    address: address ? address.trim() : null,
+    place: place ? place.trim() : null,
+    aadhar_number: aadhar_number ? aadhar_number.trim() : null,
+    aadhar_front_url: aadhar_front_url || null,
+    aadhar_back_url: aadhar_back_url || null,
     district: district || city || 'Kannur',
     city: city || 'Payyanur',
     regions: Array.isArray(regions) ? regions : [city || 'Payyanur North'],
@@ -258,6 +264,12 @@ export async function fetchUsersList(filters = {}) {
       name,
       email: u.email || 'N/A',
       phone: u.phone || u.phone_number || u.mobile || 'N/A',
+      house_phone: u.house_phone || '',
+      address: u.address || '',
+      place: u.place || '',
+      aadhar_number: u.aadhar_number || '',
+      aadhar_front_url: u.aadhar_front_url || '',
+      aadhar_back_url: u.aadhar_back_url || '',
       district: u.district || '',
       city:
         u.city ||
@@ -355,6 +367,12 @@ export async function updateAdminOrStaffAccount(userId, updatedData) {
         })()
       : undefined,
     ...(updatedData.staff_type !== undefined ? { staff_type: updatedData.staff_type || null } : {}),
+    ...(updatedData.house_phone !== undefined ? { house_phone: updatedData.house_phone ? updatedData.house_phone.trim() : null } : {}),
+    ...(updatedData.address !== undefined ? { address: updatedData.address ? updatedData.address.trim() : null } : {}),
+    ...(updatedData.place !== undefined ? { place: updatedData.place ? updatedData.place.trim() : null } : {}),
+    ...(updatedData.aadhar_number !== undefined ? { aadhar_number: updatedData.aadhar_number ? updatedData.aadhar_number.trim() : null } : {}),
+    ...(updatedData.aadhar_front_url !== undefined ? { aadhar_front_url: updatedData.aadhar_front_url || null } : {}),
+    ...(updatedData.aadhar_back_url !== undefined ? { aadhar_back_url: updatedData.aadhar_back_url || null } : {}),
     status: updatedData.status || undefined,
     ...(resolvedModuleAccess ? { module_access: resolvedModuleAccess } : {}),
   };
