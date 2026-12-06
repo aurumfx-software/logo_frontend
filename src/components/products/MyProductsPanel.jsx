@@ -13,8 +13,9 @@ import {
 import { useNavigate } from 'react-router-dom';
 import {
   updateCustomerProduct,
-  addStockToProduct,
   deleteCustomerProduct,
+  updateEcommerceProduct,
+  deleteEcommerceProduct,
 } from '../../api/productApi';
 import CustomerAddProductModal from './CustomerAddProductModal';
 
@@ -25,6 +26,8 @@ export default function MyProductsPanel({
   onReload,
   setNoticeMsg,
   setErrorMsg,
+  ecommerceMode = false,
+  title = 'My Products',
 }) {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
@@ -84,7 +87,8 @@ export default function MyProductsPanel({
     setActionLoadingId(product.id);
     setErrorMsg('');
     try {
-      const updated = await updateCustomerProduct(product.id, {
+      const updateFn = ecommerceMode ? updateEcommerceProduct : updateCustomerProduct;
+      const updated = await updateFn(product.id, {
         stock_quantity: newQty,
         stock_status: newStatus,
       });
@@ -112,7 +116,8 @@ export default function MyProductsPanel({
     setActionLoadingId(product.id);
     setErrorMsg('');
     try {
-      const updated = await updateCustomerProduct(product.id, {
+      const updateFn = ecommerceMode ? updateEcommerceProduct : updateCustomerProduct;
+      const updated = await updateFn(product.id, {
         stock_status: newStatus,
         stock_quantity: newQty,
       });
@@ -143,7 +148,8 @@ export default function MyProductsPanel({
     setActionLoadingId(product.id);
     setErrorMsg('');
     try {
-      const updated = await updateCustomerProduct(product.id, { is_active: !product.is_active });
+      const updateFn = ecommerceMode ? updateEcommerceProduct : updateCustomerProduct;
+      const updated = await updateFn(product.id, { is_active: !product.is_active });
       syncProductInList(updated);
       setNoticeMsg(`"${product.name}" is now ${updated.is_active ? 'Live' : 'Hidden'}.`);
     } catch (err) {
@@ -158,7 +164,8 @@ export default function MyProductsPanel({
     setActionLoadingId(product.id);
     setErrorMsg('');
     try {
-      await deleteCustomerProduct(product.id);
+      const deleteFn = ecommerceMode ? deleteEcommerceProduct : deleteCustomerProduct;
+      await deleteFn(product.id);
       setProducts((prev) => prev.filter((item) => String(item.id) !== String(product.id)));
       setNoticeMsg(`"${product.name}" deleted.`);
     } catch (err) {
@@ -173,8 +180,13 @@ export default function MyProductsPanel({
       {/* Header Row */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 19, fontWeight: 900, color: '#0f172a' }}>
-            My Products ({products.length})
+          <h2 style={{ margin: 0, fontSize: 19, fontWeight: 900, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span>{title} ({products.length})</span>
+            {ecommerceMode && (
+              <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#DCFCE7', color: '#15803D' }}>
+                UNLIMITED LISTINGS
+              </span>
+            )}
           </h2>
           <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#64748b' }}>
             Manage listed items, live stock units, pricing, highlights & visibility
@@ -366,6 +378,20 @@ export default function MyProductsPanel({
                       <span style={{ fontSize: 11, fontWeight: 700, color: '#475569', background: '#f1f5f9', padding: '2px 8px', borderRadius: 6 }}>
                         {p.ordersCount || 0} Orders
                       </span>
+                      {(() => {
+                        const ap = String(p.approval_status || 'PENDING').toUpperCase();
+                        const stMap = {
+                          APPROVED: { label: 'Approved · Live', bg: '#DCFCE7', color: '#15803D' },
+                          PENDING: { label: 'Pending Admin Approval', bg: '#FEF3C7', color: '#B45309' },
+                          DENIED: { label: 'Denied', bg: '#FEE2E2', color: '#B91C1C' },
+                        };
+                        const meta = stMap[ap] || { label: ap, bg: '#F1F5F9', color: '#475569' };
+                        return (
+                          <span style={{ fontSize: 10.5, fontWeight: 800, color: meta.color, background: meta.bg, padding: '2px 8px', borderRadius: 6 }}>
+                            {meta.label}
+                          </span>
+                        );
+                      })()}
                       {Array.isArray(p.sub_products) && p.sub_products.length > 1 && (
                         <span style={{ fontSize: 11, fontWeight: 800, color: '#4338ca', background: '#eef2ff', padding: '2px 8px', borderRadius: 6 }}>
                           {p.sub_products.length - 1} Sub-Product{p.sub_products.length - 1 === 1 ? '' : 's'}
@@ -551,6 +577,7 @@ export default function MyProductsPanel({
       <CustomerAddProductModal
         isOpen={isCreateOpen || Boolean(editingProduct)}
         initialProduct={editingProduct}
+        ecommerceMode={ecommerceMode}
         onClose={() => {
           setIsCreateOpen(false);
           setEditingProduct(null);

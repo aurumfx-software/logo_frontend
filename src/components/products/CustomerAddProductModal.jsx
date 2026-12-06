@@ -14,7 +14,15 @@ import {
   HiChevronUp,
 } from 'react-icons/hi';
 import { FaWhatsapp } from 'react-icons/fa';
-import { createCustomerProduct, updateCustomerProduct, deleteCustomerProduct } from '../../api/productApi';
+import {
+  createCustomerProduct,
+  updateCustomerProduct,
+  deleteCustomerProduct,
+  createEcommerceProduct,
+  updateEcommerceProduct,
+  deleteEcommerceProduct,
+  fetchEcommerceCategories,
+} from '../../api/productApi';
 import { getAccessToken } from '../../api/apiClient';
 import { isCustomerAuthenticated, fetchCustomerProfile, getCustomerToken } from '../../api/customerApi';
 import { uploadMerchantMedia } from '../../api/merchantApi';
@@ -69,6 +77,7 @@ export default function CustomerAddProductModal({
   onSubscriptionActivated,
   initialProduct = null,
   embedded = false,
+  ecommerceMode = false,
 }) {
   const isEditing = Boolean(initialProduct?.id);
   const hasAuthSession =
@@ -78,7 +87,11 @@ export default function CustomerAddProductModal({
         customerUser &&
         (customerUser.id || customerUser.user_id || customerUser.email || customerUser.phone)
     );
-  const canSell = hasAuthSession && hasActiveSellerSubscription(customerUser);
+  const canSell =
+    hasAuthSession &&
+    (ecommerceMode ||
+      Boolean(customerUser?.ecommerce_access?.can_manage_products) ||
+      hasActiveSellerSubscription(customerUser));
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState('Kerala Kasavu Sarees');
@@ -228,14 +241,28 @@ export default function CustomerAddProductModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    fetchCategoriesList()
-      .then((cats) => {
-        if (Array.isArray(cats) && cats.length > 0) {
-          setAllCategories(cats);
-        }
-      })
-      .catch(() => {});
-  }, [isOpen]);
+    if (ecommerceMode) {
+      fetchEcommerceCategories()
+        .then((cats) => {
+          if (Array.isArray(cats) && cats.length > 0) {
+            setAllCategories(cats);
+            return;
+          }
+          return fetchCategoriesList().then((fallback) => {
+            if (Array.isArray(fallback) && fallback.length > 0) setAllCategories(fallback);
+          });
+        })
+        .catch(() => {});
+    } else {
+      fetchCategoriesList()
+        .then((cats) => {
+          if (Array.isArray(cats) && cats.length > 0) {
+            setAllCategories(cats);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [isOpen, ecommerceMode]);
 
   useEffect(() => {
     return () => {
@@ -591,12 +618,16 @@ export default function CustomerAddProductModal({
         seller_whatsapp: cleanPhone || null,
       };
 
+      const createFn = ecommerceMode ? createEcommerceProduct : createCustomerProduct;
+      const updateFn = ecommerceMode ? updateEcommerceProduct : updateCustomerProduct;
+      const deleteFn = ecommerceMode ? deleteEcommerceProduct : deleteCustomerProduct;
+
       const res = isEditing
-        ? await updateCustomerProduct(initialProduct.id, payload)
-        : await createCustomerProduct(payload);
+        ? await updateFn(initialProduct.id, payload)
+        : await createFn(payload);
 
       for (const delId of removedSubProductIds) {
-        await deleteCustomerProduct(delId).catch(() => null);
+        await deleteFn(delId).catch(() => null);
       }
 
       const parentId = Number(
@@ -606,12 +637,12 @@ export default function CustomerAddProductModal({
         for (const spItem of subPayloads) {
           const { _existingId, ...spPayload } = spItem;
           if (_existingId) {
-            await updateCustomerProduct(_existingId, {
+            await updateFn(_existingId, {
               ...spPayload,
               parent_product_id: parentId,
             });
           } else {
-            await createCustomerProduct({
+            await createFn({
               ...spPayload,
               parent_product_id: parentId,
             });

@@ -16,6 +16,9 @@ import {
   fetchSellerAnalytics,
   dispatchSellerOrder,
   updateSellerOrderStatus,
+  fetchEcommerceSellerAnalytics,
+  dispatchEcommerceOrder,
+  updateEcommerceOrderStatus,
   formatMediaUrl,
 } from '../../api/productApi';
 
@@ -96,6 +99,7 @@ export default function SellerOrdersPanel({
   onReload,
   setNoticeMsg,
   setErrorMsg,
+  ecommerceMode = false,
 }) {
   const [analyticsPeriod, setAnalyticsPeriod] = useState('all');
   const [serverAnalytics, setServerAnalytics] = useState(null);
@@ -120,7 +124,8 @@ export default function SellerOrdersPanel({
   const [cancelling, setCancelling] = useState(false);
 
   const loadAnalytics = async (period = analyticsPeriod) => {
-    const data = await fetchSellerAnalytics(period);
+    const fn = ecommerceMode ? fetchEcommerceSellerAnalytics : fetchSellerAnalytics;
+    const data = await fn(period);
     if (data) setServerAnalytics(data);
   };
 
@@ -270,7 +275,8 @@ export default function SellerOrdersPanel({
   const handleStatusChange = async (orderId, nextStatus, notes = '') => {
     setErrorMsg('');
     try {
-      const updated = await updateSellerOrderStatus(orderId, nextStatus, notes, notes);
+      const fn = ecommerceMode ? updateEcommerceOrderStatus : updateSellerOrderStatus;
+      const updated = await fn(orderId, nextStatus, notes, notes);
       setSellerOrders((prev) =>
         prev.map((o) => (o.id === orderId ? { ...o, ...(updated || {}), status: nextStatus } : o))
       );
@@ -299,7 +305,8 @@ export default function SellerOrdersPanel({
     setDispatching(true);
     setErrorMsg('');
     try {
-      const updated = await dispatchSellerOrder(dispatchModalOrder.id, {
+      const fn = ecommerceMode ? dispatchEcommerceOrder : dispatchSellerOrder;
+      const updated = await fn(dispatchModalOrder.id, {
         courier_partner: dispatchForm.courier_partner.trim() || COURIER_PARTNERS[0].name,
         tracking_number: dispatchForm.tracking_number.trim(),
         tracking_url: dispatchForm.tracking_url.trim() || undefined,

@@ -57,6 +57,9 @@ import {
   getBuyerOrders,
   fetchMyProducts,
   fetchMyOrders,
+  fetchEcommerceAccess,
+  fetchEcommerceProducts,
+  fetchEcommerceOrders,
 } from '../api/productApi';
 import {
   getStoredSliderIntervalSec,
@@ -68,6 +71,7 @@ import {
   fetchAdminSubscriptionPackages,
   fetchMyActiveSubscriptions,
   hasActiveSellerSubscription,
+  hasMerchantEcommerceAccess,
   startCustomerRazorpaySubscription,
   fetchSubscriptionUpgradeQuote,
   cancelMySubscription,
@@ -377,11 +381,15 @@ export default function MerchantPortal() {
   const [planActionModal, setPlanActionModal] = useState(null); // null | 'upgrade' | 'renew'
   const [upgradeQuotes, setUpgradeQuotes] = useState({});
 
-  // Merchant Product Selling State (Exact Customer Dashboard Parity)
+  // Merchant Product Selling & Shop Sell State
   const [ordersSubTab, setOrdersSubTab] = useState('seller');
   const [buyerOrders, setBuyerOrders] = useState([]);
   const [sellerOrders, setSellerOrders] = useState([]);
   const [myProducts, setMyProducts] = useState([]);
+  const [ecommerceAccess, setEcommerceAccess] = useState(null);
+  const [shopSellSubTab, setShopSellSubTab] = useState('products'); // 'products' | 'add' | 'orders' | 'dispatched'
+  const [shopSellProducts, setShopSellProducts] = useState([]);
+  const [shopSellOrders, setShopSellOrders] = useState([]);
   const [loadingSellerPanel, setLoadingSellerPanel] = useState(false);
 
   // Complaints & Grievance State
@@ -559,12 +567,12 @@ export default function MerchantPortal() {
   };
 
   const loadMerchantSellerData = async (panel = activePanel) => {
-    if (!['seller-orders', 'dispatched', 'my-products', 'sell-ad', 'subscriptions'].includes(panel)) {
+    if (!['seller-orders', 'dispatched', 'my-products', 'sell-ad', 'shop-sell', 'subscriptions'].includes(panel)) {
       return;
     }
     setLoadingSellerPanel(true);
     try {
-      const [meUserRes, userSubRes] = await Promise.all([
+      const [meUserRes, userSubRes, ecomAccessRes] = await Promise.all([
         (() => {
           const liveTok = getAccessToken() || getMerchantToken();
           if (!liveTok) return null;
@@ -579,6 +587,7 @@ export default function MerchantPortal() {
             .catch(() => null);
         })(),
         fetchMyActiveSubscriptions('USER').catch(() => null),
+        fetchEcommerceAccess().catch(() => null),
       ]);
       if (meUserRes && typeof meUserRes === 'object') {
         const merged = { ...(user || {}), ...meUserRes };
@@ -586,8 +595,18 @@ export default function MerchantPortal() {
         if (updateUser) updateUser(merged);
       }
       if (userSubRes) setUserSubData(userSubRes);
+      if (ecomAccessRes) setEcommerceAccess(ecomAccessRes);
 
-      if (panel === 'seller-orders' || panel === 'dispatched') {
+      if (panel === 'shop-sell') {
+        const [eProds, eOrders, bOrders] = await Promise.all([
+          fetchEcommerceProducts().catch(() => []),
+          fetchEcommerceOrders().catch(() => []),
+          getBuyerOrders().catch(() => []),
+        ]);
+        setShopSellProducts(Array.isArray(eProds) ? eProds : []);
+        setShopSellOrders(Array.isArray(eOrders) ? eOrders : []);
+        setBuyerOrders(Array.isArray(bOrders) ? bOrders : []);
+      } else if (panel === 'seller-orders' || panel === 'dispatched') {
         const [sOrders, bOrders] = await Promise.all([
           fetchMyOrders().catch(() => []),
           getBuyerOrders().catch(() => []),
@@ -1443,11 +1462,17 @@ export default function MerchantPortal() {
   const hasActiveMerchantSub = MERCHANT_PERMISSION_ITEMS.some((item) => Boolean(merchantGrants[item.key]));
   const isSellerSubscribed =
     Boolean(merchantGrants.merchant_product_section) ||
+    Boolean(merchantGrants.merchant_ecommerce_storefront) ||
     Boolean(userSubData?.can_sell_products) ||
     Boolean(activeSubData?.can_sell_products);
+  const isMerchantEcomEnabled =
+    hasMerchantEcommerceAccess(activeSubData, selectedShop) ||
+    Boolean(merchantGrants.merchant_ecommerce_storefront) ||
+    Boolean(ecommerceAccess?.storefront_enabled);
   const sellerUserContext = sellerAccountUser
     ? {
         ...sellerAccountUser,
+        ecommerce_access: ecommerceAccess,
         name:
           formData.business_name ||
           sellerAccountUser.name ||
@@ -1670,6 +1695,9 @@ export default function MerchantPortal() {
   const productUnlockPkg = merchantFeaturePackages.find((p) =>
     getUnlockedPermissionItems(p).some((item) => item.key === 'merchant_product_section')
   );
+  const shopSellUnlockPkg = merchantFeaturePackages.find((p) =>
+    getUnlockedPermissionItems(p).some((item) => item.key === 'merchant_ecommerce_storefront')
+  );
 
   const filteredComplaints = complaints.filter((c) => {
     if (complaintFilter === 'all') return true;
@@ -1784,6 +1812,150 @@ export default function MerchantPortal() {
 
       {/* Active Workspace Panel */}
       <div style={cardStyle}>
+        {activePanel === 'shop-sell' && (
+          !isMerchantEcomEnabled ? (
+            <div style={{ textAlign: 'center', padding: '44px 24px', background: '#f8fafc', borderRadius: 16, border: '1.5px dashed #cbd5e1' }}>
+              <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#fef3c7', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px' }}>
+                <HiOutlineLockClosed size={26} />
+              </div>
+              <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
+                Shop Sell Requires an E-commerce Storefront Plan
+              </h3>
+              <p style={{ margin: '0 auto 20px', maxWidth: 480, fontSize: 13.5, color: '#475569', lineHeight: 1.6 }}>
+                Subscribe to a Merchant Plan with <strong>E-commerce Storefront</strong> enabled to sell unlimited shop products, manage orders, and show the <strong>Our Products</strong> button on your public store page.
+              </p>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+                {shopSellUnlockPkg && (() => {
+                  const uState = getPlanActionState(shopSellUnlockPkg, activeMerchantSubs, merchantFeaturePackages);
+                  if (uState.isBlockedByActivePlan) return null;
+                  return (
+                    <button
+                      type="button"
+                      disabled={Boolean(subscribingId)}
+                      onClick={() => handleSubscribePlan(shopSellUnlockPkg, { upgrade: uState.canUpgrade })}
+                      style={{
+                        background: '#2563eb',
+                        color: '#fff',
+                        border: 'none',
+                        borderRadius: 10,
+                        padding: '11px 22px',
+                        fontSize: 13.5,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {uState.canUpgrade ? `Upgrade to ${shopSellUnlockPkg.name}` : `Subscribe ${shopSellUnlockPkg.name} (₹${Number(shopSellUnlockPkg.price || 0)})`}
+                    </button>
+                  );
+                })()}
+                <button
+                  type="button"
+                  onClick={() => setTab('subscriptions')}
+                  style={{
+                    background: '#fff',
+                    color: '#1e293b',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: 10,
+                    padding: '11px 20px',
+                    fontSize: 13.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  View Merchant Plans
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 18, paddingBottom: 14, borderBottom: '1px solid #e2e8f0' }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span>Shop Sell — Storefront E-Commerce</span>
+                    <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 10px', borderRadius: 999, background: '#DCFCE7', color: '#15803D' }}>
+                      UNLIMITED
+                    </span>
+                  </h2>
+                  <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748b' }}>
+                    Approved products automatically appear under "Our Products" on your public Merchant page.
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {[
+                    { key: 'products', label: `My Shop Products (${shopSellProducts.length})` },
+                    { key: 'add', label: '+ Add Product' },
+                    { key: 'orders', label: `Orders (${shopSellOrders.length})` },
+                    { key: 'dispatched', label: 'Dispatched' },
+                  ].map((st) => (
+                    <button
+                      key={st.key}
+                      type="button"
+                      onClick={() => setShopSellSubTab(st.key)}
+                      style={{
+                        padding: '8px 14px',
+                        borderRadius: 10,
+                        border: shopSellSubTab === st.key ? 'none' : '1px solid #cbd5e1',
+                        background: shopSellSubTab === st.key ? '#2563eb' : '#f8fafc',
+                        color: shopSellSubTab === st.key ? '#fff' : '#334155',
+                        fontSize: 12.5,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {shopSellSubTab === 'add' ? (
+                <CustomerAddProductModal
+                  isOpen={true}
+                  embedded={true}
+                  ecommerceMode={true}
+                  onClose={() => setShopSellSubTab('products')}
+                  customerUser={sellerUserContext}
+                  onProductCreated={() => {
+                    showNotice('Shop product submitted! It will go live in Our Products after Admin approval.');
+                    loadMerchantSellerData('shop-sell');
+                    setShopSellSubTab('products');
+                  }}
+                />
+              ) : shopSellSubTab === 'orders' || shopSellSubTab === 'dispatched' ? (
+                <SellerOrdersPanel
+                  mode={shopSellSubTab === 'dispatched' ? 'dispatched' : 'orders'}
+                  ecommerceMode={true}
+                  sellerOrders={shopSellOrders}
+                  setSellerOrders={setShopSellOrders}
+                  buyerOrders={buyerOrders}
+                  ordersSubTab={ordersSubTab}
+                  setOrdersSubTab={setOrdersSubTab}
+                  isSellerSubscribed={true}
+                  navigate={navigate}
+                  onReload={() => loadMerchantSellerData('shop-sell')}
+                  setNoticeMsg={showNotice}
+                  setErrorMsg={setErrorMsg}
+                />
+              ) : loadingSellerPanel && shopSellProducts.length === 0 ? (
+                <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}>
+                  <CircularSpinner />
+                </div>
+              ) : (
+                <MyProductsPanel
+                  title="Shop Sell Products"
+                  ecommerceMode={true}
+                  products={shopSellProducts}
+                  setProducts={setShopSellProducts}
+                  customerUser={sellerUserContext}
+                  onReload={() => loadMerchantSellerData('shop-sell')}
+                  setNoticeMsg={showNotice}
+                  setErrorMsg={setErrorMsg}
+                />
+              )}
+            </div>
+          )
+        )}
+
         {(activePanel === 'seller-orders' || activePanel === 'dispatched') && (
           loadingSellerPanel && sellerOrders.length === 0 && isSellerSubscribed ? (
             <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}>

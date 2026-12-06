@@ -238,6 +238,14 @@ export function normalizeProduct(p) {
     seller_phone: p.seller_phone || '',
     sellerWhatsapp: p.seller_whatsapp || p.seller_phone || '',
     seller_whatsapp: p.seller_whatsapp || p.seller_phone || '',
+    sellerAvatar: formatMediaUrl(p.seller_avatar || p.sellerAvatar || ''),
+    seller_avatar: formatMediaUrl(p.seller_avatar || p.sellerAvatar || ''),
+    sellerType: p.seller_type || p.sellerType || null,
+    seller_type: p.seller_type || p.sellerType || null,
+    merchantId: p.merchant_id ?? p.merchantId ?? null,
+    merchant_id: p.merchant_id ?? p.merchantId ?? null,
+    sellerStorefrontEnabled: Boolean(p.seller_storefront_enabled ?? p.sellerStorefrontEnabled),
+    seller_storefront_enabled: Boolean(p.seller_storefront_enabled ?? p.sellerStorefrontEnabled),
     ordersCount: Number(p.orders_count ?? p.ordersCount ?? 0),
     orders_count: Number(p.orders_count ?? p.ordersCount ?? 0),
     viewsCount: Number(p.views_count ?? 0),
@@ -1385,4 +1393,213 @@ export async function updateSellerProductLimit(maxProducts) {
     throw new Error(data.detail || data.message || 'Failed to update product limit');
   }
   return data;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 🛍️ E-COMMERCE SELLER & STOREFRONT APIs (Unlimited Customer & Merchant Shops)
+// ═════════════════════════════════════════════════════════════════════════════
+
+export async function fetchEcommerceAccess() {
+  if (!_isActorAuthenticated()) {
+    return {
+      can_manage_products: false,
+      e_commerce_subscription_active: false,
+      storefront_enabled: false,
+    };
+  }
+  const res = await apiFetch('/api/v1/ecommerce/access', {
+    method: 'GET',
+    headers: _getActorHeaders(),
+  });
+  if (!res.ok) {
+    return {
+      can_manage_products: false,
+      e_commerce_subscription_active: false,
+      storefront_enabled: false,
+    };
+  }
+  return await res.json();
+}
+
+export async function fetchEcommerceCategories() {
+  const res = await apiFetch('/api/v1/ecommerce/products/categories', { method: 'GET' });
+  if (!res.ok) return [];
+  const data = await res.json().catch(() => []);
+  return Array.isArray(data) ? data : [];
+}
+
+export async function fetchEcommerceSellerLimit() {
+  const res = await apiFetch('/api/v1/ecommerce/seller-limit', {
+    method: 'GET',
+    headers: _getOptionalCustomerHeaders(),
+  });
+  if (!res.ok) {
+    return { max_products_per_seller: 0, current_count: 0, is_unlimited: true };
+  }
+  const data = await res.json().catch(() => ({}));
+  return {
+    max_products_per_seller: Number(data.max_products_per_seller || 0),
+    current_count: Number(data.current_count || 0),
+    is_unlimited: Boolean(data.is_unlimited || Number(data.max_products_per_seller || 0) === 0),
+  };
+}
+
+export async function fetchEcommerceProducts() {
+  if (!_isActorAuthenticated()) return [];
+  const res = await apiFetch('/api/v1/ecommerce/products', {
+    method: 'GET',
+    headers: _getActorHeaders(),
+  });
+  if (!res.ok) throw new Error('Failed to fetch your products');
+  const data = await res.json();
+  const list = Array.isArray(data) ? data : data?.products || data?.items || [];
+  return list.map(normalizeProduct).filter((p) => !p.parent_product_id);
+}
+
+export async function createEcommerceProduct(productData) {
+  if (!_isActorAuthenticated()) {
+    throw new Error('Please sign in first to create products.');
+  }
+  const res = await apiFetch('/api/v1/ecommerce/products', {
+    method: 'POST',
+    headers: _getActorHeaders(),
+    body: JSON.stringify(productData),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    let msg = 'Failed to publish product';
+    if (Array.isArray(data.detail)) {
+      msg = data.detail.map((e) => (typeof e === 'object' ? `${e.loc?.slice(-1)[0] || 'Field'}: ${e.msg}` : String(e))).join(', ');
+    } else if (typeof data.detail === 'string') {
+      msg = data.detail;
+    } else if (data.message) {
+      msg = data.message;
+    }
+    throw new Error(msg);
+  }
+  return normalizeProduct(data?.data || data?.product || data);
+}
+
+export async function updateEcommerceProduct(id, productData) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in to update products');
+  const res = await apiFetch(`/api/v1/ecommerce/products/${id}`, {
+    method: 'PUT',
+    headers: _getActorHeaders(),
+    body: JSON.stringify(productData),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || data.detail || 'Failed to update product');
+  return normalizeProduct(data?.data || data?.product || data);
+}
+
+export async function deleteEcommerceProduct(id) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in to delete products');
+  const res = await apiFetch(`/api/v1/ecommerce/products/${id}`, {
+    method: 'DELETE',
+    headers: _getActorHeaders(),
+  });
+  if (!res.ok) throw new Error('Failed to delete product');
+  return await res.json();
+}
+
+export async function addStockEcommerceProduct(id, quantity = 5) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in to manage stock');
+  const qty = Math.max(1, parseInt(quantity, 10) || 1);
+  const res = await apiFetch(`/api/v1/ecommerce/products/${id}/stock`, {
+    method: 'POST',
+    headers: _getActorHeaders(),
+    body: JSON.stringify({ quantity: qty }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to add stock');
+  return normalizeProduct(data?.data || data?.product || data);
+}
+
+export async function fetchEcommerceSellerAnalytics(period = 'all') {
+  if (!_isActorAuthenticated()) return null;
+  const res = await apiFetch(
+    `/api/v1/ecommerce/products/seller-analytics?period=${encodeURIComponent(period)}`,
+    { method: 'GET', headers: _getActorHeaders() }
+  );
+  if (!res.ok) return null;
+  const json = await res.json().catch(() => null);
+  return json?.data || json || null;
+}
+
+export async function fetchEcommerceOrders() {
+  if (!_isActorAuthenticated()) return [];
+  const res = await apiFetch('/api/v1/ecommerce/orders', {
+    method: 'GET',
+    headers: _getActorHeaders(),
+  });
+  if (!res.ok) throw new Error('Failed to fetch received orders');
+  return await res.json();
+}
+
+export async function fetchEcommerceOrderById(id) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in to view order details');
+  const res = await apiFetch(`/api/v1/ecommerce/orders/${id}`, {
+    method: 'GET',
+    headers: _getActorHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to load order');
+  return data;
+}
+
+export async function updateEcommerceOrderStatus(orderId, status, notes = '', reason = '') {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in to update order status');
+  const noteText = reason || notes || '';
+  const res = await apiFetch(`/api/v1/ecommerce/orders/${orderId}/status`, {
+    method: 'PUT',
+    headers: _getActorHeaders(),
+    body: JSON.stringify({ status, notes: noteText, reason: noteText }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to update order status');
+  return data;
+}
+
+export async function dispatchEcommerceOrder(orderId, dispatchData) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in to dispatch order');
+  const res = await apiFetch(`/api/v1/ecommerce/orders/${orderId}/dispatch`, {
+    method: 'PUT',
+    headers: _getActorHeaders(),
+    body: JSON.stringify(dispatchData),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to dispatch order');
+  return data;
+}
+
+export async function fetchMerchantStorefrontProducts(merchantId, { limit = 20, offset = 0 } = {}) {
+  const res = await apiFetch(
+    `/api/v1/merchants/${merchantId}/products?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}`,
+    { method: 'GET' }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || data.message || 'Failed to load merchant storefront products');
+  }
+  return {
+    ...data,
+    seller_avatar: formatMediaUrl(data.seller_avatar || ''),
+    products: (Array.isArray(data.products) ? data.products : []).map(normalizeProduct),
+  };
+}
+
+export async function fetchCustomerSellerStorefront(sellerId, { limit = 20, offset = 0 } = {}) {
+  const res = await apiFetch(
+    `/api/v1/products/sellers/${sellerId}/storefront?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}`,
+    { method: 'GET' }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || data.message || 'Failed to load seller storefront products');
+  }
+  return {
+    ...data,
+    seller_avatar: formatMediaUrl(data.seller_avatar || ''),
+    products: (Array.isArray(data.products) ? data.products : []).map(normalizeProduct),
+  };
 }

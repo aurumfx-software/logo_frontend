@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   HiLocationMarker,
   HiPhone,
@@ -17,6 +17,8 @@ import {
   HiChevronRight,
   HiVideoCamera,
   HiPlay,
+  HiShoppingBag,
+  HiArrowRight,
 } from 'react-icons/hi';
 import {
   FaWhatsapp,
@@ -30,7 +32,9 @@ import {
 } from 'react-icons/fa';
 import ZeashellNavbar from './ZeashellNavbar';
 import MerchantAdBanner from './MerchantAdBanner';
+import ProductCard from '../market/ProductCard';
 import { EMPTY_MERCHANT_IMAGE, extractMerchantMedia } from '../../api/merchantApi';
+import { fetchMerchantStorefrontProducts } from '../../api/productApi';
 
 export default function ZeashellShopModal({
   merchant,
@@ -54,14 +58,82 @@ export default function ZeashellShopModal({
   favoritesCount = 0,
   onOpenWishlistPage,
 }) {
+  const [searchParams] = useSearchParams();
   const [copied, setCopied] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const touchStartX = useRef(null);
+  const productsSectionRef = useRef(null);
+  const [showStoreProducts, setShowStoreProducts] = useState(() => searchParams.get('openProducts') === '1');
+  const [storefrontData, setStorefrontData] = useState({ enabled: false, products: [], total: 0, has_more: false });
+  const [storefrontLoading, setStorefrontLoading] = useState(false);
+  const [storefrontLoadingMore, setStorefrontLoadingMore] = useState(false);
+
+  const targetMerchantId = merchant?.id || merchant?.merchant_id;
+  const hasMerchantEcommerceGrant = Boolean(
+    merchant?.merchant_grants?.merchant_ecommerce_storefront || storefrontData.enabled
+  );
 
   useEffect(() => {
     setActivePhotoIdx(0);
-  }, [merchant?.id]);
+    if (!targetMerchantId) return;
+    let cancelled = false;
+    setStorefrontLoading(true);
+    fetchMerchantStorefrontProducts(targetMerchantId, { limit: 20, offset: 0 })
+      .then((res) => {
+        if (!cancelled) {
+          setStorefrontData({
+            enabled: Boolean(res?.enabled),
+            products: Array.isArray(res?.products) ? res.products : [],
+            total: Number(res?.total || 0),
+            has_more: Boolean(res?.has_more),
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStorefrontData({ enabled: false, products: [], total: 0, has_more: false });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setStorefrontLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [targetMerchantId]);
+
+  const handleLoadMoreStoreProducts = async () => {
+    if (!targetMerchantId || storefrontLoadingMore) return;
+    setStorefrontLoadingMore(true);
+    try {
+      const nextRes = await fetchMerchantStorefrontProducts(targetMerchantId, {
+        limit: 20,
+        offset: storefrontData.products.length,
+      });
+      setStorefrontData((prev) => ({
+        enabled: Boolean(nextRes?.enabled ?? prev.enabled),
+        products: [...prev.products, ...(Array.isArray(nextRes?.products) ? nextRes.products : [])],
+        total: Number(nextRes?.total ?? prev.total),
+        has_more: Boolean(nextRes?.has_more),
+      }));
+    } catch (_) {
+    } finally {
+      setStorefrontLoadingMore(false);
+    }
+  };
+
+  const handleToggleOurProducts = () => {
+    setShowStoreProducts((prev) => {
+      const next = !prev;
+      if (next) {
+        setTimeout(() => {
+          productsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+      }
+      return next;
+    });
+  };
 
   // Lock background scroll when fullscreen modal is open
   useEffect(() => {
@@ -611,6 +683,39 @@ export default function ZeashellShopModal({
             </div>
           </div>
 
+          {hasMerchantEcommerceGrant && (
+            <div style={{ marginTop: 12, marginBottom: 10 }}>
+              <button
+                type="button"
+                onClick={handleToggleOurProducts}
+                style={{
+                  width: '100%',
+                  padding: '13px 18px',
+                  borderRadius: 14,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                  color: '#ffffff',
+                  fontSize: 15,
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  boxShadow: '0 8px 20px rgba(37, 99, 235, 0.28)',
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                  <HiShoppingBag size={20} />
+                  <span>Buy Our Products ({storefrontData.total || storefrontData.products.length})</span>
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800, background: 'rgba(255,255,255,0.2)', padding: '4px 12px', borderRadius: 999 }}>
+                  {showStoreProducts ? 'Hide Products' : 'Explore Store'}
+                  <HiArrowRight size={15} />
+                </span>
+              </button>
+            </div>
+          )}
+
           {/* Badges Row */}
           <div className="zeas-fs-badges-row">
             <span className="zeas-fs-badge-cat">{categoryName}</span>
@@ -650,6 +755,75 @@ export default function ZeashellShopModal({
             </span>
           </div>
         </div>
+
+        {/* MERCHANT OUR PRODUCTS STOREFRONT SECTION */}
+        {hasMerchantEcommerceGrant && showStoreProducts && (
+          <div
+            ref={productsSectionRef}
+            style={{
+              background: '#ffffff',
+              borderRadius: 18,
+              border: '1.5px solid #bfdbfe',
+              padding: '20px 22px',
+              marginBottom: 20,
+              boxShadow: '0 8px 24px rgba(37, 99, 235, 0.08)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <HiShoppingBag color="#2563eb" size={22} />
+                  <span>Our Products — {shopName}</span>
+                </h2>
+                <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#64748b' }}>
+                  Click any product to view full details, sizes &amp; order online or via Cash on Delivery
+                </p>
+              </div>
+              <span style={{ fontSize: 12, fontWeight: 800, color: '#1d4ed8', background: '#eff6ff', padding: '4px 12px', borderRadius: 999 }}>
+                {storefrontData.total || storefrontData.products.length} Products
+              </span>
+            </div>
+
+            {storefrontLoading && storefrontData.products.length === 0 ? (
+              <div style={{ padding: 36, textAlign: 'center', color: '#64748b', fontWeight: 600 }}>
+                Loading store products...
+              </div>
+            ) : storefrontData.products.length === 0 ? (
+              <div style={{ padding: 32, textAlign: 'center', color: '#64748b', background: '#f8fafc', borderRadius: 12 }}>
+                No approved products listed in this store yet.
+              </div>
+            ) : (
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 14 }}>
+                  {storefrontData.products.map((prod) => (
+                    <ProductCard key={prod.id} product={prod} />
+                  ))}
+                </div>
+                {storefrontData.has_more && (
+                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: 18 }}>
+                    <button
+                      type="button"
+                      disabled={storefrontLoadingMore}
+                      onClick={handleLoadMoreStoreProducts}
+                      style={{
+                        padding: '9px 22px',
+                        borderRadius: 10,
+                        border: 'none',
+                        background: '#2563eb',
+                        color: '#fff',
+                        fontSize: 13,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {storefrontLoadingMore ? 'Loading...' : 'Load More Products'}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
 
         {/* MERCHANT ADVERTISEMENT BANNER (ABOVE LOCATION) */}
         <MerchantAdBanner

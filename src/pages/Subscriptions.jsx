@@ -24,6 +24,7 @@ import { useAuth } from '../context/AuthContext';
 import { isMainSuperAdmin } from '../utils/rbac';
 import {
   fetchAdminSubscriptionPackages,
+  fetchAdminSubscriptionAccessOptions,
   createAdminSubscriptionPackage,
   updateAdminSubscriptionPackage,
   duplicateAdminSubscriptionPackage,
@@ -104,7 +105,9 @@ export default function Subscriptions() {
   const [merchantForm, setMerchantForm] = useState(() => createInitialMerchantBuilder([]));
   const [merchantSubmitting, setMerchantSubmitting] = useState(false);
 
-  // Customer / User Modal State (kept intact for USER_SELLER_500 etc.)
+  const [accessOptions, setAccessOptions] = useState({ USER: [], MERCHANT: [] });
+
+  // Customer / User Modal State (kept intact for USER_SELLER_500 & Customer E-commerce plans)
   const [showUserModal, setShowUserModal] = useState(false);
   const [editingUserPkg, setEditingUserPkg] = useState(null);
   const [userFormData, setUserFormData] = useState({
@@ -117,6 +120,8 @@ export default function Subscriptions() {
     duration_days: 30,
     features_text: '',
     can_sell_products: true,
+    cashback_on_sales: false,
+    customer_ecommerce_storefront: false,
     is_active: true,
     sort_order: 0,
   });
@@ -156,6 +161,13 @@ export default function Subscriptions() {
   };
 
   useEffect(() => {
+    fetchAdminSubscriptionAccessOptions()
+      .then((opts) => {
+        if (opts && (opts.USER || opts.MERCHANT)) {
+          setAccessOptions(opts);
+        }
+      })
+      .catch(() => {});
     loadPackages().then((list) => {
       if (list.length > 0 && !merchantForm.editingId && !merchantForm.name) {
         setMerchantForm(createInitialMerchantBuilder(list));
@@ -347,6 +359,8 @@ export default function Subscriptions() {
       duration_days: 30,
       features_text: 'List products, Seller dashboard, Order notifications',
       can_sell_products: true,
+      cashback_on_sales: false,
+      customer_ecommerce_storefront: false,
       is_active: true,
       sort_order: packages.length,
     });
@@ -361,6 +375,7 @@ export default function Subscriptions() {
     setEditingUserPkg(pkg);
     const feats = Array.isArray(pkg.features) ? pkg.features.join(', ') : '';
     const grants = pkg.grants || {};
+    const acc = pkg.access || {};
     setUserFormData({
       code: pkg.code,
       name: pkg.name || '',
@@ -370,7 +385,9 @@ export default function Subscriptions() {
       billing_period: pkg.billing_period || 'MONTHLY',
       duration_days: pkg.duration_days || 30,
       features_text: feats,
-      can_sell_products: Boolean(grants.can_sell_products),
+      can_sell_products: Boolean(grants.can_sell_products || acc.can_sell_products),
+      cashback_on_sales: Boolean(grants.cashback_on_sales || acc.cashback_on_sales),
+      customer_ecommerce_storefront: Boolean(grants.customer_ecommerce_storefront || acc.customer_ecommerce_storefront),
       is_active: pkg.is_active !== undefined ? pkg.is_active : true,
       sort_order: pkg.sort_order || 0,
     });
@@ -383,13 +400,19 @@ export default function Subscriptions() {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
-    const grants = userFormData.can_sell_products
-      ? {
-          can_sell_products: true,
-          is_subscriber: true,
-          subscription_plan: userFormData.code || 'SELLER',
-        }
-      : {};
+    const grants = {
+      ...(userFormData.can_sell_products
+        ? {
+            can_sell_products: true,
+            is_subscriber: true,
+            subscription_plan: userFormData.code || 'SELLER',
+          }
+        : {}),
+      ...(userFormData.cashback_on_sales ? { cashback_on_sales: true } : {}),
+      ...(userFormData.customer_ecommerce_storefront
+        ? { customer_ecommerce_storefront: true, can_sell_products: true, is_subscriber: true }
+        : {}),
+    };
 
     setUserSubmitting(true);
     try {
@@ -1479,14 +1502,48 @@ export default function Subscriptions() {
                 style={inputStyle}
               />
             </div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700 }}>
-              <input
-                type="checkbox"
-                checked={userFormData.can_sell_products}
-                onChange={(e) => setUserFormData({ ...userFormData, can_sell_products: e.target.checked })}
-              />
-              Grant Customer Product Selling Access (`can_sell_products`)
-            </label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 10, background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: '#1E293B', textTransform: 'uppercase' }}>
+                Customer Plan Permissions
+              </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={userFormData.customer_ecommerce_storefront}
+                  onChange={(e) => setUserFormData({
+                    ...userFormData,
+                    customer_ecommerce_storefront: e.target.checked,
+                    can_sell_products: e.target.checked ? true : userFormData.can_sell_products,
+                  })}
+                />
+                <span>
+                  {(accessOptions.USER || []).find((o) => o.key === 'customer_ecommerce_storefront')?.label ||
+                    'E-commerce storefront on customer page'} (`customer_ecommerce_storefront` — Unlimited My Sell)
+                </span>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={userFormData.can_sell_products}
+                  onChange={(e) => setUserFormData({ ...userFormData, can_sell_products: e.target.checked })}
+                />
+                <span>
+                  {(accessOptions.USER || []).find((o) => o.key === 'can_sell_products')?.label ||
+                    'Sell products'} (`can_sell_products`)
+                </span>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={userFormData.cashback_on_sales}
+                  onChange={(e) => setUserFormData({ ...userFormData, cashback_on_sales: e.target.checked })}
+                />
+                <span>
+                  {(accessOptions.USER || []).find((o) => o.key === 'cashback_on_sales')?.label ||
+                    'Cashback when selling a product'} (`cashback_on_sales`)
+                </span>
+              </label>
+            </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
               <button type="button" onClick={() => setShowUserModal(false)} className="btn btn-outline">Cancel</button>
               <button type="submit" disabled={userSubmitting} className="btn btn-primary" style={{ backgroundColor: '#1E3A8A', color: '#fff' }}>

@@ -34,7 +34,21 @@ export async function fetchAdminSubscriptionPackages({ audience, activeOnly = fa
 }
 
 /**
- * Fetch a single package by ID
+ * Admin: Fetch subscription access checkbox options (`USER` and `MERCHANT`)
+ */
+export async function fetchAdminSubscriptionAccessOptions() {
+  const response = await apiFetch('/api/v1/subscriptions/admin/access-options', {
+    method: 'GET',
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to fetch access options');
+  }
+  return data.data || data || { USER: [], MERCHANT: [] };
+}
+
+/**
+ * Admin: Fetch a single package by ID
  */
 export async function fetchSubscriptionPackageById(packageId) {
   const response = await apiFetch(`/api/v1/subscriptions/packages/${packageId}`);
@@ -237,15 +251,15 @@ export function getActivePaidSubscriptions(activeSubData, audience = 'USER', fal
     ? Array.isArray(activeSubData?.merchant_subscriptions) && activeSubData.merchant_subscriptions.length > 0
       ? activeSubData.merchant_subscriptions
       : Array.isArray(fallbackSubs)
-      ? fallbackSubs
-      : []
+        ? fallbackSubs
+        : []
     : Array.isArray(activeSubData?.user_subscriptions) && activeSubData.user_subscriptions.length > 0
-    ? activeSubData.user_subscriptions
-    : Array.isArray(activeSubData?.subscriptions)
-    ? activeSubData.subscriptions
-    : Array.isArray(fallbackSubs)
-    ? fallbackSubs
-    : [];
+      ? activeSubData.user_subscriptions
+      : Array.isArray(activeSubData?.subscriptions)
+        ? activeSubData.subscriptions
+        : Array.isArray(fallbackSubs)
+          ? fallbackSubs
+          : [];
 
   return rawList.filter((s) => {
     const code = String(s.package_code || s.code || '').toUpperCase();
@@ -397,7 +411,12 @@ export async function cancelMySubscription(subscriptionId, audience = 'USER') {
  * Check if user (Customer or Merchant) has unlocked ₹500 Seller Plan to create products
  */
 export function hasActiveSellerSubscription(customerUser, activeSubData = null) {
-  if (Boolean(activeSubData?.merchant_grants?.merchant_product_section)) {
+  if (
+    Boolean(activeSubData?.merchant_grants?.merchant_product_section) ||
+    Boolean(activeSubData?.merchant_grants?.merchant_ecommerce_storefront) ||
+    Boolean(activeSubData?.access?.customer_ecommerce_storefront) ||
+    Boolean(activeSubData?.grants?.customer_ecommerce_storefront)
+  ) {
     return true;
   }
   if (!customerUser) return false;
@@ -420,6 +439,21 @@ export function hasActiveSellerSubscription(customerUser, activeSubData = null) 
     });
   }
   return false;
+}
+
+export function hasCustomerEcommerceAccess(activeSubData = null) {
+  return Boolean(
+    activeSubData?.access?.customer_ecommerce_storefront ||
+      activeSubData?.grants?.customer_ecommerce_storefront
+  );
+}
+
+export function hasMerchantEcommerceAccess(activeSubData = null, merchantProfile = null) {
+  return Boolean(
+    activeSubData?.merchant_grants?.merchant_ecommerce_storefront ||
+      merchantProfile?.merchant_grants?.merchant_ecommerce_storefront ||
+      activeSubData?.access?.merchant_ecommerce_storefront
+  );
 }
 
 /**

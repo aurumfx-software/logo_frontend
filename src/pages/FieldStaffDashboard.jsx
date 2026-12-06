@@ -47,6 +47,7 @@ import {
   fetchMyActiveSubscriptions,
   fetchSubscriptionUpgradeQuote,
   hasActiveSellerSubscription,
+  hasCustomerEcommerceAccess,
   startCustomerRazorpaySubscription,
   cancelMySubscription,
   computeDaysRemaining,
@@ -57,6 +58,9 @@ import {
   getBuyerOrders,
   fetchMyProducts,
   fetchMyOrders,
+  fetchEcommerceAccess,
+  fetchEcommerceProducts,
+  fetchEcommerceOrders,
   getMarketplaceWishlist,
   removeFromMarketplaceWishlist,
 } from '../api/productApi';
@@ -169,6 +173,10 @@ export default function FieldStaffDashboard() {
   const [buyerOrders, setBuyerOrders] = useState([]);
   const [sellerOrders, setSellerOrders] = useState([]);
   const [myProducts, setMyProducts] = useState([]);
+  const [ecommerceAccess, setEcommerceAccess] = useState(null);
+  const [mySellSubTab, setMySellSubTab] = useState('products'); // 'products' | 'add' | 'orders' | 'dispatched'
+  const [mySellProducts, setMySellProducts] = useState([]);
+  const [mySellOrders, setMySellOrders] = useState([]);
 
   // Subscriptions State
   const [subPackages, setSubPackages] = useState([]);
@@ -186,6 +194,8 @@ export default function FieldStaffDashboard() {
   const [submittingComplaint, setSubmittingComplaint] = useState(false);
 
   const isSellerSubscribed = hasActiveSellerSubscription(customerUser, activeSubData);
+  const isCustomerEcomEnabled =
+    hasCustomerEcommerceAccess(activeSubData) || Boolean(ecommerceAccess?.storefront_enabled);
 
   const syncFormFromUser = (u) => {
     if (!u) return;
@@ -211,11 +221,13 @@ export default function FieldStaffDashboard() {
     }
 
     const headers = buildCustomerHeaders();
-    const [profileRes, subRes, pkgsRes] = await Promise.all([
+    const [profileRes, subRes, pkgsRes, ecomAccessRes] = await Promise.all([
       apiFetch('/api/v1/auth/me', { method: 'GET', headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
       fetchMyActiveSubscriptions().catch(() => null),
       fetchAdminSubscriptionPackages({ audience: 'USER', activeOnly: true }).catch(() => []),
+      fetchEcommerceAccess().catch(() => null),
     ]);
+    if (ecomAccessRes) setEcommerceAccess(ecomAccessRes);
 
     if (profileRes) {
       const mergedUser = { ...(storedCust || user || {}), ...profileRes };
@@ -350,6 +362,15 @@ export default function FieldStaffDashboard() {
       } else if (panel === 'my-products') {
         const prods = await fetchMyProducts().catch(() => []);
         setMyProducts(Array.isArray(prods) ? prods : []);
+      } else if (panel === 'my-sell') {
+        const [eProds, eOrds, bOrds] = await Promise.all([
+          fetchEcommerceProducts().catch(() => []),
+          fetchEcommerceOrders().catch(() => []),
+          getBuyerOrders().catch(() => []),
+        ]);
+        setMySellProducts(Array.isArray(eProds) ? eProds : []);
+        setMySellOrders(Array.isArray(eOrds) ? eOrds : []);
+        setBuyerOrders(Array.isArray(bOrds) ? bOrds : []);
       } else if (panel === 'subscriptions') {
         const [pkgs, summary] = await Promise.all([
           fetchAdminSubscriptionPackages({ audience: 'USER', activeOnly: true }).catch(() => []),
@@ -1322,6 +1343,110 @@ export default function FieldStaffDashboard() {
             setNoticeMsg={setNoticeMsg}
             setErrorMsg={setErrorMsg}
           />
+        ) : activePanel === 'my-sell' ? (
+          !isCustomerEcomEnabled ? (
+            <div style={{ textAlign: 'center', padding: '44px 24px', background: '#fffbeb', borderRadius: 16, border: '1.5px dashed #f59e0b' }}>
+              <div className="logo-lock-badge-anim" style={{ width: 64, height: 64, margin: '0 auto 14px' }}>
+                <HiLockClosed size={30} />
+              </div>
+              <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
+                My Sell Requires a Customer E-commerce Plan
+              </h3>
+              <p style={{ margin: '0 auto 20px', maxWidth: 460, fontSize: 13.5, color: '#475569', lineHeight: 1.6 }}>
+                Subscribe to a Customer Plan with <strong>E-commerce storefront on customer page</strong> enabled to create unlimited products, manage incoming orders, and let buyers browse your personal storefront when they click your profile!
+              </p>
+              <button
+                type="button"
+                onClick={() => setTab('subscriptions')}
+                style={{ background: '#2563eb', color: '#fff', border: 'none', borderRadius: 10, padding: '11px 24px', fontSize: 13.5, fontWeight: 800, cursor: 'pointer' }}
+              >
+                Unlock My Sell with E-commerce Plan →
+              </button>
+            </div>
+          ) : (
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 18, paddingBottom: 14, borderBottom: '1px solid #e2e8f0' }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span>My Sell — Personal E-Commerce Storefront</span>
+                    <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 10px', borderRadius: 999, background: '#DCFCE7', color: '#15803D' }}>
+                      UNLIMITED
+                    </span>
+                  </h2>
+                  <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748b' }}>
+                    Approved products appear in the Marketplace and on your public Customer Storefront page.
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {[
+                    { key: 'products', label: `My Products (${mySellProducts.length})` },
+                    { key: 'add', label: '+ Add Product' },
+                    { key: 'orders', label: `Orders (${mySellOrders.length})` },
+                    { key: 'dispatched', label: 'Dispatched' },
+                  ].map((st) => (
+                    <button
+                      key={st.key}
+                      type="button"
+                      onClick={() => setMySellSubTab(st.key)}
+                      style={{
+                        padding: '8px 14px',
+                        borderRadius: 10,
+                        border: mySellSubTab === st.key ? 'none' : '1px solid #cbd5e1',
+                        background: mySellSubTab === st.key ? '#2563eb' : '#f8fafc',
+                        color: mySellSubTab === st.key ? '#fff' : '#334155',
+                        fontSize: 12.5,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {mySellSubTab === 'add' ? (
+                <CustomerAddProductModal
+                  isOpen={true}
+                  embedded={true}
+                  ecommerceMode={true}
+                  onClose={() => setMySellSubTab('products')}
+                  customerUser={{ ...(customerUser || {}), ecommerce_access: ecommerceAccess }}
+                  onProductCreated={() => {
+                    setNoticeMsg('Product submitted! It will go live on your Storefront once approved by Admin.');
+                    loadPanel('my-sell');
+                    setMySellSubTab('products');
+                  }}
+                />
+              ) : mySellSubTab === 'orders' || mySellSubTab === 'dispatched' ? (
+                <SellerOrdersPanel
+                  mode={mySellSubTab === 'dispatched' ? 'dispatched' : 'orders'}
+                  ecommerceMode={true}
+                  sellerOrders={mySellOrders}
+                  setSellerOrders={setMySellOrders}
+                  buyerOrders={buyerOrders}
+                  ordersSubTab={ordersSubTab}
+                  setOrdersSubTab={setOrdersSubTab}
+                  isSellerSubscribed={true}
+                  navigate={navigate}
+                  onReload={() => loadPanel('my-sell')}
+                  setNoticeMsg={setNoticeMsg}
+                  setErrorMsg={setErrorMsg}
+                />
+              ) : (
+                <MyProductsPanel
+                  title="My Sell Products"
+                  ecommerceMode={true}
+                  products={mySellProducts}
+                  setProducts={setMySellProducts}
+                  customerUser={{ ...(customerUser || {}), ecommerce_access: ecommerceAccess }}
+                  onReload={() => loadPanel('my-sell')}
+                  setNoticeMsg={setNoticeMsg}
+                  setErrorMsg={setErrorMsg}
+                />
+              )}
+            </div>
+          )
         ) : activePanel === 'my-products' || activePanel === 'sell-ad' ? (
           !isSellerSubscribed ? (
             renderPlanLockCard(activePanel === 'sell-ad' ? 'Sell / Post an Ad' : 'My Products')

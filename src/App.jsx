@@ -15,6 +15,7 @@ import MerchantDetail from './pages/MerchantDetail';
 import AdDetail from './pages/AdDetail';
 import MarketplacePage from './pages/MarketplacePage';
 import ProductDetailPage from './pages/ProductDetailPage';
+import SellerStorefrontPage from './pages/SellerStorefrontPage';
 import CheckoutPage from './pages/CheckoutPage';
 import OrderConfirmedPage from './pages/OrderConfirmedPage';
 import OrderTrackingPage from './pages/OrderTrackingPage';
@@ -176,6 +177,8 @@ function AppRoutes() {
       <Route path="/products-catalog" element={<MarketplacePage />} />
       <Route path="/product/:id" element={<ProductDetailPage />} />
       <Route path="/market/product/:id" element={<ProductDetailPage />} />
+      <Route path="/seller/:sellerId" element={<SellerStorefrontPage />} />
+      <Route path="/sellers/:sellerId" element={<SellerStorefrontPage />} />
       <Route path="/checkout" element={<CheckoutPage />} />
       <Route path="/order/checkout" element={<CheckoutPage />} />
       <Route path="/order/confirmed" element={<OrderConfirmedPage />} />

@@ -976,6 +976,110 @@ export default function ProductDetailPage() {
                 )}
               </div>
             </div>
+
+        {/* ── Clickable Seller / Merchant Profile Card ── */}
+        {(product.seller_name || product.sellerName) && (
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              if (product.seller_type === 'MERCHANT' && product.merchant_id) {
+                navigate(`/merchant/${product.merchant_id}?openProducts=1`);
+              } else if (product.seller_id || product.sellerId) {
+                navigate(`/seller/${product.seller_id || product.sellerId}`);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                if (product.seller_type === 'MERCHANT' && product.merchant_id) {
+                  navigate(`/merchant/${product.merchant_id}?openProducts=1`);
+                } else if (product.seller_id || product.sellerId) {
+                  navigate(`/seller/${product.seller_id || product.sellerId}`);
+                }
+              }
+            }}
+            className="mkt-trust-card"
+            style={{
+              marginBottom: '28px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '14px',
+              cursor: 'pointer',
+              border: '1.5px solid #bfdbfe',
+              background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: 0 }}>
+              {(product.seller_avatar || product.sellerAvatar) ? (
+                <img
+                  src={product.seller_avatar || product.sellerAvatar}
+                  alt={product.seller_name || product.sellerName}
+                  style={{
+                    width: 52,
+                    height: 52,
+                    borderRadius: '50%',
+                    objectFit: 'cover',
+                    border: '2px solid #93c5fd',
+                    background: '#fff',
+                    flexShrink: 0,
+                  }}
+                />
+              ) : (
+                <div
+                  style={{
+                    width: 52,
+                    height: 52,
+                    borderRadius: '50%',
+                    background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                    color: '#fff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 20,
+                    fontWeight: 900,
+                    flexShrink: 0,
+                  }}
+                >
+                  {(product.seller_name || product.sellerName || 'S').charAt(0).toUpperCase()}
+                </div>
+              )}
+
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#2563eb' }}>
+                  {product.seller_type === 'MERCHANT' ? 'Merchant Storefront' : 'Listed By Seller'}
+                </div>
+                <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {product.seller_name || product.sellerName}
+                </div>
+                <div style={{ fontSize: 12, color: '#64748b', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <HiLocationMarker size={13} color="#2563eb" />
+                  <span>{product.city ? `${product.city}, ` : ''}{product.district || 'Kerala'}</span>
+                </div>
+              </div>
+            </div>
+
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '8px 14px',
+                borderRadius: 999,
+                background: '#2563eb',
+                color: '#fff',
+                fontSize: 12.5,
+                fontWeight: 800,
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              <span>View All Products</span>
+              <HiChevronRight size={15} />
+            </span>
+          </div>
+        )}
       </main>
 
       {/* ── Mobile Sticky Bottom Action Bar ── */}

@@ -64,11 +64,13 @@ import {
   fetchMyActiveSubscriptions,
   cancelMySubscription,
   hasActiveSellerSubscription,
+  hasCustomerEcommerceAccess,
   startCustomerRazorpaySubscription,
   computeDaysRemaining,
   getActivePaidSubscriptions,
   getPlanActionState,
 } from '../api/subscriptionApi';
+import { fetchEcommerceAccess } from '../api/productApi';
 import {
   getPackagePermissionStatusList,
   normalizeSubscriptionPackage,
@@ -234,6 +236,7 @@ export default function MobileAccountModal({
   const [subAudience, setSubAudience] = useState('USER');
   const [subPackages, setSubPackages] = useState([]);
   const [activeSubData, setActiveSubData] = useState(null);
+  const [ecommerceAccess, setEcommerceAccess] = useState(null);
   const [loadingSubs, setLoadingSubs] = useState(false);
   const [subscribingId, setSubscribingId] = useState(null);
   const [regPackages, setRegPackages] = useState([]);
@@ -272,6 +275,9 @@ export default function MobileAccountModal({
         .catch(() => {});
       fetchMyActiveSubscriptions()
         .then((subs) => setActiveSubData(subs))
+        .catch(() => {});
+      fetchEcommerceAccess()
+        .then((acc) => setEcommerceAccess(acc))
         .catch(() => {});
     } else {
       setCustomerUser(null);
@@ -349,6 +355,8 @@ export default function MobileAccountModal({
   if (!isOpen) return null;
 
   const isSeller = hasActiveSellerSubscription(customerUser, activeSubData);
+  const isCustomerEcom =
+    hasCustomerEcommerceAccess(activeSubData) || Boolean(ecommerceAccess?.storefront_enabled);
 
   const startTimer = (setter) => {
     setter(60);
@@ -1362,6 +1370,28 @@ export default function MobileAccountModal({
                   />
 
                   <AccountMenuRow
+                    icon={<HiShoppingBag size={18} color={isCustomerEcom ? '#2563EB' : '#64748B'} />}
+                    title="My Sell"
+                    subtitle={
+                      isCustomerEcom
+                        ? 'Unlimited own products & storefront orders'
+                        : 'Unlock unlimited My Sell storefront with Customer E-commerce Plan'
+                    }
+                    badge={isCustomerEcom ? 'UNLOCKED' : 'E-COM PLAN'}
+                    badgeBg={isCustomerEcom ? '#DCFCE7' : '#FEF3C7'}
+                    badgeColor={isCustomerEcom ? '#15803D' : '#B45309'}
+                    onClick={() => {
+                      if (isCustomerEcom) {
+                        onClose();
+                        navigate('/dashboard?tab=my-sell&view=customer');
+                      } else {
+                        setSection('subscriptions');
+                        loadSubscriptionData('USER');
+                      }
+                    }}
+                  />
+
+                  <AccountMenuRow
                     icon={<HiShoppingBag size={18} color={isSeller ? '#2563EB' : '#64748B'} />}
                     title="My Products & Seller Orders"
                     subtitle={
@@ -1464,6 +1494,18 @@ export default function MobileAccountModal({
                     onClick={() => {
                       onClose();
                       navigate('/merchant');
+                    }}
+                  />
+                  <AccountMenuRow
+                    icon={<HiShoppingBag size={18} color="#059669" />}
+                    title="Shop Sell"
+                    subtitle="Unlimited shop products & merchant e-commerce storefront"
+                    badge="E-COM"
+                    badgeBg="#DCFCE7"
+                    badgeColor="#15803D"
+                    onClick={() => {
+                      onClose();
+                      navigate('/merchant?tab=shop-sell');
                     }}
                   />
                   <AccountMenuRow

@@ -229,6 +229,7 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
             { key: 'cust_orders', path: `/dashboard?tab=seller-orders${custViewSuffix}`, icon: HiOutlineShoppingBag, label: 'Customer Orders', pill: '₹500 PLAN' },
             { key: 'cust_dispatched', path: `/dashboard?tab=dispatched${custViewSuffix}`, icon: HiOutlineTruck, label: 'Dispatched & In Transit', pill: '₹500 PLAN' },
             { key: 'cust_products', path: `/dashboard?tab=my-products${custViewSuffix}`, icon: HiOutlineCube, label: 'My Products', pill: '₹500 PLAN' },
+            { key: 'cust_my_sell', path: `/dashboard?tab=my-sell${custViewSuffix}`, icon: HiOutlineShoppingBag, label: 'My Sell', pill: 'E-COM' },
             { key: 'cust_sell', path: `/dashboard?tab=sell-ad${custViewSuffix}`, icon: HiOutlineTag, label: 'Sell / Post an Ad', pill: '₹500 PLAN' },
             { key: 'cust_subs', path: `/dashboard?tab=subscriptions${custViewSuffix}`, icon: HiOutlineSparkles, label: 'Seller Plan & Subscriptions', pill: (effectiveUser?.can_sell_products || effectiveUser?.is_subscriber) ? 'ACTIVE' : 'UPGRADE' },
           ],
@@ -256,6 +257,7 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
           title: 'MERCHANT & BUSINESS WORKSPACE',
           items: [
             { key: 'merch_edit', path: '/merchant?tab=edit', icon: HiOutlineOfficeBuilding, label: 'Manage & Edit Store', pill: 'STORE' },
+            { key: 'merch_shop_sell', path: '/merchant?tab=shop-sell', icon: HiOutlineShoppingBag, label: 'Shop Sell', pill: 'E-COM' },
             {
               key: 'merch_products_group',
               isDropdown: true,

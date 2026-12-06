@@ -37,6 +37,12 @@ export const MERCHANT_PERMISSION_ITEMS = [
     description: 'Unlock My Products, Sell / Post an Ad, Customer Orders & Dispatched tabs',
   },
   {
+    key: 'merchant_ecommerce_storefront',
+    label: 'E-commerce Storefront (Shop Sell & Our Products)',
+    group: 'Products & Selling',
+    description: 'Unlock unlimited Shop Sell product manager and Buy Our Products storefront on the merchant page',
+  },
+  {
     key: 'ad_home_top',
     label: 'Hero / Home Top Banner Ad',
     group: 'Platform Ad Placements',
