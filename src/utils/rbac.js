@@ -104,7 +104,23 @@ export function normalizeRole(user) {
 /**
  * Get human-readable role display title
  */
+const STAFF_TYPE_LABELS = {
+  FIELD_CEO: 'CEO',
+  HEAD_OFFICE_MANAGER: 'HO Manager',
+  ADMINISTRATOR: 'Admin',
+  ACCOUNTANT: 'Accountant',
+  AREA_MANAGER: 'Area Manager',
+  MERCHANT_STAFF: 'Merchant Staff',
+  CUSTOMER_FIELD_STAFF: 'Field Staff Customer',
+  DATA_ENTRY: 'Data Entry',
+  TELE_CALLER: 'Tele Caller',
+};
+
 export function getRoleDisplayTitle(user) {
+  const st = String(user?.staff_type || user?.staffType || '').toUpperCase().trim();
+  if (st && STAFF_TYPE_LABELS[st]) {
+    return STAFF_TYPE_LABELS[st];
+  }
   const normalized = normalizeRole(user);
   switch (normalized) {
     case ROLES.ADMIN:
@@ -117,6 +133,33 @@ export function getRoleDisplayTitle(user) {
     default:
       return 'Staff';
   }
+}
+
+export function isPortalStaff(user) {
+  if (!user) return false;
+  if (isMainSuperAdmin(user)) return true;
+  const raw = String(user.role || user.user_role || user.type || '').toUpperCase().trim();
+  if (['ADMIN', 'SUPER_ADMIN', 'SUPER ADMIN', 'SUPERADMIN', 'STAFF'].includes(raw)) {
+    return true;
+  }
+  if (user.is_portal_staff) return true;
+  if (user.staff_type || user.staffType) return true;
+  if (raw === 'FIELD_STAFF' && Array.isArray(user.module_access) && user.module_access.length > 0) {
+    return true;
+  }
+  return false;
+}
+
+export function getDefaultPortalRoute(user) {
+  if (!user) return '/login';
+  if (isMainSuperAdmin(user)) return '/dashboard';
+  if (canAccessModule(user, 'dashboard')) return '/dashboard';
+  for (const mod of MODULE_NAMES) {
+    if (canAccessModule(user, mod.key)) {
+      return mod.path;
+    }
+  }
+  return '/dashboard';
 }
 
 const SUPER_ADMIN_EMAILS = ['admin@aurumfx.com'];

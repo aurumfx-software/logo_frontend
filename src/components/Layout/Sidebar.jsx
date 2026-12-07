@@ -31,7 +31,8 @@ import {
   HiOutlineClipboardList,
 } from 'react-icons/hi';
 import { useAuth } from '../../context/AuthContext';
-import { normalizeRole, getRoleDisplayTitle, ROLES, getStaffPermissions, isMainSuperAdmin, canAccessModule } from '../../utils/rbac';
+import { normalizeRole, getRoleDisplayTitle, ROLES, getStaffPermissions, isMainSuperAdmin, canAccessModule, isPortalStaff, getUserModuleAccessList } from '../../utils/rbac';
+import { getStaffTypeTheme } from '../../api/userApi';
 import { fetchAdminWithdrawals } from '../../api/walletApi';
 import { apiFetch } from '../../api/apiClient';
 import { getCustomerToken, getStoredCustomerUser, logoutCustomerSession } from '../../api/customerApi';
@@ -124,7 +125,8 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
 
   const userRole = normalizeRole(effectiveUser);
   const rawRoleStr = String(effectiveUser?.role || '').toUpperCase();
-  const isAdminUser = Boolean(user) && !forceCustomerView && userRole === ROLES.ADMIN;
+  const portalStaffUser = Boolean(user) && !forceCustomerView && isPortalStaff(user);
+  const isAdminUser = portalStaffUser;
   const isMerchantUser =
     !isAdminUser &&
     (userRole === ROLES.MERCHANT || (effectiveUser?.email || '').toLowerCase() === 'merchent@gmail.com');
@@ -140,6 +142,8 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
       rawRoleStr === 'USER' ||
       userRole === ROLES.STAFF ||
       Boolean(storedCustomer));
+
+  const roleTheme = isAdminUser && !isMainSuperAdmin(effectiveUser) ? getStaffTypeTheme(effectiveUser) : null;
 
   const currentTabParam = new URLSearchParams(location.search || '').get('tab') || '';
   const isMerchantProductTabActive =
@@ -296,6 +300,13 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
         const allowedItems = section.items
           .filter((item) => {
             if (isMainSuperAdmin(effectiveUser)) return true;
+            const userMods = getUserModuleAccessList(effectiveUser);
+            if (userMods !== null) {
+              return (
+                userMods.includes(item.key) ||
+                (item.key === 'cash_in_hand' && userMods.includes('cash_transactions'))
+              );
+            }
             if (item.adminOnly) return false;
             return canAccessModule(effectiveUser, item.key);
           })
@@ -317,19 +328,53 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
       }).filter((section) => section.items.length > 0);
 
   return (
-    <aside className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
+    <aside
+      className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}
+      style={
+        roleTheme
+          ? {
+              background: roleTheme.sidebarBg,
+              '--primary': roleTheme.accent,
+              '--primary-light': roleTheme.badgeText,
+              '--sidebar-bg-active': roleTheme.activeBg,
+            }
+          : undefined
+      }
+    >
       {/* Brand */}
       <div className="sidebar-brand">
-        <div className="sidebar-brand-icon">
+        <div
+          className="sidebar-brand-icon"
+          style={roleTheme ? { background: roleTheme.brandGradient } : undefined}
+        >
           {isCustomerUser ? 'C' : isSellerUser ? 'S' : isMerchantUser ? 'M' : 'L'}
         </div>
         {(!collapsed || mobileOpen) && (
           <div className="sidebar-brand-text">
             <span className="sidebar-brand-name">
-              {isCustomerUser ? 'Logo Kerala' : isSellerUser ? 'Seller Platform' : isMerchantUser ? 'Logo Merchant' : 'Logo Admin'}
+              {isCustomerUser
+                ? 'Logo Kerala'
+                : isSellerUser
+                ? 'Seller Platform'
+                : isMerchantUser
+                ? 'Logo Merchant'
+                : roleTheme
+                ? `Logo ${roleTheme.label}`
+                : 'Logo Admin'}
             </span>
-            <span className="sidebar-brand-sub">
-              {isCustomerUser ? 'Customer Account' : isSellerUser ? 'Products & Orders' : isMerchantUser ? 'Merchant Workspace' : 'AurumFX Pvt Ltd'}
+            <span
+              className="sidebar-brand-sub"
+              style={roleTheme ? { color: roleTheme.badgeText } : undefined}
+            >
+              {isCustomerUser
+                ? 'Customer Account'
+                : isSellerUser
+                ? 'Products & Orders'
+                : isMerchantUser
+                ? 'Merchant Workspace'
+                : roleTheme
+                ? `${roleTheme.label} Portal`
+                : 'AurumFX Pvt Ltd'}
             </span>
           </div>
         )}
@@ -478,14 +523,17 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
       <div className="sidebar-footer">
         {!collapsed && (
           <div className="sidebar-footer-user" style={{ marginBottom: 8 }}>
-            <div className="sidebar-footer-avatar">
+            <div
+              className="sidebar-footer-avatar"
+              style={roleTheme ? { background: roleTheme.brandGradient } : undefined}
+            >
               {effectiveUser?.initials ||
                 (isCustomerUser
                   ? (effectiveUser?.name || 'C').charAt(0).toUpperCase()
                   : isMerchantUser
                   ? (effectiveUser?.name || 'M').charAt(0).toUpperCase()
                   : isAdminUser
-                  ? 'A'
+                  ? (effectiveUser?.name || 'A').charAt(0).toUpperCase()
                   : 'S')}
             </div>
             <div className="sidebar-footer-info">
@@ -499,7 +547,17 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
                     ? 'Admin User'
                     : 'Staff User')}
               </div>
-              <div className="sidebar-footer-role">
+              <div
+                className="sidebar-footer-role"
+                style={
+                  roleTheme
+                    ? {
+                        color: roleTheme.badgeText,
+                        fontWeight: 700,
+                      }
+                    : undefined
+                }
+              >
                 {isCustomerUser ? 'Customer Account' : getRoleDisplayTitle(effectiveUser)}
               </div>
             </div>

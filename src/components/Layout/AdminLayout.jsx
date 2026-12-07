@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import ErrorBoundary from '../UI/ErrorBoundary';
+import { useAuth } from '../../context/AuthContext';
+import { isPortalStaff, isMainSuperAdmin } from '../../utils/rbac';
+import { getStaffTypeTheme } from '../../api/userApi';
 
 const pageTitles = {
   '/': 'Dashboard',
@@ -27,7 +30,9 @@ export default function AdminLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const location = useLocation();
+  const { user } = useAuth();
   const title = pageTitles[location.pathname] || 'Dashboard';
+  const roleTheme = isPortalStaff(user) && !isMainSuperAdmin(user) ? getStaffTypeTheme(user) : null;
 
   const toggleSidebar = () => {
     setMobileSidebarOpen((prev) => !prev);
@@ -35,7 +40,17 @@ export default function AdminLayout() {
   };
 
   return (
-    <div className="admin-layout">
+    <div
+      className="admin-layout"
+      style={
+        roleTheme
+          ? {
+              '--primary': roleTheme.accent,
+              '--primary-light': roleTheme.accent,
+            }
+          : undefined
+      }
+    >
       {/* Mobile backdrop overlay */}
       {mobileSidebarOpen && (
         <div

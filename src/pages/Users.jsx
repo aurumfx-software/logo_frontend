@@ -28,7 +28,7 @@ import { createAdminOrStaffAccount, fetchUsersList, toggleUserStatus, deleteAdmi
 import { getAccessToken, getRefreshToken } from '../api/apiClient';
 import { uploadMerchantMedia } from '../api/merchantApi';
 import { toggleUserSellerPermission } from '../api/productApi';
-import { getStaffPermissions, saveStaffPermissions, MODULE_NAMES, isAdmin, isMainSuperAdmin } from '../utils/rbac';
+import { getStaffPermissions, saveStaffPermissions, MODULE_NAMES, isAdmin, isMainSuperAdmin, getDefaultPortalRoute } from '../utils/rbac';
 import {
   STATE_DISTRICT_REGIONS,
   DEFAULT_STATE,
@@ -88,19 +88,38 @@ export default function Users() {
       };
       localStorage.setItem('admin_session_backup', JSON.stringify(adminBackup));
       localStorage.setItem('is_impersonation', 'true');
-      localStorage.setItem(
-        'impersonated_user',
-        JSON.stringify(res.user || { name: displayName, role: res.role, user_code: res.user_code, login_id: res.login_id })
-      );
-      login(
-        res.user || { name: displayName, role: res.role, user_code: res.user_code, login_id: res.login_id },
-        {
-          accessToken: res.access_token,
-          refreshToken: res.refresh_token,
-        }
-      );
+      const targetRole = String(res.role || res.user?.role || row.role || '').toUpperCase();
+      const isPortalStaffAccount =
+        targetRole !== 'MERCHANT' &&
+        Boolean(
+          row.staff_type ||
+            res.user?.staff_type ||
+            ['ADMIN', 'STAFF'].includes(targetRole) ||
+            (Array.isArray(res.user?.module_access) && res.user.module_access.length > 0) ||
+            String(row.user_code || row.id || '').startsWith('FLS_') ||
+            String(row.user_code || row.id || '').startsWith('ADM_')
+        );
+
+      const impersonatedObj = {
+        ...(res.user || {
+          name: displayName,
+          role: res.role,
+          user_code: res.user_code,
+          login_id: res.login_id,
+          staff_type: row.staff_type || null,
+          module_access: row.module_access || row.moduleAccess || [],
+        }),
+        staff_type: res.user?.staff_type || row.staff_type || null,
+        is_portal_staff: isPortalStaffAccount,
+      };
+
+      localStorage.setItem('impersonated_user', JSON.stringify(impersonatedObj));
+      login(impersonatedObj, {
+        accessToken: res.access_token,
+        refreshToken: res.refresh_token,
+      });
       showToast(`Now viewing as ${displayName}`);
-      navigate('/dashboard');
+      navigate(isPortalStaffAccount ? getDefaultPortalRoute(impersonatedObj) : '/dashboard');
     } catch (err) {
       showToast(err.message || 'Failed to impersonate account');
     }

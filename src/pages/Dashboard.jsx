@@ -31,6 +31,7 @@ import adminService from '../services/adminService';
 import { fetchAdminActivityLogs } from '../api/activityLogApi';
 import { apiFetch } from '../api/apiClient';
 import { getCustomerToken, getStoredCustomerUser } from '../api/customerApi';
+import { isPortalStaff } from '../utils/rbac';
 import FieldStaffDashboard from './FieldStaffDashboard';
 import AdminDashboard from './AdminDashboard';
 
@@ -116,7 +117,7 @@ export default function Dashboard() {
   const isCustomerDashboard =
     Boolean(viewCustomer && storedCustomer) ||
     Boolean(!user && storedCustomer) ||
-    ['STAFF', 'FIELD STAFF', 'FIELD_STAFF', 'CUSTOMER', 'USER'].includes(rawRoleUpper);
+    (!isPortalStaff(user) && ['STAFF', 'FIELD STAFF', 'FIELD_STAFF', 'CUSTOMER', 'USER'].includes(rawRoleUpper));
 
   const processedCatDistribution = React.useMemo(() => {
     return processTopCategories(catDistribution);

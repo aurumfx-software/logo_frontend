@@ -5,6 +5,7 @@ import { HiOutlineUser, HiOutlineLockClosed } from 'react-icons/hi';
 import { useAuth } from '../context/AuthContext';
 import authService from '../services/authService';
 import { clearTokens } from '../api/apiClient';
+import { getDefaultPortalRoute } from '../utils/rbac';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -63,11 +64,16 @@ export default function Login() {
       const refreshToken = loginRes.refreshToken || '';
 
       const rawRole = (apiUser.role || '').toUpperCase().trim();
+      const hasStaffType = Boolean(apiUser.staff_type || apiUser.staffType);
+      const hasPortalModules = Array.isArray(apiUser.module_access) && apiUser.module_access.length > 0;
       const allowedAdminRoles = ['ADMIN', 'SUPER_ADMIN', 'SUPER ADMIN', 'SUPERADMIN', 'STAFF'];
+      const isAllowedPortalUser =
+        allowedAdminRoles.includes(rawRole) ||
+        (rawRole === 'FIELD_STAFF' && (hasStaffType || hasPortalModules));
 
-      if (!allowedAdminRoles.includes(rawRole)) {
+      if (!isAllowedPortalUser) {
         clearTokens();
-        setError('Access denied. Only Administrators can sign in through this portal.');
+        setError('Access denied. Only Administrators and Staff roles can sign in through this portal.');
         return;
       }
 
@@ -77,6 +83,9 @@ export default function Login() {
         email: apiUser.email || cleanEmail,
         name: apiUser.name || 'Administrator',
         role: rawRole,
+        staff_type: apiUser.staff_type || apiUser.staffType || null,
+        module_access: apiUser.module_access || [],
+        is_portal_staff: true,
         user_code: apiUser.user_code || apiUser.userCode || 'ADM_1',
         login_id: loginRes.login_id || apiUser.login_id || null,
         loginTime: new Date().toISOString(),
@@ -84,7 +93,7 @@ export default function Login() {
       };
 
       login(userData, { accessToken, refreshToken });
-      navigate('/dashboard', { replace: true });
+      navigate(getDefaultPortalRoute(userData), { replace: true });
     } catch (err) {
       console.error('Login failed:', err);
       setError(err.message || 'Invalid credentials or network error. Please try again.');

@@ -35,6 +35,99 @@ export const STAFF_TYPES = [
   { value: 'TELE_CALLER', label: 'Tele Caller', defaultRole: 'FIELD_STAFF' },
 ];
 
+export const STAFF_TYPE_THEMES = {
+  FIELD_CEO: {
+    label: 'CEO',
+    accent: '#4F46E5',
+    sidebarBg: 'linear-gradient(180deg, #1e1b4b 0%, #0f172a 100%)',
+    brandGradient: 'linear-gradient(135deg, #4F46E5, #6366F1)',
+    activeBg: 'rgba(79, 70, 229, 0.30)',
+    badgeBg: 'rgba(79, 70, 229, 0.25)',
+    badgeText: '#C7D2FE',
+  },
+  HEAD_OFFICE_MANAGER: {
+    label: 'HO Manager',
+    accent: '#0284C7',
+    sidebarBg: 'linear-gradient(180deg, #0c4a6e 0%, #082f49 100%)',
+    brandGradient: 'linear-gradient(135deg, #0284C7, #38BDF8)',
+    activeBg: 'rgba(2, 132, 199, 0.30)',
+    badgeBg: 'rgba(2, 132, 199, 0.25)',
+    badgeText: '#BAE6FD',
+  },
+  ADMINISTRATOR: {
+    label: 'Admin',
+    accent: '#7C3AED',
+    sidebarBg: 'linear-gradient(180deg, #2e1065 0%, #1e1b4b 100%)',
+    brandGradient: 'linear-gradient(135deg, #7C3AED, #A78BFA)',
+    activeBg: 'rgba(124, 58, 237, 0.30)',
+    badgeBg: 'rgba(124, 58, 237, 0.25)',
+    badgeText: '#DDD6FE',
+  },
+  ACCOUNTANT: {
+    label: 'Accountant',
+    accent: '#059669',
+    sidebarBg: 'linear-gradient(180deg, #064e3b 0%, #022c22 100%)',
+    brandGradient: 'linear-gradient(135deg, #059669, #10B981)',
+    activeBg: 'rgba(5, 150, 105, 0.30)',
+    badgeBg: 'rgba(5, 150, 105, 0.25)',
+    badgeText: '#A7F3D0',
+  },
+  AREA_MANAGER: {
+    label: 'Area Manager',
+    accent: '#D97706',
+    sidebarBg: 'linear-gradient(180deg, #451a03 0%, #1c1917 100%)',
+    brandGradient: 'linear-gradient(135deg, #D97706, #F59E0B)',
+    activeBg: 'rgba(217, 119, 6, 0.30)',
+    badgeBg: 'rgba(217, 119, 6, 0.25)',
+    badgeText: '#FDE68A',
+  },
+  MERCHANT_STAFF: {
+    label: 'Merchant Staff',
+    accent: '#DB2777',
+    sidebarBg: 'linear-gradient(180deg, #500724 0%, #1f1024 100%)',
+    brandGradient: 'linear-gradient(135deg, #DB2777, #F472B6)',
+    activeBg: 'rgba(219, 39, 119, 0.30)',
+    badgeBg: 'rgba(219, 39, 119, 0.25)',
+    badgeText: '#FBCFE8',
+  },
+  CUSTOMER_FIELD_STAFF: {
+    label: 'Field Staff Customer',
+    accent: '#0D9488',
+    sidebarBg: 'linear-gradient(180deg, #134e4a 0%, #042f2e 100%)',
+    brandGradient: 'linear-gradient(135deg, #0D9488, #2DD4BF)',
+    activeBg: 'rgba(13, 148, 136, 0.30)',
+    badgeBg: 'rgba(13, 148, 136, 0.25)',
+    badgeText: '#99F6E4',
+  },
+  DATA_ENTRY: {
+    label: 'Data Entry',
+    accent: '#6366F1',
+    sidebarBg: 'linear-gradient(180deg, #1e1b4b 0%, #172554 100%)',
+    brandGradient: 'linear-gradient(135deg, #6366F1, #818CF8)',
+    activeBg: 'rgba(99, 102, 241, 0.30)',
+    badgeBg: 'rgba(99, 102, 241, 0.25)',
+    badgeText: '#C7D2FE',
+  },
+  TELE_CALLER: {
+    label: 'Tele Caller',
+    accent: '#EA580C',
+    sidebarBg: 'linear-gradient(180deg, #431407 0%, #1c1917 100%)',
+    brandGradient: 'linear-gradient(135deg, #EA580C, #FB923C)',
+    activeBg: 'rgba(234, 88, 12, 0.30)',
+    badgeBg: 'rgba(234, 88, 12, 0.25)',
+    badgeText: '#FED7AA',
+  },
+};
+
+export function getStaffTypeTheme(user) {
+  if (!user) return null;
+  const st = String(user.staff_type || user.staffType || '').toUpperCase().trim();
+  if (st && STAFF_TYPE_THEMES[st]) return STAFF_TYPE_THEMES[st];
+  const rawRole = String(user.role || '').toUpperCase().trim();
+  if (rawRole === 'ADMIN') return STAFF_TYPE_THEMES.ADMINISTRATOR;
+  return null;
+}
+
 export function getStaffTypeLabel(value) {
   if (!value) return 'Unassigned';
   const match = STAFF_TYPES.find((t) => t.value === String(value).toUpperCase());

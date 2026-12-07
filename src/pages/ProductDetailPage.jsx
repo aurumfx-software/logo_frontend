@@ -984,7 +984,7 @@ export default function ProductDetailPage() {
             tabIndex={0}
             onClick={() => {
               if (product.seller_type === 'MERCHANT' && product.merchant_id) {
-                navigate(`/merchant/${product.merchant_id}?openProducts=1`);
+                navigate(`/merchant/${product.merchant_id}/products`);
               } else if (product.seller_id || product.sellerId) {
                 navigate(`/seller/${product.seller_id || product.sellerId}`);
               }
@@ -993,7 +993,7 @@ export default function ProductDetailPage() {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 if (product.seller_type === 'MERCHANT' && product.merchant_id) {
-                  navigate(`/merchant/${product.merchant_id}?openProducts=1`);
+                  navigate(`/merchant/${product.merchant_id}/products`);
                 } else if (product.seller_id || product.sellerId) {
                   navigate(`/seller/${product.seller_id || product.sellerId}`);
                 }

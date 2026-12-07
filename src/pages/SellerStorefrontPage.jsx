@@ -9,6 +9,7 @@ import {
 } from 'react-icons/hi';
 import {
   fetchCustomerSellerStorefront,
+  fetchMerchantStorefrontProducts,
   getMarketCart,
   getMarketplaceWishlist,
   addToMarketplaceWishlist,
@@ -20,7 +21,7 @@ import MarketCartDrawer from '../components/market/MarketCartDrawer';
 import '../components/market/market-web.css';
 
 export default function SellerStorefrontPage() {
-  const { sellerId } = useParams();
+  const { sellerId, merchantId } = useParams();
   const navigate = useNavigate();
 
   const [storefront, setStorefront] = useState(null);
@@ -37,7 +38,9 @@ export default function SellerStorefrontPage() {
     else setLoading(true);
     setError('');
     try {
-      const data = await fetchCustomerSellerStorefront(sellerId, { limit: 20, offset });
+      const data = merchantId
+        ? await fetchMerchantStorefrontProducts(merchantId, { limit: 20, offset })
+        : await fetchCustomerSellerStorefront(sellerId, { limit: 20, offset });
       setStorefront(data);
       const nextList = Array.isArray(data.products) ? data.products : [];
       setProducts((prev) => (append ? [...prev, ...nextList] : nextList));
@@ -50,7 +53,7 @@ export default function SellerStorefrontPage() {
   };
 
   useEffect(() => {
-    if (sellerId) loadStorefront(0, false);
+    if (sellerId || merchantId) loadStorefront(0, false);
     getMarketCart().then((items) => setCartCount(Array.isArray(items) ? items.length : 0));
     if (isCustomerAuthenticated()) {
       getMarketplaceWishlist()
@@ -60,7 +63,7 @@ export default function SellerStorefrontPage() {
     const onCartChanged = (e) => setCartCount(Array.isArray(e.detail) ? e.detail.length : 0);
     window.addEventListener('logo-cart-changed', onCartChanged);
     return () => window.removeEventListener('logo-cart-changed', onCartChanged);
-  }, [sellerId]);
+  }, [sellerId, merchantId]);
 
   const handleToggleWishlist = async (productId) => {
     const pid = String(productId);
@@ -230,24 +233,14 @@ export default function SellerStorefrontPage() {
             </div>
 
             {/* Storefront Locked / Empty / Products Grid */}
-            {!storefront?.enabled ? (
-              <div style={{ padding: 48, background: '#fff', borderRadius: 18, border: '1px solid #e2e8f0', textAlign: 'center' }}>
-                <HiSparkles size={36} color="#94a3b8" />
-                <h3 style={{ margin: '10px 0 6px', fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
-                  Storefront Not Active Yet
-                </h3>
-                <p style={{ margin: 0, fontSize: 13.5, color: '#64748b' }}>
-                  This seller&apos;s E-commerce storefront is currently not active.
-                </p>
-              </div>
-            ) : products.length === 0 ? (
+            {products.length === 0 ? (
               <div style={{ padding: 48, background: '#fff', borderRadius: 18, border: '1px solid #e2e8f0', textAlign: 'center' }}>
                 <HiShoppingBag size={36} color="#94a3b8" />
                 <h3 style={{ margin: '10px 0 6px', fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
-                  No Approved Products Yet
+                  {storefront?.enabled ? 'No Approved Products Yet' : 'No Products Listed Yet'}
                 </h3>
                 <p style={{ margin: 0, fontSize: 13.5, color: '#64748b' }}>
-                  Check back soon for new products listed by {sellerName}.
+                  Check back soon for approved products listed by {sellerName}.
                 </p>
               </div>
             ) : (

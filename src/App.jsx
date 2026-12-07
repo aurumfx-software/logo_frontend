@@ -1,7 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ROLES, canAccessModule, hasAccess, normalizeRole } from './utils/rbac';
+import { ROLES, canAccessModule, hasAccess, normalizeRole, isPortalStaff, getDefaultPortalRoute } from './utils/rbac';
 import { isCustomerAuthenticated } from './api/customerApi';
 import { getMerchantToken, getStoredMerchantUser } from './api/merchantApi';
 import AdminLayout from './components/Layout/AdminLayout';
@@ -61,6 +61,12 @@ function DashboardRoute({ children }) {
     if (role === ROLES.MERCHANT && !isCustomerAuthenticated()) {
       return <Navigate to="/merchant" replace />;
     }
+    if (isPortalStaff(user)) {
+      if (!canAccessModule(user, 'dashboard')) {
+        return <Navigate to={getDefaultPortalRoute(user)} replace />;
+      }
+      return children;
+    }
     if (role === ROLES.STAFF && !isCustomerAuthenticated() && !canAccessModule(user, 'dashboard')) {
       return <Navigate to="/" replace />;
     }
@@ -103,7 +109,7 @@ function AdminOnlyRoute({ children, moduleKey = null }) {
     return <Navigate to="/merchant" replace />;
   }
   if (moduleKey && !canAccessModule(user, moduleKey)) {
-    return <Navigate to={moduleKey === 'dashboard' ? '/' : '/dashboard'} replace />;
+    return <Navigate to={getDefaultPortalRoute(user)} replace />;
   }
   return children;
 }
@@ -124,7 +130,7 @@ function RoleProtectedRoute({ allowedRoles, moduleKey = null, children }) {
     return <Navigate to="/merchant" replace />;
   }
   if (!hasAccess(user, allowedRoles, moduleKey)) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={getDefaultPortalRoute(user)} replace />;
   }
   return children;
 }
@@ -137,7 +143,7 @@ function ProductsPlatformRoute({ children }) {
   }
   const role = normalizeRole(user);
   if (role === ROLES.STAFF && !canAccessModule(user, 'products')) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={getDefaultPortalRoute(user)} replace />;
   }
   return children;
 }
@@ -153,7 +159,7 @@ function LoginPublicRoute({ children }) {
     if (role === ROLES.MERCHANT) {
       return <Navigate to="/merchant" replace />;
     }
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={getDefaultPortalRoute(user)} replace />;
   }
   return children;
 }
@@ -168,6 +174,7 @@ function AppRoutes() {
       <Route path="/places" element={<LandingPage defaultTab="places" />} />
       <Route path="/place/:id" element={<MerchantDetail isPublic={true} />} />
       <Route path="/merchant/:id" element={<MerchantDetail isPublic={true} />} />
+      <Route path="/merchant/:merchantId/products" element={<SellerStorefrontPage />} />
       <Route path="/merchant-detail/:id" element={<MerchantDetail isPublic={true} />} />
       <Route path="/ad/:id" element={<AdDetail isPublic={true} />} />
       <Route path="/ad-detail/:id" element={<AdDetail isPublic={true} />} />

@@ -556,8 +556,8 @@ export default function ZeashellShopModal({
             {!hasRealMedia
               ? '🏬 Storefront'
               : isVideoSlide
-              ? `🎥 Store Tour & Promo Video (${safeMediaIdx + 1}/${heroMediaItems.length})`
-              : `📷 ${safeMediaIdx + 1}/${heroMediaItems.length} ${promoVideoUrl ? 'Media' : 'Photos'}`}
+                ? `🎥 Store Tour & Promo Video (${safeMediaIdx + 1}/${heroMediaItems.length})`
+                : `📷 ${safeMediaIdx + 1}/${heroMediaItems.length} ${promoVideoUrl ? 'Media' : 'Photos'}`}
           </div>
 
           {promoVideoIdx >= 0 && (
@@ -684,34 +684,29 @@ export default function ZeashellShopModal({
           </div>
 
           {hasMerchantEcommerceGrant && (
-            <div style={{ marginTop: 12, marginBottom: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 14, marginBottom: 12 }}>
               <button
                 type="button"
-                onClick={handleToggleOurProducts}
+                onClick={() => navigate(`/merchant/${targetMerchantId}/products`)}
                 style={{
-                  width: '100%',
-                  padding: '13px 18px',
-                  borderRadius: 14,
+                  padding: '9px 20px',
+                  borderRadius: 12,
                   border: 'none',
                   background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
                   color: '#ffffff',
-                  fontSize: 15,
-                  fontWeight: 900,
+                  fontSize: 13.5,
+                  fontWeight: 800,
                   cursor: 'pointer',
-                  display: 'flex',
+                  display: 'inline-flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  boxShadow: '0 8px 20px rgba(37, 99, 235, 0.28)',
+                  justifyContent: 'center',
+                  gap: 8,
+                  boxShadow: '0 6px 16px rgba(37, 99, 235, 0.24)',
                 }}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                  <HiShoppingBag size={20} />
-                  <span>Buy Our Products ({storefrontData.total || storefrontData.products.length})</span>
-                </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800, background: 'rgba(255,255,255,0.2)', padding: '4px 12px', borderRadius: 999 }}>
-                  {showStoreProducts ? 'Hide Products' : 'Explore Store'}
-                  <HiArrowRight size={15} />
-                </span>
+                <HiShoppingBag size={17} />
+                <span>Buy Our Products ({storefrontData.total || storefrontData.products.length})</span>
+                <HiArrowRight size={14} />
               </button>
             </div>
           )}

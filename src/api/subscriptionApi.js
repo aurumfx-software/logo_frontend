@@ -213,8 +213,8 @@ export async function fetchMyActiveSubscriptions(audience = 'USER', merchantProf
     const list = Array.isArray(listJson?.data)
       ? listJson.data
       : Array.isArray(listJson)
-      ? listJson
-      : [];
+        ? listJson
+        : [];
     pendingSubs = list.filter((s) => {
       if (String(s?.status || '').toUpperCase() !== 'PENDING') return false;
       if (audience === 'MERCHANT' && merchantProfileId && s.merchant_profile_id) {
