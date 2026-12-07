@@ -6,6 +6,8 @@ import {
   HiLocationMarker,
   HiCheckCircle,
   HiSparkles,
+  HiOutlineTruck,
+  HiOutlineHome,
 } from 'react-icons/hi';
 import {
   fetchCustomerSellerStorefront,
@@ -32,6 +34,7 @@ export default function SellerStorefrontPage() {
   const [wishlistIds, setWishlistIds] = useState([]);
   const [cartCount, setCartCount] = useState(0);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [cartTab, setCartTab] = useState('cart');
 
   const loadStorefront = async (offset = 0, append = false) => {
     if (append) setLoadingMore(true);
@@ -83,47 +86,87 @@ export default function SellerStorefrontPage() {
   const isMerchantSeller = storefront?.seller_type === 'MERCHANT' && storefront?.merchant_id;
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f8fafc', paddingBottom: 60 }}>
-      {/* Sticky Top Header */}
-      <header className="mkt-topbar" style={{ position: 'sticky', top: 0, zIndex: 30 }}>
-        <div
-          className="mkt-topbar-inner"
-          style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px' }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <button type="button" onClick={() => navigate(-1)} className="mkt-nav-back-btn">
-              <HiChevronLeft size={20} /> Back
-            </button>
-            <span style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>Seller Storefront</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setIsCartOpen(true)}
-            className="mkt-nav-back-btn"
-            style={{ position: 'relative' }}
-          >
-            <HiShoppingBag size={18} /> Cart
-            {cartCount > 0 && (
-              <span
-                style={{
-                  marginLeft: 4,
-                  padding: '1px 7px',
-                  borderRadius: 999,
-                  background: '#2563eb',
-                  color: '#fff',
-                  fontSize: 11,
-                  fontWeight: 800,
-                }}
+    <div className="mkt-page-wrapper">
+      {/* ── Top Navbar matching MarketplacePage ── */}
+      <header className="mkt-navbar">
+        <div className="mkt-container">
+          <div className="mkt-navbar-inner">
+            {/* Left: Back & Title */}
+            <div className="mkt-nav-left">
+              <button
+                type="button"
+                onClick={() => navigate(-1)}
+                className="mkt-nav-back-btn"
+                title="Go Back"
               >
-                {cartCount}
-              </span>
-            )}
-          </button>
+                <HiChevronLeft size={20} />
+              </button>
+              <div className="mkt-nav-title-group">
+                <div className="mkt-nav-title-row">
+                  <h1 className="mkt-nav-title">{sellerName}</h1>
+                  <span className="mkt-nav-verified-badge">
+                    <HiSparkles size={12} />
+                    {isMerchantSeller ? 'Verified Merchant Store' : 'Verified Seller Store'}
+                  </span>
+                </div>
+                <p className="mkt-nav-subtitle">
+                  {sellerCity} · {storefront?.total ?? products.length} Live Products
+                </p>
+              </div>
+            </div>
+
+            {/* Right: Actions */}
+            <div className="mkt-nav-actions">
+              <button
+                type="button"
+                onClick={() => navigate('/marketplace')}
+                className="mkt-btn-secondary"
+              >
+                <HiShoppingBag size={16} />
+                <span>Marketplace</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCartTab('track');
+                  setIsCartOpen(true);
+                }}
+                className="mkt-btn-secondary"
+              >
+                <HiOutlineTruck size={16} />
+                <span>My Orders</span>
+              </button>
+
+              {isMerchantSeller && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/merchant/${storefront.merchant_id}`)}
+                  className="mkt-btn-sell"
+                >
+                  <HiOutlineHome size={16} />
+                  <span>View Shop</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCartTab('cart');
+                  setIsCartOpen(true);
+                }}
+                className="mkt-cart-trigger"
+                title="View Shopping Cart"
+              >
+                <HiShoppingBag size={20} />
+                {cartCount > 0 && <span className="mkt-cart-badge">{cartCount}</span>}
+              </button>
+            </div>
+          </div>
         </div>
       </header>
 
-      <main style={{ maxWidth: 1200, margin: '0 auto', padding: '20px 16px' }}>
+      <main className="mkt-container" style={{ paddingTop: 22, paddingBottom: 60 }}>
         {loading ? (
           <div style={{ padding: 60, textAlign: 'center', color: '#64748b', fontWeight: 700 }}>
             Loading seller storefront...
@@ -283,7 +326,7 @@ export default function SellerStorefrontPage() {
         )}
       </main>
 
-      <MarketCartDrawer isOpen={isCartOpen} onClose={() => setIsCartOpen(false)} />
+      <MarketCartDrawer isOpen={isCartOpen} initialTab={cartTab} onClose={() => setIsCartOpen(false)} />
     </div>
   );
 }
