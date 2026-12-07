@@ -41,6 +41,8 @@ import {
   normalizeSliderSettings,
   setStoredSliderIntervalSec,
 } from '../utils/useSliderInterval';
+import { useAuth } from '../context/AuthContext';
+import { isMainSuperAdmin } from '../utils/rbac';
 
 const PER_TYPE_SLIDER_CONTROLS = [
   { key: 'home_top', field: 'home_top_seconds', label: 'Top Banners', icon: '🎯', defaultSec: 4 },
@@ -177,6 +179,8 @@ const initialFormState = {
 };
 
 export default function Promotions() {
+  const { user } = useAuth();
+  const isSuperAdminUser = isMainSuperAdmin(user);
   const [promoList, setPromoList] = useState([]);
   const [categoriesList, setCategoriesList] = useState(fallbackCategories);
   const [loading, setLoading] = useState(true);

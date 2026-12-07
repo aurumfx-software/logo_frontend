@@ -650,66 +650,67 @@ export default function ZeashellShopModal({
           <div className="zeas-fs-title-row">
             <h1 className="zeas-fs-title">{shopName}</h1>
 
-            <div className="zeas-fs-header-actions">
-              <button
-                type="button"
-                className="zeas-fs-action-pill"
-                onClick={handleShare}
-                title="Share this shop"
-              >
-                <HiShare size={15} />
-                <span>Share</span>
-              </button>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+              <div className="zeas-fs-header-actions">
+                <button
+                  type="button"
+                  className="zeas-fs-action-pill"
+                  onClick={handleShare}
+                  title="Share this shop"
+                >
+                  <HiShare size={15} />
+                  <span>Share</span>
+                </button>
 
-              <button
-                type="button"
-                className="zeas-fs-action-pill"
-                onClick={handleEdit}
-                title="Edit shop details"
-              >
-                <HiOutlinePencil size={15} />
-                <span>Edit</span>
-              </button>
+                <button
+                  type="button"
+                  className="zeas-fs-action-pill"
+                  onClick={handleEdit}
+                  title="Edit shop details"
+                >
+                  <HiOutlinePencil size={15} />
+                  <span>Edit</span>
+                </button>
 
-              <button
-                type="button"
-                className="zeas-fs-action-pill"
-                onClick={handleToggleSave}
-                title="Save to favorites"
-              >
-                {isSaved ? <FaHeart color="#ef4444" size={14} /> : <FaRegHeart size={14} />}
-                <span>{isSaved ? 'Saved' : 'Save'}</span>
-              </button>
+                <button
+                  type="button"
+                  className="zeas-fs-action-pill"
+                  onClick={handleToggleSave}
+                  title="Save to favorites"
+                >
+                  {isSaved ? <FaHeart color="#ef4444" size={14} /> : <FaRegHeart size={14} />}
+                  <span>{isSaved ? 'Saved' : 'Save'}</span>
+                </button>
+              </div>
+
+              {hasMerchantEcommerceGrant && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/merchant/${targetMerchantId}/products`)}
+                  style={{
+                    padding: '9px 20px',
+                    borderRadius: 12,
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                    color: '#ffffff',
+                    fontSize: 13.5,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    boxShadow: '0 6px 16px rgba(37, 99, 235, 0.24)',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <HiShoppingBag size={17} />
+                  <span>Buy Our Products ({storefrontData.total || storefrontData.products.length})</span>
+                  <HiArrowRight size={14} />
+                </button>
+              )}
             </div>
           </div>
-
-          {hasMerchantEcommerceGrant && (
-            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 14, marginBottom: 12 }}>
-              <button
-                type="button"
-                onClick={() => navigate(`/merchant/${targetMerchantId}/products`)}
-                style={{
-                  padding: '9px 20px',
-                  borderRadius: 12,
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-                  color: '#ffffff',
-                  fontSize: 13.5,
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  boxShadow: '0 6px 16px rgba(37, 99, 235, 0.24)',
-                }}
-              >
-                <HiShoppingBag size={17} />
-                <span>Buy Our Products ({storefrontData.total || storefrontData.products.length})</span>
-                <HiArrowRight size={14} />
-              </button>
-            </div>
-          )}
 
           {/* Badges Row */}
           <div className="zeas-fs-badges-row">
