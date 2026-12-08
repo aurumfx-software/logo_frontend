@@ -106,8 +106,19 @@ export async function duplicateAdminSubscriptionPackage(packageId) {
 /**
  * Admin: Deactivate / Delete a subscription package
  */
-export async function deleteAdminSubscriptionPackage(packageId) {
-  return updateAdminSubscriptionPackage(packageId, { is_active: false });
+export async function deleteAdminSubscriptionPackage(packageId, { permanent = false } = {}) {
+  if (!permanent) {
+    return updateAdminSubscriptionPackage(packageId, { is_active: false });
+  }
+  const response = await apiFetch(
+    `/api/v1/subscriptions/admin/packages/${packageId}?permanent=true`,
+    { method: 'DELETE' }
+  );
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to permanently delete package');
+  }
+  return data;
 }
 
 /**

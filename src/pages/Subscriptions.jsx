@@ -174,7 +174,7 @@ export default function Subscriptions() {
           setAccessOptions(opts);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     loadPackages().then((list) => {
       if (list.length > 0 && !merchantForm.editingId && !merchantForm.name) {
         setMerchantForm(createInitialMerchantBuilder(list));
@@ -418,10 +418,10 @@ export default function Subscriptions() {
     const grants = {
       ...(userFormData.can_sell_products
         ? {
-            can_sell_products: true,
-            is_subscriber: true,
-            subscription_plan: userFormData.code || 'SELLER',
-          }
+          can_sell_products: true,
+          is_subscriber: true,
+          subscription_plan: userFormData.code || 'SELLER',
+        }
         : {}),
       ...(userFormData.cashback_on_sales ? { cashback_on_sales: true } : {}),
       ...(userFormData.customer_ecommerce_storefront
@@ -488,13 +488,21 @@ export default function Subscriptions() {
   };
 
   const handleDeletePackage = async (pkg) => {
-    if (!window.confirm(`Deactivate "${pkg.name}"? It will be hidden from new purchases.`)) return;
+    const isInactive = pkg.is_active === false;
+    const msg = isInactive
+      ? `Permanently delete "${pkg.name}"? This action cannot be undone.`
+      : `Deactivate "${pkg.name}"? It will be hidden from new purchases.`;
+    if (!window.confirm(msg)) return;
     try {
-      await deleteAdminSubscriptionPackage(pkg.id);
-      showToast(`✓ Package "${pkg.name}" deactivated.`);
+      await deleteAdminSubscriptionPackage(pkg.id, { permanent: isInactive });
+      showToast(
+        isInactive
+          ? `✓ Package "${pkg.name}" permanently deleted.`
+          : `✓ Package "${pkg.name}" deactivated.`
+      );
       await loadPackages();
     } catch (err) {
-      alert(err.message || 'Failed to deactivate package');
+      alert(err.message || (isInactive ? 'Failed to permanently delete package' : 'Failed to deactivate package'));
     }
   };
 
@@ -1189,8 +1197,8 @@ export default function Subscriptions() {
                 {merchantSubmitting
                   ? 'Saving Plan...'
                   : merchantForm.editingId
-                  ? 'Save Changes to Plan'
-                  : 'Create Merchant Subscription'}
+                    ? 'Save Changes to Plan'
+                    : 'Create Merchant Subscription'}
               </button>
             </div>
           </form>
@@ -1258,8 +1266,8 @@ export default function Subscriptions() {
                     merchantForm.editingId === pkg.id
                       ? '2px solid #2563EB'
                       : pkg.is_active
-                      ? '1.5px solid #E5E7EB'
-                      : '1.5px dashed #CBD5E1',
+                        ? '1.5px solid #E5E7EB'
+                        : '1.5px dashed #CBD5E1',
                   padding: 20,
                   display: 'flex',
                   flexDirection: 'column',
@@ -1379,67 +1387,67 @@ export default function Subscriptions() {
 
                 {/* Action buttons (Super Admin only) */}
                 {canCreatePkg && (
-                <div style={{ display: 'flex', gap: 8, paddingTop: 12, borderTop: '1px solid #F1F5F9', flexWrap: 'wrap' }}>
-                  <button
-                    onClick={() => handleOpenEditPackage(pkg)}
-                    className="btn btn-outline"
-                    style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, fontSize: 12.5, padding: '8px 10px' }}
-                  >
-                    <HiOutlinePencil />
-                    Edit
-                  </button>
-
-                  {!isUser && (
+                  <div style={{ display: 'flex', gap: 8, paddingTop: 12, borderTop: '1px solid #F1F5F9', flexWrap: 'wrap' }}>
                     <button
-                      onClick={() => handleDuplicateCardPackage(pkg)}
+                      onClick={() => handleOpenEditPackage(pkg)}
+                      className="btn btn-outline"
+                      style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, fontSize: 12.5, padding: '8px 10px' }}
+                    >
+                      <HiOutlinePencil />
+                      Edit
+                    </button>
+
+                    {!isUser && (
+                      <button
+                        onClick={() => handleDuplicateCardPackage(pkg)}
+                        className="btn btn-outline"
+                        style={{
+                          flex: 1,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 5,
+                          fontSize: 12.5,
+                          padding: '8px 10px',
+                          color: '#1D4ED8',
+                          borderColor: '#93C5FD',
+                          backgroundColor: '#EFF6FF',
+                        }}
+                        title="Duplicate plan with a new price & permission mix"
+                      >
+                        <HiOutlineDuplicate />
+                        Duplicate
+                      </button>
+                    )}
+
+                    <button
+                      onClick={() => handleOpenAssignModal(pkg)}
                       className="btn btn-outline"
                       style={{
-                        flex: 1,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         gap: 5,
                         fontSize: 12.5,
                         padding: '8px 10px',
-                        color: '#1D4ED8',
-                        borderColor: '#93C5FD',
-                        backgroundColor: '#EFF6FF',
+                        color: '#047857',
+                        borderColor: '#A7F3D0',
                       }}
-                      title="Duplicate plan with a new price & permission mix"
+                      title="Manually assign to user/merchant"
                     >
-                      <HiOutlineDuplicate />
-                      Duplicate
+                      <HiOutlineUserGroup />
+                      Assign
                     </button>
-                  )}
 
-                  <button
-                    onClick={() => handleOpenAssignModal(pkg)}
-                    className="btn btn-outline"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 5,
-                      fontSize: 12.5,
-                      padding: '8px 10px',
-                      color: '#047857',
-                      borderColor: '#A7F3D0',
-                    }}
-                    title="Manually assign to user/merchant"
-                  >
-                    <HiOutlineUserGroup />
-                    Assign
-                  </button>
-
-                  <button
-                    onClick={() => handleDeletePackage(pkg)}
-                    className="btn btn-outline"
-                    style={{ padding: '8px 10px', color: '#DC2626', borderColor: '#FCA5A5' }}
-                    title="Deactivate package"
-                  >
-                    <HiOutlineTrash />
-                  </button>
-                </div>
+                    <button
+                      onClick={() => handleDeletePackage(pkg)}
+                      className="btn btn-outline"
+                      style={{ padding: '8px 10px', color: '#DC2626', borderColor: '#FCA5A5' }}
+                      title={pkg.is_active === false ? 'Permanently delete package' : 'Deactivate package'}
+                    >
+                      <HiOutlineTrash />
+                    </button>
+                  </div>
                 )}
               </div>
             );

@@ -592,6 +592,13 @@ export default function Promotions() {
       };
 
       const createdItem = await createPromotion(payload);
+      const placementCtrl = PER_TYPE_SLIDER_CONTROLS.find((c) => c.key === currentPlacement);
+      if (placementCtrl && isSuperAdminUser) {
+        const secNum = Math.max(2, Math.min(60, parseInt(perTypeSpeeds?.[placementCtrl.key] ?? placementCtrl.defaultSec, 10) || 4));
+        updateSliderSettings({ [placementCtrl.field]: secNum })
+          .then((saved) => setStoredSliderSettings(saved))
+          .catch(() => {});
+      }
       submitForAdminApproval({
         moduleKey: 'promotions',
         moduleLabel: 'Promotions',
@@ -680,6 +687,13 @@ export default function Promotions() {
       };
 
       const updated = await updatePromotion(editFormData.id, payload);
+      const editPlacementCtrl = PER_TYPE_SLIDER_CONTROLS.find((c) => c.key === editFormData.placement);
+      if (editPlacementCtrl && isSuperAdminUser) {
+        const secNum = Math.max(2, Math.min(60, parseInt(perTypeSpeeds?.[editPlacementCtrl.key] ?? editPlacementCtrl.defaultSec, 10) || 4));
+        updateSliderSettings({ [editPlacementCtrl.field]: secNum })
+          .then((saved) => setStoredSliderSettings(saved))
+          .catch(() => {});
+      }
 
       setPromoList((prev) =>
         prev.map((item) =>
@@ -1025,122 +1039,6 @@ export default function Promotions() {
           >
             Apply to All Ad Types
           </button>
-        </div>
-
-        {/* Separate Per-Ad-Type Speed Controls */}
-        <div
-          style={{
-            width: '100%',
-            paddingTop: 14,
-            marginTop: 4,
-            borderTop: '1px solid #bfdbfe',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
-            <div style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>
-              Separate Speed Per Ad Type (Saved to Backend API)
-            </div>
-            <button
-              type="button"
-              disabled={isSavingSlider}
-              onClick={handleSaveAllPerTypeSpeeds}
-              style={{
-                padding: '6px 13px',
-                borderRadius: 8,
-                border: 'none',
-                background: '#2563eb',
-                color: '#ffffff',
-                fontSize: 12,
-                fontWeight: 800,
-                cursor: isSavingSlider ? 'not-allowed' : 'pointer',
-              }}
-            >
-              {isSavingSlider ? 'Saving...' : 'Save All Ad Type Speeds'}
-            </button>
-          </div>
-
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-              gap: 10,
-            }}
-          >
-            {PER_TYPE_SLIDER_CONTROLS.map((ctrl) => {
-              const secVal = perTypeSpeeds?.[ctrl.key] ?? ctrl.defaultSec;
-              const isSavingThis = savingTypeKey === ctrl.key;
-              return (
-                <div
-                  key={ctrl.key}
-                  style={{
-                    background: '#ffffff',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: 12,
-                    padding: '10px 12px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                    <span style={{ fontSize: 12.5, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 5 }}>
-                      <span>{ctrl.icon}</span>
-                      <span>{ctrl.label}</span>
-                    </span>
-                    <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 7px', borderRadius: 6, background: '#eff6ff', color: '#1d4ed8' }}>
-                      {secVal}s
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '3px 7px', flex: 1 }}>
-                      <input
-                        type="number"
-                        min="2"
-                        max="60"
-                        value={secVal}
-                        onChange={(e) =>
-                          setPerTypeSpeeds((prev) => ({
-                            ...prev,
-                            [ctrl.key]: e.target.value,
-                          }))
-                        }
-                        style={{
-                          width: '100%',
-                          border: 'none',
-                          outline: 'none',
-                          background: 'transparent',
-                          fontSize: 13,
-                          fontWeight: 800,
-                          color: '#0f172a',
-                          textAlign: 'center',
-                        }}
-                      />
-                      <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>s</span>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={isSavingThis}
-                      onClick={() => handleSavePerTypeSpeed(ctrl)}
-                      style={{
-                        padding: '6px 11px',
-                        borderRadius: 8,
-                        border: 'none',
-                        background: '#059669',
-                        color: '#ffffff',
-                        fontSize: 11.5,
-                        fontWeight: 800,
-                        cursor: isSavingThis ? 'not-allowed' : 'pointer',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {isSavingThis ? '...' : 'Set'}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
         </div>
 
         {sliderMsg && (
@@ -2362,6 +2260,35 @@ export default function Promotions() {
               </div>
             </div>
 
+            {isSuperAdminUser && (() => {
+              const pKey = newPromo.placement || activeTab;
+              const ctrl = PER_TYPE_SLIDER_CONTROLS.find((c) => c.key === pKey);
+              if (!ctrl) return null;
+              return (
+                <div className="form-group" style={{ marginTop: 10 }}>
+                  <label className="form-label">
+                    Slide Speed for {ctrl.label} (Seconds)
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <input
+                      type="number"
+                      min="2"
+                      max="60"
+                      className="form-input"
+                      style={{ maxWidth: 120 }}
+                      value={perTypeSpeeds?.[ctrl.key] ?? ctrl.defaultSec}
+                      onChange={(e) =>
+                        setPerTypeSpeeds((prev) => ({ ...prev, [ctrl.key]: e.target.value }))
+                      }
+                    />
+                    <span style={{ fontSize: 12, color: '#64748b' }}>
+                      Seconds each slide stays visible (2s – 60s)
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Modal Actions */}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
               <button
@@ -2781,6 +2708,34 @@ export default function Promotions() {
                 <option value="inactive">Inactive</option>
               </select>
             </div>
+
+            {isSuperAdminUser && (() => {
+              const ctrl = PER_TYPE_SLIDER_CONTROLS.find((c) => c.key === editFormData.placement);
+              if (!ctrl) return null;
+              return (
+                <div className="form-group">
+                  <label className="form-label">
+                    Slide Speed for {ctrl.label} (Seconds)
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <input
+                      type="number"
+                      min="2"
+                      max="60"
+                      className="form-input"
+                      style={{ maxWidth: 120 }}
+                      value={perTypeSpeeds?.[ctrl.key] ?? ctrl.defaultSec}
+                      onChange={(e) =>
+                        setPerTypeSpeeds((prev) => ({ ...prev, [ctrl.key]: e.target.value }))
+                      }
+                    />
+                    <span style={{ fontSize: 12, color: '#64748b' }}>
+                      Seconds each slide stays visible (2s – 60s)
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
               <button
