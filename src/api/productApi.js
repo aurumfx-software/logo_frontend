@@ -1677,3 +1677,57 @@ export async function fetchCustomerSellerStorefront(sellerId, { limit = 20, offs
     products: (Array.isArray(data.products) ? data.products : []).map(normalizeProduct),
   };
 }
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 🏦 SELLER BANK DETAILS & WALLET WITHDRAWALS
+// ═════════════════════════════════════════════════════════════════════════════
+
+export async function fetchSellerBankDetails() {
+  if (!_isActorAuthenticated()) return null;
+  const res = await apiFetch('/api/v1/seller/bank-details', {
+    method: 'GET',
+    headers: _getActorHeaders(),
+  });
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => ({}));
+  return data?.data || null;
+}
+
+export async function saveSellerBankDetails(payload) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in to save bank details');
+  const res = await apiFetch('/api/v1/seller/bank-details', {
+    method: 'PUT',
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || data.message || 'Failed to save bank details');
+  }
+  return data?.data || data;
+}
+
+export async function fetchMyWalletSummary() {
+  if (!_isActorAuthenticated()) return null;
+  const res = await apiFetch('/api/v1/wallet/me', {
+    method: 'GET',
+    headers: _getActorHeaders(),
+  });
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => ({}));
+  return data?.wallet || data?.data || data;
+}
+
+export async function requestWalletWithdrawal(payload) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in to withdraw');
+  const res = await apiFetch('/api/v1/wallet/withdrawals', {
+    method: 'POST',
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || data.message || 'Failed to submit withdrawal request');
+  }
+  return data?.data || data;
+}

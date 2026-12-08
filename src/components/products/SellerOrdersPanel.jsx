@@ -10,6 +10,7 @@ import {
   HiExternalLink,
   HiClipboardCopy,
   HiXCircle,
+  HiOutlineCreditCard,
 } from 'react-icons/hi';
 import { FaWhatsapp } from 'react-icons/fa';
 import {
@@ -19,6 +20,10 @@ import {
   fetchEcommerceSellerAnalytics,
   dispatchEcommerceOrder,
   updateEcommerceOrderStatus,
+  fetchSellerBankDetails,
+  saveSellerBankDetails,
+  fetchMyWalletSummary,
+  requestWalletWithdrawal,
   formatMediaUrl,
 } from '../../api/productApi';
 
@@ -123,6 +128,123 @@ export default function SellerOrdersPanel({
   const [cancelReasonText, setCancelReasonText] = useState(CANCELLATION_REASONS[0].text);
   const [cancelling, setCancelling] = useState(false);
 
+  // Seller Bank Account & Wallet Withdrawal State
+  const [bankDetails, setBankDetails] = useState(null);
+  const [walletSummary, setWalletSummary] = useState(null);
+  const [showBankModal, setShowBankModal] = useState(false);
+  const [bankModalTab, setBankModalTab] = useState('bank'); // 'bank' | 'withdraw'
+  const [bankForm, setBankForm] = useState({
+    account_holder_name: '',
+    bank_name: '',
+    account_number: '',
+    ifsc_code: '',
+    upi_id: '',
+  });
+  const [withdrawAmount, setWithdrawAmount] = useState('');
+  const [payoutMode, setPayoutMode] = useState('IMPS');
+  const [savingBank, setSavingBank] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [bankModalMsg, setBankModalMsg] = useState({ type: '', text: '' });
+  const [returnedToSellerIds, setReturnedToSellerIds] = useState(() => {
+    try {
+      const raw = localStorage.getItem('logo_seller_rto_confirmed_ids');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const loadBankAndWallet = async () => {
+    try {
+      const [bank, wallet] = await Promise.all([
+        fetchSellerBankDetails().catch(() => null),
+        fetchMyWalletSummary().catch(() => null),
+      ]);
+      if (bank) {
+        setBankDetails(bank);
+        setBankForm({
+          account_holder_name: bank.account_holder_name || '',
+          bank_name: bank.bank_name || '',
+          account_number: bank.account_number || '',
+          ifsc_code: bank.ifsc_code || '',
+          upi_id: bank.upi_id || '',
+        });
+      }
+      if (wallet) setWalletSummary(wallet);
+    } catch (_) {}
+  };
+
+  useEffect(() => {
+    if (isSellerSubscribed) {
+      loadBankAndWallet();
+    }
+  }, [isSellerSubscribed]);
+
+  const handleSaveBankDetails = async (e) => {
+    e.preventDefault();
+    setSavingBank(true);
+    setBankModalMsg({ type: '', text: '' });
+    try {
+      const saved = await saveSellerBankDetails({
+        account_holder_name: bankForm.account_holder_name.trim(),
+        bank_name: bankForm.bank_name.trim(),
+        account_number: bankForm.account_number.trim(),
+        ifsc_code: bankForm.ifsc_code.trim().toUpperCase(),
+        upi_id: bankForm.upi_id.trim() || undefined,
+      });
+      setBankDetails(saved);
+      setBankModalMsg({ type: 'success', text: 'Bank account connected successfully!' });
+    } catch (err) {
+      setBankModalMsg({ type: 'error', text: err?.message || 'Failed to save bank details' });
+    } finally {
+      setSavingBank(false);
+    }
+  };
+
+  const handleWithdrawSubmit = async (e) => {
+    e.preventDefault();
+    if (!bankDetails) {
+      setBankModalMsg({ type: 'error', text: 'Please connect your bank account first.' });
+      setBankModalTab('bank');
+      return;
+    }
+    const amt = Number(withdrawAmount);
+    if (!Number.isFinite(amt) || amt < 1) {
+      setBankModalMsg({ type: 'error', text: 'Minimum withdrawal amount is ₹1.00' });
+      return;
+    }
+    setWithdrawing(true);
+    setBankModalMsg({ type: '', text: '' });
+    try {
+      const res = await requestWalletWithdrawal({
+        amount: amt,
+        account_holder_name: bankDetails.account_holder_name,
+        account_number: bankDetails.account_number,
+        ifsc: bankDetails.ifsc_code,
+        payout_mode: payoutMode,
+      });
+      setWithdrawAmount('');
+      setBankModalMsg({
+        type: 'success',
+        text: `Withdrawal of ₹${amt.toFixed(2)} submitted (${res?.status || 'PENDING'})!`,
+      });
+      await loadBankAndWallet();
+    } catch (err) {
+      setBankModalMsg({ type: 'error', text: err?.message || 'Withdrawal request failed' });
+    } finally {
+      setWithdrawing(false);
+    }
+  };
+
+  const confirmRtoReceived = (orderId) => {
+    const next = Array.from(new Set([...returnedToSellerIds, String(orderId)]));
+    setReturnedToSellerIds(next);
+    try {
+      localStorage.setItem('logo_seller_rto_confirmed_ids', JSON.stringify(next));
+    } catch (_) {}
+    setNoticeMsg(`Return parcel for order #${orderId} marked as received & restocked.`);
+  };
+
   const loadAnalytics = async (period = analyticsPeriod) => {
     const fn = ecommerceMode ? fetchEcommerceSellerAnalytics : fetchSellerAnalytics;
     const data = await fn(period);
@@ -165,14 +287,17 @@ export default function SellerOrdersPanel({
     let shippedO = 0;
     let deliveredO = 0;
     let cancelledO = 0;
+    let cancelledAmt = 0;
 
     (sellerOrders || []).forEach((o) => {
       const st = String(o.status || o.delivery_status || 'PLACED').toUpperCase();
       const amt = Number(o.total_price ?? o.total_amount ?? 0);
       const pm = getPaymentMeta(o);
 
-      if (st === 'CANCELLED') cancelledO += 1;
-      else if (st === 'DELIVERED') deliveredO += 1;
+      if (st === 'CANCELLED') {
+        cancelledO += 1;
+        cancelledAmt += amt;
+      } else if (st === 'DELIVERED') deliveredO += 1;
       else if (['SHIPPED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(st)) shippedO += 1;
       else if (['CONFIRMED', 'CONTACTED', 'PACKED'].includes(st)) contactedO += 1;
       else newO += 1;
@@ -202,6 +327,7 @@ export default function SellerOrdersPanel({
         shippedO: Number(serverAnalytics.pipeline?.shipped_orders ?? shippedO),
         deliveredO: Number(serverAnalytics.pipeline?.delivered_orders ?? deliveredO),
         cancelledO: Number(serverAnalytics.pipeline?.cancelled_orders ?? cancelledO),
+        cancelledAmt,
       };
     }
 
@@ -217,6 +343,7 @@ export default function SellerOrdersPanel({
       shippedO,
       deliveredO,
       cancelledO,
+      cancelledAmt,
     };
   }, [sellerOrders, serverAnalytics]);
 
@@ -452,7 +579,34 @@ export default function SellerOrdersPanel({
             </div>
 
             {mode === 'orders' && (
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBankModalMsg({ type: '', text: '' });
+                    setBankModalTab(bankDetails ? 'withdraw' : 'bank');
+                    setShowBankModal(true);
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '6px 12px',
+                    borderRadius: 999,
+                    border: '1px solid #059669',
+                    background: '#ecfdf5',
+                    color: '#047857',
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <HiOutlineCreditCard size={14} />
+                  <span>
+                    Wallet: ₹{Number(walletSummary?.balance ?? 0).toFixed(2)} •{' '}
+                    {bankDetails ? 'Withdraw to Bank' : 'Connect Bank'}
+                  </span>
+                </button>
                 {[
                   { key: 'all', label: 'All Time' },
                   { key: 'this_month', label: 'This Month' },
@@ -491,7 +645,14 @@ export default function SellerOrdersPanel({
                 <div style={{ fontSize: 20, fontWeight: 900, color: '#0f172a', margin: '4px 0' }}>
                   ₹{analytics.totalSales.toFixed(2)}
                 </div>
-                <div style={{ fontSize: 11, color: '#64748b' }}>Across {analytics.totalOrders} total orders</div>
+                <div style={{ fontSize: 11, color: '#64748b' }}>
+                  Across {analytics.totalOrders} total orders
+                  {analytics.cancelledO > 0 && (
+                    <span style={{ color: '#dc2626', fontWeight: 700 }}>
+                      {' '}· {analytics.cancelledO} cancelled (₹{analytics.cancelledAmt.toFixed(0)})
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 12, padding: 14 }}>
@@ -748,10 +909,36 @@ export default function SellerOrdersPanel({
                       </div>
                     )}
 
-                    {/* Cancellation Note if Cancelled */}
-                    {isCancelled && ord.cancellation_reason && (
-                      <div style={{ fontSize: 12, color: '#991b1b', fontWeight: 600 }}>
-                        Cancellation Reason: {ord.cancellation_reason}
+                    {/* Cancellation Note & Return to Seller (RTO) if Cancelled */}
+                    {isCancelled && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                          <span style={{ fontSize: 12, color: '#991b1b', fontWeight: 600 }}>
+                            Cancellation Reason: {ord.cancellation_reason || 'Cancelled by buyer'}
+                          </span>
+                          <span style={{ fontSize: 11, fontWeight: 800, color: '#047857', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '2px 8px', borderRadius: 6 }}>
+                            ✓ Stock Restored
+                          </span>
+                        </div>
+                        {(ord.courier_partner || ord.tracking_number) && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 12px', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, fontSize: 12 }}>
+                            <span style={{ color: '#9a3412', fontWeight: 700 }}>
+                              Return to Seller (RTO):{' '}
+                              {returnedToSellerIds.includes(String(ord.id))
+                                ? 'Returned & Received by Seller'
+                                : 'Parcel Returning to Seller via Courier'}
+                            </span>
+                            {!returnedToSellerIds.includes(String(ord.id)) && (
+                              <button
+                                type="button"
+                                onClick={() => confirmRtoReceived(ord.id)}
+                                style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#ea580c', color: '#fff', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}
+                              >
+                                Confirm Return Received
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -934,6 +1121,209 @@ export default function SellerOrdersPanel({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Connect Bank Account & Wallet Withdrawal Modal */}
+      {showBankModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 460, padding: 22, boxShadow: '0 20px 50px rgba(0,0,0,0.2)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 900, color: '#0f172a' }}>
+                Seller Bank &amp; Wallet Withdrawals
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowBankModal(false)}
+                style={{ border: 'none', background: 'transparent', fontSize: 18, fontWeight: 800, cursor: 'pointer', color: '#64748b' }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+              <button
+                type="button"
+                onClick={() => { setBankModalTab('bank'); setBankModalMsg({ type: '', text: '' }); }}
+                style={{
+                  flex: 1,
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: bankModalTab === 'bank' ? '#1e40af' : '#f1f5f9',
+                  color: bankModalTab === 'bank' ? '#fff' : '#334155',
+                  fontSize: 12.5,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                {bankDetails ? 'Connected Bank ✓' : 'Connect Bank Account'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setBankModalTab('withdraw'); setBankModalMsg({ type: '', text: '' }); }}
+                style={{
+                  flex: 1,
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: bankModalTab === 'withdraw' ? '#059669' : '#f1f5f9',
+                  color: bankModalTab === 'withdraw' ? '#fff' : '#334155',
+                  fontSize: 12.5,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                Withdraw to Bank
+              </button>
+            </div>
+
+            {bankModalMsg.text && (
+              <div
+                style={{
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  marginBottom: 12,
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  background: bankModalMsg.type === 'success' ? '#ecfdf5' : '#fef2f2',
+                  color: bankModalMsg.type === 'success' ? '#047857' : '#dc2626',
+                  border: `1px solid ${bankModalMsg.type === 'success' ? '#a7f3d0' : '#fecaca'}`,
+                }}
+              >
+                {bankModalMsg.text}
+              </div>
+            )}
+
+            {bankModalTab === 'bank' ? (
+              <form onSubmit={handleSaveBankDetails}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Account Holder Name</label>
+                    <input
+                      type="text"
+                      required
+                      minLength={3}
+                      value={bankForm.account_holder_name}
+                      onChange={(e) => setBankForm({ ...bankForm, account_holder_name: e.target.value })}
+                      placeholder="Full name as on bank passbook"
+                      style={{ width: '100%', boxSizing: 'border-box', padding: 9, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Bank Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={bankForm.bank_name}
+                      onChange={(e) => setBankForm({ ...bankForm, bank_name: e.target.value })}
+                      placeholder="e.g. State Bank of India, Federal Bank"
+                      style={{ width: '100%', boxSizing: 'border-box', padding: 9, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Account Number</label>
+                    <input
+                      type="text"
+                      required
+                      minLength={9}
+                      maxLength={18}
+                      value={bankForm.account_number}
+                      onChange={(e) => setBankForm({ ...bankForm, account_number: e.target.value })}
+                      placeholder="9-18 digit account number"
+                      style={{ width: '100%', boxSizing: 'border-box', padding: 9, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                    />
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>IFSC Code</label>
+                      <input
+                        type="text"
+                        required
+                        minLength={11}
+                        maxLength={11}
+                        value={bankForm.ifsc_code}
+                        onChange={(e) => setBankForm({ ...bankForm, ifsc_code: e.target.value.toUpperCase() })}
+                        placeholder="SBIN0001234"
+                        style={{ width: '100%', boxSizing: 'border-box', padding: 9, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, textTransform: 'uppercase' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>UPI ID (Optional)</label>
+                      <input
+                        type="text"
+                        value={bankForm.upi_id}
+                        onChange={(e) => setBankForm({ ...bankForm, upi_id: e.target.value })}
+                        placeholder="name@upi"
+                        style={{ width: '100%', boxSizing: 'border-box', padding: 9, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={savingBank}
+                    style={{ marginTop: 6, padding: 11, borderRadius: 8, border: 'none', background: '#1e40af', color: '#fff', fontWeight: 800, fontSize: 13, cursor: 'pointer' }}
+                  >
+                    {savingBank ? 'Saving...' : 'Save & Connect Bank Account'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleWithdrawSubmit}>
+                <div style={{ padding: 12, borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0', marginBottom: 12 }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: '#166534' }}>Available Wallet Balance</div>
+                  <div style={{ fontSize: 22, fontWeight: 900, color: '#047857' }}>
+                    ₹{Number(walletSummary?.balance ?? 0).toFixed(2)}
+                  </div>
+                </div>
+                {bankDetails ? (
+                  <div style={{ padding: 10, borderRadius: 8, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 12, marginBottom: 12 }}>
+                    <strong>{bankDetails.bank_name}</strong> · {bankDetails.account_holder_name}
+                    <div style={{ color: '#64748b', marginTop: 2 }}>
+                      A/C: {bankDetails.account_number} · IFSC: {bankDetails.ifsc_code}
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ padding: 10, borderRadius: 8, background: '#fff7ed', border: '1px solid #fed7aa', fontSize: 12, color: '#9a3412', marginBottom: 12 }}>
+                    No bank account connected yet. Switch to "Connect Bank Account" tab first.
+                  </div>
+                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Withdraw Amount (₹)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="0.01"
+                      required
+                      value={withdrawAmount}
+                      onChange={(e) => setWithdrawAmount(e.target.value)}
+                      placeholder="Enter amount (min ₹1)"
+                      style={{ width: '100%', boxSizing: 'border-box', padding: 9, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Payout Mode</label>
+                    <select
+                      value={payoutMode}
+                      onChange={(e) => setPayoutMode(e.target.value)}
+                      style={{ width: '100%', boxSizing: 'border-box', padding: 9, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                    >
+                      <option value="IMPS">IMPS (Instant)</option>
+                      <option value="NEFT">NEFT</option>
+                    </select>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={withdrawing || !bankDetails}
+                    style={{ marginTop: 6, padding: 11, borderRadius: 8, border: 'none', background: '#059669', color: '#fff', fontWeight: 800, fontSize: 13, cursor: 'pointer', opacity: !bankDetails ? 0.6 : 1 }}
+                  >
+                    {withdrawing ? 'Submitting...' : 'Withdraw to Bank Account'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </div>
       )}
     </div>
