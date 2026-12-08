@@ -189,6 +189,7 @@ export default function Users() {
     moduleAccess: {},             // per-user module visibility overrides
   });
 
+  // Load users on mount & when activeStaffType changes
   // Load users on mount & when activeStaffType changes (Staff & Admin roles only; exclude Merchants & plain Customers)
   const isStaffOrAdminRow = (u) => {
     if (!u) return false;
@@ -332,6 +333,7 @@ export default function Users() {
     setIsSubmitting(true);
     try {
       const newAccount = await createAdminOrStaffAccount(payload);
+      recordCreatedByUser('users', user, newAccount?.rawId || newAccount?.id || newAccount?.user_code);
       submitForAdminApproval({
         moduleKey: 'users',
         moduleLabel: 'Staff & User Accounts',
