@@ -676,7 +676,7 @@ export async function getMarketplaceOrderDetail(orderId) {
 export async function cancelMarketplaceOrder(orderId, reason = 'Buyer cancelled order') {
   const res = await apiFetch(`/api/v1/marketplace/orders/${orderId}/cancel`, {
     method: 'POST',
-    headers: _getOptionalCustomerHeaders(),
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ reason }),
   });
   if (res.ok) return await res.json();
@@ -802,22 +802,19 @@ export async function saveBuyerOrderReceipt(orderData) {
 }
 
 export async function cancelBuyerOrder(orderId, reason = 'Buyer cancelled order') {
-  try {
-    await cancelMarketplaceOrder(orderId, reason);
-  } catch (err) {
-    console.warn('Backend cancel order notice:', err?.message || err);
-  }
+  const resData = await cancelMarketplaceOrder(orderId, reason);
 
   const list = await getBuyerOrders();
   const updated = list.map((ord) => {
     if (String(ord.id || ord.order_code) === String(orderId)) {
       return {
         ...ord,
-        status: 'CANCELLED',
-        delivery_status: 'CANCELLED',
+        ...(resData || {}),
+        status: resData?.status || 'CANCELLED',
+        delivery_status: resData?.status || 'CANCELLED',
         is_cancelled: true,
-        cancellation_reason: reason,
-        cancelled_at: new Date().toISOString(),
+        cancellation_reason: resData?.cancellation_reason || reason,
+        cancelled_at: resData?.cancelled_at || new Date().toISOString(),
       };
     }
     return ord;
@@ -885,14 +882,22 @@ export async function getBuyerOrderById(id) {
       return {
         id: detail?.id || tracking?.order_id || id,
         order_code: tracking?.order_code || detail?.order_code || id,
-        status: tracking?.status || detail?.status || 'ORDERED',
-        delivery_status: tracking?.delivery_status || detail?.delivery_status || 'ORDERED',
-        is_cancelled: Boolean(tracking?.is_cancelled || detail?.is_cancelled),
+        status: tracking?.status || detail?.status || 'PLACED',
+        delivery_status: tracking?.delivery_status || tracking?.status || detail?.delivery_status || detail?.status || 'PLACED',
+        is_cancelled: Boolean(
+          tracking?.is_cancelled ||
+            detail?.is_cancelled ||
+            String(tracking?.status || detail?.status || '').toUpperCase() === 'CANCELLED'
+        ),
         cancellation_reason: tracking?.cancellation_reason || detail?.cancellation_reason,
         cancelled_at: tracking?.cancelled_at || detail?.cancelled_at,
         created_at: tracking?.placed_at || detail?.created_at,
         placed_at: tracking?.placed_at || detail?.placed_at || detail?.created_at,
-        estimated_delivery_date: tracking?.estimated_delivery_date || detail?.estimated_delivery_date,
+        estimated_delivery_date:
+          tracking?.estimated_delivery_date ||
+          tracking?.estimated_delivery_at ||
+          detail?.estimated_delivery_date ||
+          detail?.estimated_delivery_at,
         courier_partner: tracking?.courier_partner || detail?.courier_partner,
         tracking_number: tracking?.tracking_number || detail?.tracking_number,
         tracking_url: tracking?.tracking_url || detail?.tracking_url,
@@ -908,7 +913,7 @@ export async function getBuyerOrderById(id) {
         payment_status: detail?.payment_status || tracking?.payment_status,
         payment_method: detail?.payment_method,
         delivery_steps: tracking?.delivery_steps || detail?.delivery_steps,
-        courier_events: tracking?.courier_events || detail?.courier_events || [],
+        courier_events: tracking?.courier_events || tracking?.events || detail?.courier_events || detail?.events || [],
         tracking_id: tracking?.tracking_id || detail?.tracking_id || null,
         tracking_status: tracking?.tracking_status || detail?.tracking_status || null,
         current_location: tracking?.current_location || detail?.current_location || null,

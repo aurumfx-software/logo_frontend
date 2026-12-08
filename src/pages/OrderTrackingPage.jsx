@@ -28,11 +28,21 @@ import ProductCard from '../components/market/ProductCard';
 import '../components/market/market-web.css';
 
 const TRACKING_STEPS = [
-  { key: 'ORDERED', label: 'Ordered', offsetDays: 0 },
-  { key: 'SHIPPED', label: 'Shipped', offsetDays: 1 },
-  { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', offsetDays: 3 },
+  { key: 'PLACED', label: 'Order placed', offsetDays: 0 },
+  { key: 'CONFIRMED', label: 'Seller confirmed', offsetDays: 1 },
+  { key: 'SHIPPED', label: 'Shipped', offsetDays: 2 },
+  { key: 'OUT_FOR_DELIVERY', label: 'Out for delivery', offsetDays: 3 },
   { key: 'DELIVERED', label: 'Delivered', offsetDays: 4 },
 ];
+
+const STEP_DESCRIPTIONS = {
+  PLACED: 'Order placed & awaiting seller confirmation',
+  ORDERED: 'Order placed & awaiting seller confirmation',
+  CONFIRMED: 'Order confirmed & being packed by seller',
+  SHIPPED: 'Package packed & dispatched with courier partner',
+  OUT_FOR_DELIVERY: 'Package arrived at local delivery hub',
+  DELIVERED: 'Package handed over to customer',
+};
 
 export default function OrderTrackingPage() {
   const { id } = useParams();
@@ -102,16 +112,21 @@ export default function OrderTrackingPage() {
         setOrder((prev) => ({
           ...(prev || {}),
           status: tracking.status || prev?.status,
-          delivery_status: tracking.delivery_status || prev?.delivery_status,
-          is_cancelled: Boolean(tracking.is_cancelled ?? prev?.is_cancelled),
+          delivery_status: tracking.delivery_status || tracking.status || prev?.delivery_status,
+          is_cancelled: Boolean(
+            tracking.is_cancelled ??
+              prev?.is_cancelled ??
+              String(tracking.status || '').toUpperCase() === 'CANCELLED'
+          ),
           cancellation_reason: tracking.cancellation_reason || prev?.cancellation_reason,
           cancelled_at: tracking.cancelled_at || prev?.cancelled_at,
-          estimated_delivery_date: tracking.estimated_delivery_date || prev?.estimated_delivery_date,
+          estimated_delivery_date:
+            tracking.estimated_delivery_date || tracking.estimated_delivery_at || prev?.estimated_delivery_date,
           courier_partner: tracking.courier_partner || prev?.courier_partner,
           tracking_number: tracking.tracking_number || prev?.tracking_number,
           tracking_url: tracking.tracking_url || prev?.tracking_url,
           delivery_steps: tracking.delivery_steps || prev?.delivery_steps,
-          courier_events: tracking.courier_events || prev?.courier_events,
+          courier_events: tracking.courier_events || tracking.events || prev?.courier_events,
           tracking_id: tracking.tracking_id || prev?.tracking_id,
           tracking_status: tracking.tracking_status || prev?.tracking_status,
           current_location: tracking.current_location || prev?.current_location,
@@ -252,11 +267,22 @@ export default function OrderTrackingPage() {
     );
   }
 
-  const status = (order.delivery_status || order.status || 'ORDERED').toUpperCase();
+  const rawStatus = (order.delivery_status || order.status || 'PLACED').toUpperCase();
+  const statusMap = {
+    ORDERED: 'PLACED',
+    NEW: 'PLACED',
+    PENDING: 'PLACED',
+    PACKED: 'CONFIRMED',
+    CONTACTED: 'CONFIRMED',
+    IN_TRANSIT: 'SHIPPED',
+    PICKED_UP: 'SHIPPED',
+  };
+  const status = statusMap[rawStatus] || rawStatus;
   const isCancelled = order.is_cancelled || status === 'CANCELLED';
   const isDelivered = status === 'DELIVERED';
+  const canCancelOrder = !isCancelled && ['PLACED', 'ORDERED', 'CONFIRMED', 'NEW', 'PENDING'].includes(rawStatus);
 
-  const stepKeys = ['ORDERED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED'];
+  const stepKeys = ['PLACED', 'CONFIRMED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED'];
   let currentStepIdx = stepKeys.indexOf(status);
   if (currentStepIdx < 0) currentStepIdx = 0;
 
@@ -428,15 +454,26 @@ export default function OrderTrackingPage() {
                     ? order.delivery_steps
                     : TRACKING_STEPS
                   ).map((st, idx, arr) => {
-                    const isPassed = typeof st.completed === 'boolean' ? st.completed || st.current : currentStepIdx >= idx;
-                    const isCurrent = typeof st.current === 'boolean' ? st.current : currentStepIdx === idx;
-                    const stepTimeLabel = st.timestamp
-                      ? new Date(st.timestamp).toLocaleDateString('en-IN', {
+                    const stepKey = String(st.key || '').toUpperCase();
+                    const isDone =
+                      typeof st.done === 'boolean'
+                        ? st.done
+                        : typeof st.completed === 'boolean'
+                        ? st.completed
+                        : currentStepIdx > idx;
+                    const isCurrent =
+                      typeof st.current === 'boolean' ? st.current : currentStepIdx === idx;
+                    const isPassed = isDone || isCurrent;
+                    const rawAt = st.at || st.timestamp;
+                    const stepTimeLabel = rawAt
+                      ? new Date(rawAt).toLocaleDateString('en-IN', {
                           weekday: 'short',
                           month: 'short',
                           day: 'numeric',
                         })
-                      : isPassed
+                      : isCurrent
+                      ? 'In Progress'
+                      : isDone
                       ? formatDateWithOffset(order.placed_at || order.created_at, st.offsetDays ?? idx)
                       : 'Pending';
 
@@ -451,7 +488,7 @@ export default function OrderTrackingPage() {
                               top: '22px',
                               bottom: '-28px',
                               width: '2px',
-                              background: isPassed && !isCurrent ? '#2563eb' : '#e2e8f0',
+                              background: isDone && !isCurrent ? '#2563eb' : '#e2e8f0',
                             }}
                           />
                         )}
@@ -490,10 +527,7 @@ export default function OrderTrackingPage() {
                             </span>
                           </div>
                           <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#64748b', lineHeight: 1.4 }}>
-                            {idx === 0 && 'Order placed & confirmed with local merchant'}
-                            {idx === 1 && 'Package packed & dispatched with courier partner'}
-                            {idx === 2 && 'Package arrived at local delivery hub'}
-                            {idx === 3 && 'Package handed over to customer'}
+                            {st.description || STEP_DESCRIPTIONS[stepKey] || ''}
                           </p>
                         </div>
                       </div>
@@ -876,7 +910,7 @@ export default function OrderTrackingPage() {
                 </div>
 
                 {/* Cancel Button if eligible */}
-                {!isCancelled && !isDelivered && (
+                {canCancelOrder ? (
                   <button
                     type="button"
                     onClick={handleCancelOrder}
@@ -899,7 +933,22 @@ export default function OrderTrackingPage() {
                   >
                     {cancelling ? 'Cancelling...' : 'Cancel Order'}
                   </button>
-                )}
+                ) : !isCancelled && !isDelivered ? (
+                  <div
+                    style={{
+                      marginTop: '12px',
+                      padding: '10px 12px',
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '10px',
+                      fontSize: '11.5px',
+                      color: '#64748b',
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    Order has already been dispatched and cannot be cancelled. You can request a return once delivered.
+                  </div>
+                ) : null}
               </div>
             </div>
 
