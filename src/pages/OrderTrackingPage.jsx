@@ -280,7 +280,7 @@ export default function OrderTrackingPage() {
   const status = statusMap[rawStatus] || rawStatus;
   const isCancelled = order.is_cancelled || status === 'CANCELLED';
   const isDelivered = status === 'DELIVERED';
-  const canCancelOrder = !isCancelled && ['PLACED', 'ORDERED', 'CONFIRMED', 'NEW', 'PENDING'].includes(rawStatus);
+  const canCancelOrder = !isCancelled && !isDelivered;
 
   const stepKeys = ['PLACED', 'CONFIRMED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED'];
   let currentStepIdx = stepKeys.indexOf(status);
@@ -375,27 +375,32 @@ export default function OrderTrackingPage() {
               </div>
             )}
 
-            {/* Live Tracking Timeline Stepper */}
-            {!isCancelled && (
+            {/* Live Tracking Timeline Stepper (also shows Cancelled step when cancelled) */}
               <div className="mkt-checkout-card">
                 <div className="mkt-checkout-card-header" style={{ flexWrap: 'wrap', gap: 8 }}>
                   <h3 className="mkt-checkout-card-title">
-                    <HiOutlineTruck size={18} color="#2563eb" />
+                    <HiOutlineTruck size={18} color={isCancelled ? '#dc2626' : '#2563eb'} />
                     <span>Live Delivery Tracking</span>
                   </h3>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
-                      Est. Delivery:{' '}
-                      <strong style={{ color: '#2563eb' }}>
-                        {order.estimated_delivery_date
-                          ? new Date(order.estimated_delivery_date).toLocaleDateString('en-IN', {
-                              weekday: 'short',
-                              month: 'short',
-                              day: 'numeric',
-                            })
-                          : formatDateWithOffset(order.placed_at || order.created_at, 4)}
-                      </strong>
-                    </span>
+                    {isCancelled ? (
+                      <span style={{ fontSize: '12px', color: '#dc2626', fontWeight: 800 }}>
+                        Cancelled
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
+                        Est. Delivery:{' '}
+                        <strong style={{ color: '#2563eb' }}>
+                          {order.estimated_delivery_date
+                            ? new Date(order.estimated_delivery_date).toLocaleDateString('en-IN', {
+                                weekday: 'short',
+                                month: 'short',
+                                day: 'numeric',
+                              })
+                            : formatDateWithOffset(order.placed_at || order.created_at, 4)}
+                        </strong>
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={refreshLiveTracking}
@@ -450,11 +455,28 @@ export default function OrderTrackingPage() {
 
                 {/* Stepper Steps */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '26px', padding: '16px 0 16px 28px', position: 'relative' }}>
-                  {(Array.isArray(order.delivery_steps) && order.delivery_steps.length > 0
-                    ? order.delivery_steps
-                    : TRACKING_STEPS
-                  ).map((st, idx, arr) => {
+                  {(() => {
+                    const baseSteps =
+                      Array.isArray(order.delivery_steps) && order.delivery_steps.length > 0
+                        ? order.delivery_steps
+                        : TRACKING_STEPS;
+                    const displaySteps =
+                      isCancelled && !baseSteps.some((s) => String(s.key || '').toUpperCase() === 'CANCELLED')
+                        ? [
+                            ...baseSteps.slice(0, Math.max(1, currentStepIdx + 1)),
+                            {
+                              key: 'CANCELLED',
+                              label: 'Cancelled',
+                              done: true,
+                              current: true,
+                              at: order.cancelled_at || new Date().toISOString(),
+                            },
+                          ]
+                        : baseSteps;
+                    return displaySteps;
+                  })().map((st, idx, arr) => {
                     const stepKey = String(st.key || '').toUpperCase();
+                    const isCancelStep = stepKey === 'CANCELLED';
                     const isDone =
                       typeof st.done === 'boolean'
                         ? st.done
@@ -472,7 +494,9 @@ export default function OrderTrackingPage() {
                           day: 'numeric',
                         })
                       : isCurrent
-                      ? 'In Progress'
+                      ? isCancelStep
+                        ? 'Cancelled'
+                        : 'In Progress'
                       : isDone
                       ? formatDateWithOffset(order.placed_at || order.created_at, st.offsetDays ?? idx)
                       : 'Pending';
@@ -488,7 +512,12 @@ export default function OrderTrackingPage() {
                               top: '22px',
                               bottom: '-28px',
                               width: '2px',
-                              background: isDone && !isCurrent ? '#2563eb' : '#e2e8f0',
+                              background:
+                                String(arr[idx + 1]?.key || '').toUpperCase() === 'CANCELLED'
+                                  ? '#fca5a5'
+                                  : isDone && !isCurrent
+                                  ? '#2563eb'
+                                  : '#e2e8f0',
                             }}
                           />
                         )}
@@ -502,32 +531,53 @@ export default function OrderTrackingPage() {
                             width: '22px',
                             height: '22px',
                             borderRadius: '50%',
-                            background: isPassed ? '#2563eb' : '#ffffff',
-                            color: isPassed ? '#ffffff' : '#94a3b8',
-                            border: isPassed ? 'none' : '2px solid #cbd5e1',
+                            background: isCancelStep ? '#dc2626' : isPassed ? '#2563eb' : '#ffffff',
+                            color: isCancelStep || isPassed ? '#ffffff' : '#94a3b8',
+                            border: isCancelStep || isPassed ? 'none' : '2px solid #cbd5e1',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             fontSize: '11px',
                             fontWeight: 900,
-                            boxShadow: isCurrent ? '0 0 0 4px #dbeafe' : 'none',
+                            boxShadow: isCancelStep
+                              ? '0 0 0 4px #fee2e2'
+                              : isCurrent
+                              ? '0 0 0 4px #dbeafe'
+                              : 'none',
                             zIndex: 2,
                           }}
                         >
-                          {isPassed ? '✓' : idx + 1}
+                          {isCancelStep ? '✕' : isPassed ? '✓' : idx + 1}
                         </div>
 
                         <div>
                           <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px' }}>
-                            <h4 style={{ margin: 0, fontSize: '13.5px', fontWeight: 800, color: isCurrent ? '#2563eb' : isPassed ? '#0f172a' : '#94a3b8' }}>
+                            <h4
+                              style={{
+                                margin: 0,
+                                fontSize: '13.5px',
+                                fontWeight: 800,
+                                color: isCancelStep
+                                  ? '#dc2626'
+                                  : isCurrent
+                                  ? '#2563eb'
+                                  : isPassed
+                                  ? '#0f172a'
+                                  : '#94a3b8',
+                              }}
+                            >
                               {st.label}
                             </h4>
-                            <span style={{ fontSize: '11.5px', color: '#94a3b8', fontWeight: 600 }}>
+                            <span style={{ fontSize: '11.5px', color: isCancelStep ? '#dc2626' : '#94a3b8', fontWeight: 600 }}>
                               {stepTimeLabel}
                             </span>
                           </div>
-                          <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#64748b', lineHeight: 1.4 }}>
-                            {st.description || STEP_DESCRIPTIONS[stepKey] || ''}
+                          <p style={{ margin: '4px 0 0', fontSize: '12px', color: isCancelStep ? '#991b1b' : '#64748b', lineHeight: 1.4 }}>
+                            {isCancelStep
+                              ? order.cancellation_reason
+                                ? `Cancelled: ${order.cancellation_reason}`
+                                : 'Order cancelled by buyer'
+                              : st.description || STEP_DESCRIPTIONS[stepKey] || ''}
                           </p>
                         </div>
                       </div>
@@ -578,7 +628,6 @@ export default function OrderTrackingPage() {
                   </div>
                 )}
               </div>
-            )}
 
             {/* Return & Live Return Tracking Card (for Delivered Orders) */}
             {(isDelivered || returnData) && (
@@ -910,7 +959,7 @@ export default function OrderTrackingPage() {
                 </div>
 
                 {/* Cancel Button if eligible */}
-                {canCancelOrder ? (
+                {canCancelOrder && (
                   <button
                     type="button"
                     onClick={handleCancelOrder}
@@ -933,22 +982,7 @@ export default function OrderTrackingPage() {
                   >
                     {cancelling ? 'Cancelling...' : 'Cancel Order'}
                   </button>
-                ) : !isCancelled && !isDelivered ? (
-                  <div
-                    style={{
-                      marginTop: '12px',
-                      padding: '10px 12px',
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: '10px',
-                      fontSize: '11.5px',
-                      color: '#64748b',
-                      lineHeight: 1.45,
-                    }}
-                  >
-                    Order has already been dispatched and cannot be cancelled. You can request a return once delivered.
-                  </div>
-                ) : null}
+                )}
               </div>
             </div>
 
