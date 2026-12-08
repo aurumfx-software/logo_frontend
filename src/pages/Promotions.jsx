@@ -61,6 +61,35 @@ const PER_TYPE_SLIDER_CONTROLS = [
   { key: 'merchant_store', field: 'merchant_store_seconds', label: 'Merchant Store Ads', icon: '🏪', defaultSec: 4 },
   { key: 'moving_text', field: 'moving_text_seconds', label: 'Moving Text', icon: '📜', defaultSec: 4 },
 ];
+
+const PLACEMENT_TO_SPEED_KEY = {
+  'home top': 'home_top',
+  home_top: 'home_top',
+  'home middle': 'home_middle',
+  home_middle: 'home_middle',
+  'above footer': 'above_footer',
+  above_footer: 'above_footer',
+  'featured offers': 'featured_offers',
+  featured_offers: 'featured_offers',
+  'business network': 'business_network',
+  business_network: 'business_network',
+  'merchant store': 'merchant_store',
+  merchant_store: 'merchant_store',
+  'moving text': 'moving_text',
+  moving_text: 'moving_text',
+};
+
+function resolveSliderControlForPlacement(placement) {
+  const norm = String(placement || '').trim().toLowerCase();
+  const key = PLACEMENT_TO_SPEED_KEY[norm];
+  return PER_TYPE_SLIDER_CONTROLS.find((c) => c.key === key) || {
+    key: '_global',
+    field: 'slider_interval_seconds',
+    label: placement || 'Ad Slider',
+    icon: '⏱️',
+    defaultSec: 4,
+  };
+}
 import { fetchCategoriesList } from '../api/categoryApi';
 import { uploadMerchantMedia } from '../api/merchantApi';
 
@@ -592,13 +621,15 @@ export default function Promotions() {
       };
 
       const createdItem = await createPromotion(payload);
-      const placementCtrl = PER_TYPE_SLIDER_CONTROLS.find((c) => c.key === currentPlacement);
-      if (placementCtrl && isSuperAdminUser) {
-        const secNum = Math.max(2, Math.min(60, parseInt(perTypeSpeeds?.[placementCtrl.key] ?? placementCtrl.defaultSec, 10) || 4));
-        updateSliderSettings({ [placementCtrl.field]: secNum })
-          .then((saved) => setStoredSliderSettings(saved))
-          .catch(() => {});
-      }
+      const placementCtrl = resolveSliderControlForPlacement(newPromo.placement || currentPlacement);
+      const rawVal =
+        placementCtrl.key === '_global'
+          ? globalSliderInterval
+          : perTypeSpeeds?.[placementCtrl.key] ?? placementCtrl.defaultSec;
+      const secNum = Math.max(2, Math.min(60, parseInt(rawVal, 10) || 4));
+      updateSliderSettings({ [placementCtrl.field]: secNum })
+        .then((saved) => setStoredSliderSettings(saved))
+        .catch(() => {});
       submitForAdminApproval({
         moduleKey: 'promotions',
         moduleLabel: 'Promotions',
@@ -687,13 +718,15 @@ export default function Promotions() {
       };
 
       const updated = await updatePromotion(editFormData.id, payload);
-      const editPlacementCtrl = PER_TYPE_SLIDER_CONTROLS.find((c) => c.key === editFormData.placement);
-      if (editPlacementCtrl && isSuperAdminUser) {
-        const secNum = Math.max(2, Math.min(60, parseInt(perTypeSpeeds?.[editPlacementCtrl.key] ?? editPlacementCtrl.defaultSec, 10) || 4));
-        updateSliderSettings({ [editPlacementCtrl.field]: secNum })
-          .then((saved) => setStoredSliderSettings(saved))
-          .catch(() => {});
-      }
+      const editPlacementCtrl = resolveSliderControlForPlacement(editFormData.placement);
+      const rawEditVal =
+        editPlacementCtrl.key === '_global'
+          ? globalSliderInterval
+          : perTypeSpeeds?.[editPlacementCtrl.key] ?? editPlacementCtrl.defaultSec;
+      const secNum = Math.max(2, Math.min(60, parseInt(rawEditVal, 10) || 4));
+      updateSliderSettings({ [editPlacementCtrl.field]: secNum })
+        .then((saved) => setStoredSliderSettings(saved))
+        .catch(() => {});
 
       setPromoList((prev) =>
         prev.map((item) =>
@@ -1947,6 +1980,39 @@ export default function Promotions() {
               </div>
             </div>
 
+            {(() => {
+              const ctrl = resolveSliderControlForPlacement(newPromo.placement);
+              const val =
+                ctrl.key === '_global'
+                  ? globalSliderInterval
+                  : perTypeSpeeds?.[ctrl.key] ?? ctrl.defaultSec;
+              return (
+                <div className="form-group" style={{ marginTop: 4, marginBottom: 14, padding: '10px 14px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10 }}>
+                  <label className="form-label" style={{ marginBottom: 6 }}>
+                    {ctrl.icon} Ad Slide Speed for {ctrl.label} (Seconds)
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <input
+                      type="number"
+                      min="2"
+                      max="60"
+                      className="form-input"
+                      style={{ maxWidth: 110, background: '#fff' }}
+                      value={val}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (ctrl.key === '_global') setGlobalSliderInterval(v);
+                        else setPerTypeSpeeds((prev) => ({ ...prev, [ctrl.key]: v }));
+                      }}
+                    />
+                    <span style={{ fontSize: 12, color: '#64748b' }}>
+                      Seconds each slide stays visible (2s – 60s)
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Media Format Selector or Moving Text Note */}
             {newPromo.placement === 'Moving Text' ? (
               <div
@@ -2260,35 +2326,6 @@ export default function Promotions() {
               </div>
             </div>
 
-            {isSuperAdminUser && (() => {
-              const pKey = newPromo.placement || activeTab;
-              const ctrl = PER_TYPE_SLIDER_CONTROLS.find((c) => c.key === pKey);
-              if (!ctrl) return null;
-              return (
-                <div className="form-group" style={{ marginTop: 10 }}>
-                  <label className="form-label">
-                    Slide Speed for {ctrl.label} (Seconds)
-                  </label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <input
-                      type="number"
-                      min="2"
-                      max="60"
-                      className="form-input"
-                      style={{ maxWidth: 120 }}
-                      value={perTypeSpeeds?.[ctrl.key] ?? ctrl.defaultSec}
-                      onChange={(e) =>
-                        setPerTypeSpeeds((prev) => ({ ...prev, [ctrl.key]: e.target.value }))
-                      }
-                    />
-                    <span style={{ fontSize: 12, color: '#64748b' }}>
-                      Seconds each slide stays visible (2s – 60s)
-                    </span>
-                  </div>
-                </div>
-              );
-            })()}
-
             {/* Modal Actions */}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
               <button
@@ -2419,6 +2456,39 @@ export default function Promotions() {
                 </select>
               </div>
             </div>
+
+            {(() => {
+              const ctrl = resolveSliderControlForPlacement(editFormData.placement);
+              const val =
+                ctrl.key === '_global'
+                  ? globalSliderInterval
+                  : perTypeSpeeds?.[ctrl.key] ?? ctrl.defaultSec;
+              return (
+                <div className="form-group" style={{ marginTop: 4, marginBottom: 14, padding: '10px 14px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10 }}>
+                  <label className="form-label" style={{ marginBottom: 6 }}>
+                    {ctrl.icon} Ad Slide Speed for {ctrl.label} (Seconds)
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <input
+                      type="number"
+                      min="2"
+                      max="60"
+                      className="form-input"
+                      style={{ maxWidth: 110, background: '#fff' }}
+                      value={val}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (ctrl.key === '_global') setGlobalSliderInterval(v);
+                        else setPerTypeSpeeds((prev) => ({ ...prev, [ctrl.key]: v }));
+                      }}
+                    />
+                    <span style={{ fontSize: 12, color: '#64748b' }}>
+                      Seconds each slide stays visible (2s – 60s)
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Media Format Selector or Moving Text Note */}
             {editFormData.placement === 'Moving Text' ? (
@@ -2708,34 +2778,6 @@ export default function Promotions() {
                 <option value="inactive">Inactive</option>
               </select>
             </div>
-
-            {isSuperAdminUser && (() => {
-              const ctrl = PER_TYPE_SLIDER_CONTROLS.find((c) => c.key === editFormData.placement);
-              if (!ctrl) return null;
-              return (
-                <div className="form-group">
-                  <label className="form-label">
-                    Slide Speed for {ctrl.label} (Seconds)
-                  </label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <input
-                      type="number"
-                      min="2"
-                      max="60"
-                      className="form-input"
-                      style={{ maxWidth: 120 }}
-                      value={perTypeSpeeds?.[ctrl.key] ?? ctrl.defaultSec}
-                      onChange={(e) =>
-                        setPerTypeSpeeds((prev) => ({ ...prev, [ctrl.key]: e.target.value }))
-                      }
-                    />
-                    <span style={{ fontSize: 12, color: '#64748b' }}>
-                      Seconds each slide stays visible (2s – 60s)
-                    </span>
-                  </div>
-                </div>
-              );
-            })()}
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
               <button
