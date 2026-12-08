@@ -28,7 +28,7 @@ import { createAdminOrStaffAccount, fetchUsersList, toggleUserStatus, deleteAdmi
 import { getAccessToken, getRefreshToken } from '../api/apiClient';
 import { uploadMerchantMedia } from '../api/merchantApi';
 import { toggleUserSellerPermission } from '../api/productApi';
-import { getStaffPermissions, saveStaffPermissions, MODULE_NAMES, isAdmin, isMainSuperAdmin, getDefaultPortalRoute } from '../utils/rbac';
+import { getStaffPermissions, saveStaffPermissions, MODULE_NAMES, isAdmin, isMainSuperAdmin, getDefaultPortalRoute, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
 import {
   STATE_DISTRICT_REGIONS,
   DEFAULT_STATE,
@@ -47,6 +47,7 @@ export default function Users() {
   const { user, login } = useAuth();
   const isUserAdmin = isAdmin(user);
   const isSuperAdminUser = isMainSuperAdmin(user);
+  const canCreateAccount = canCreateInModule(user);
   const [uploadingAadhaar, setUploadingAadhaar] = useState({});
 
   const handleAadhaarUpload = async (file, field, isEdit = false) => {
@@ -182,12 +183,18 @@ export default function Users() {
         setLoadingUsers(true);
         if (activeStaffType === 'all' || activeStaffType === 'UNASSIGNED') {
           const apiUsers = await fetchUsersList();
-          const list = Array.isArray(apiUsers) ? apiUsers : [];
+          const rawList = Array.isArray(apiUsers) ? apiUsers : [];
+          const list = filterCreatedByCurrentUser('users', rawList, user);
           setAllUsersCache(list);
           setData(activeStaffType === 'UNASSIGNED' ? list.filter((u) => !u.staff_type) : list);
         } else {
-          const apiUsers = await fetchUsersList({ staff_type: activeStaffType });
-          setData(Array.isArray(apiUsers) ? apiUsers : []);
+          const [allRaw, apiUsers] = await Promise.all([
+            fetchUsersList().catch(() => []),
+            fetchUsersList({ staff_type: activeStaffType }),
+          ]);
+          const scopedAll = filterCreatedByCurrentUser('users', Array.isArray(allRaw) ? allRaw : [], user);
+          if (scopedAll.length > 0 || !isSuperAdminUser) setAllUsersCache(scopedAll);
+          setData(filterCreatedByCurrentUser('users', Array.isArray(apiUsers) ? apiUsers : [], user));
         }
       } catch (err) {
         console.warn('Backend users list error:', err);
@@ -306,6 +313,7 @@ export default function Users() {
     setIsSubmitting(true);
     try {
       const newAccount = await createAdminOrStaffAccount(payload);
+      recordCreatedByUser('users', user, newAccount?.rawId || newAccount?.id || newAccount?.user_code);
       setAllUsersCache((prev) => [newAccount, ...prev]);
       if (
         activeStaffType === 'all' ||
@@ -822,7 +830,7 @@ export default function Users() {
         title="Role & Access Control"
         subtitle="Manage 2-Role System (Admin & Staff) and set visibility permissions for Staff members"
       >
-        {isSuperAdminUser && (
+        {canCreateAccount && (
           <button
             className="btn btn-primary"
             onClick={() => {

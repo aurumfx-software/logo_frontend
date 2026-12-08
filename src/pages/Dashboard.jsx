@@ -31,7 +31,7 @@ import adminService from '../services/adminService';
 import { fetchAdminActivityLogs } from '../api/activityLogApi';
 import { apiFetch } from '../api/apiClient';
 import { getCustomerToken, getStoredCustomerUser } from '../api/customerApi';
-import { isPortalStaff } from '../utils/rbac';
+import { isPortalStaff, isMainSuperAdmin } from '../utils/rbac';
 import FieldStaffDashboard from './FieldStaffDashboard';
 import AdminDashboard from './AdminDashboard';
 
@@ -125,6 +125,28 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (isCustomerDashboard) return;
+    if (!isMainSuperAdmin(user)) {
+      setStats({
+        totalUsers: 0,
+        totalMerchants: 0,
+        totalSearches: 0,
+        activeAds: 0,
+        userGrowth: '0%',
+        merchantGrowth: '0%',
+        searchGrowth: '0%',
+        adsGrowth: '0%',
+      });
+      setGrowthData([]);
+      setCatDistribution([]);
+      setActivityFeed([]);
+      setQuickCounts({
+        pendingRegistrations: 0,
+        openComplaints: 0,
+        suspendedMerchants: 0,
+        activePromotions: 0,
+      });
+      return;
+    }
     async function loadLiveDashboard() {
       try {
         const liveStats = await adminService.getDashboardStats();

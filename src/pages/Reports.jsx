@@ -32,6 +32,8 @@ import {
 import PageHeader from '../components/UI/PageHeader';
 import StatsCard from '../components/UI/StatsCard';
 import { reportsApi } from '../api/operationsApi';
+import { useAuth } from '../context/AuthContext';
+import { isMainSuperAdmin } from '../utils/rbac';
 
 const reportTypes = [
   {
@@ -61,6 +63,8 @@ const reportTypes = [
 ];
 
 export default function Reports() {
+  const { user } = useAuth();
+  const isSuperAdminUser = isMainSuperAdmin(user);
   const [selectedReport, setSelectedReport] = useState('merchants');
   const [chartMode, setChartMode] = useState('monthly'); // 'monthly' | 'cumulative'
   const [selectedYear, setSelectedYear] = useState('2026'); // '2026', '2025', '2024', 'all'
@@ -78,6 +82,24 @@ export default function Reports() {
     setLoading(true);
     setError('');
     try {
+      if (!isSuperAdminUser) {
+        setReportData({
+          summary: {
+            total_merchants: 0,
+            paid_merchants: 0,
+            free_merchants: 0,
+            total_users: 0,
+            total_searches: 0,
+            total_clicks: 0,
+            total_impressions: 0,
+            whatsapp_leads: 0,
+          },
+          monthly: [],
+          district_breakdown: [],
+          category_breakdown: [],
+        });
+        return;
+      }
       const isAll = yearParam === 'all' || yearParam === 0;
       const yr = isAll ? null : parseInt(yearParam);
       const data = await reportsApi.getAdminReports({

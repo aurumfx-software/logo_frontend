@@ -42,7 +42,7 @@ import {
   setStoredSliderIntervalSec,
 } from '../utils/useSliderInterval';
 import { useAuth } from '../context/AuthContext';
-import { isMainSuperAdmin } from '../utils/rbac';
+import { isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
 
 const PER_TYPE_SLIDER_CONTROLS = [
   { key: 'home_top', field: 'home_top_seconds', label: 'Top Banners', icon: '🎯', defaultSec: 4 },
@@ -181,6 +181,7 @@ const initialFormState = {
 export default function Promotions() {
   const { user } = useAuth();
   const isSuperAdminUser = isMainSuperAdmin(user);
+  const canCreatePromo = canCreateInModule(user);
   const [promoList, setPromoList] = useState([]);
   const [categoriesList, setCategoriesList] = useState(fallbackCategories);
   const [loading, setLoading] = useState(true);
@@ -365,7 +366,7 @@ export default function Promotions() {
           merchant_name: item.merchant_name || item.merchantName || '',
           rejection_reason: item.rejection_reason || item.rejectionReason || '',
         }));
-        setPromoList(formatted);
+        setPromoList(filterCreatedByCurrentUser('promotions', formatted, user));
       } else {
         setPromoList([]);
       }
@@ -583,6 +584,7 @@ export default function Promotions() {
       };
 
       const createdItem = await createPromotion(payload);
+      recordCreatedByUser('promotions', user, createdItem?.id || createdItem?._id);
 
       const formattedCreated = {
         id: createdItem.id || `p-${Date.now()}`,
@@ -832,7 +834,7 @@ export default function Promotions() {
           <button className="btn btn-outline" onClick={loadData} title="Refresh Live Data">
             <HiOutlineRefresh /> Refresh
           </button>
-          {isSuperAdminUser && (
+          {canCreatePromo && (
             <button
               className="btn btn-primary"
               onClick={() => {
@@ -1281,7 +1283,7 @@ export default function Promotions() {
           </div>
         </div>
 
-        {isSuperAdminUser && (
+        {canCreatePromo && (
           <button
             type="button"
             onClick={() => {

@@ -169,6 +169,12 @@ export default function CompanyWallet() {
     setSummaryLoading(true);
     setSummaryError('');
     try {
+      if (!isSuperAdminUser) {
+        setSummaryData(null);
+        setTotalReceived('0.00');
+        setSummaryLoading(false);
+        return;
+      }
       const res = await fetchAdminWalletSummary();
       setSummaryData(res);
       // Also fetch pending withdrawals count for notification badge and total
@@ -214,8 +220,9 @@ export default function CompanyWallet() {
           const list = Array.isArray(res?.data)
             ? res.data
             : (Array.isArray(res?.withdrawals) ? res.withdrawals : []);
-          setWithdrawalsData(list);
-          const totalCount = res?.total ?? list.length;
+          const scopedList = isSuperAdminUser ? list : [];
+          setWithdrawalsData(scopedList);
+          const totalCount = isSuperAdminUser ? (res?.total ?? scopedList.length) : 0;
           setWithdrawalsTotal(totalCount);
           setWithdrawalsPage(1);
           setWithdrawalsTotalPages(1);
@@ -233,8 +240,9 @@ export default function CompanyWallet() {
           const list = Array.isArray(res?.data)
             ? res.data
             : (Array.isArray(res?.transactions) ? res.transactions : []);
-          setLedgerData(list);
-          const totalCount = res?.meta?.total_items ?? res?.total ?? list.length;
+          const scopedLedger = isSuperAdminUser ? list : [];
+          setLedgerData(scopedLedger);
+          const totalCount = isSuperAdminUser ? (res?.meta?.total_items ?? res?.total ?? scopedLedger.length) : 0;
           setLedgerTotal(totalCount);
           setLedgerPage(targetLedgerPage);
           setLedgerTotalPages(Math.max(1, Math.ceil(totalCount / ledgerPageSize)));

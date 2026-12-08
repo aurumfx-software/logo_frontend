@@ -35,7 +35,7 @@ import {
 import { apiFetch, getAccessToken, getRefreshToken } from '../api/apiClient';
 import { setCustomerSession } from '../api/customerApi';
 import { useAuth } from '../context/AuthContext';
-import { matchesUserLocation, isMainSuperAdmin } from '../utils/rbac';
+import { matchesUserLocation, isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
 import { adminAdjustWallet } from '../api/walletApi';
 
 const KERALA_DISTRICTS = [
@@ -58,6 +58,7 @@ const KERALA_DISTRICTS = [
 export default function Customers() {
   const { user, login } = useAuth();
   const isSuperAdminUser = isMainSuperAdmin(user);
+  const canCreateCustomer = canCreateInModule(user);
   const navigate = useNavigate();
   const [customers, setCustomers] = useState([]);
 
@@ -189,6 +190,7 @@ export default function Customers() {
         throw new Error(typeof data.detail === 'string' ? data.detail : data.message || 'Failed to create customer');
       }
       const createdLoginId = data?.user?.login_id || data?.login_id || '';
+      recordCreatedByUser('customers', user, data?.user?.id || data?.id || createdLoginId);
       setIsAddModalOpen(false);
       setAddCustForm({
         name: '',
@@ -224,7 +226,7 @@ export default function Customers() {
         const r = (u.role || '').toUpperCase();
         return r !== 'ADMIN' && r !== 'SUPER_ADMIN' && r !== 'SUPERADMIN';
       });
-      setCustomers(custList);
+      setCustomers(filterCreatedByCurrentUser('customers', custList, user));
     } catch (err) {
       console.error('Failed to load customers:', err);
     } finally {
@@ -611,7 +613,7 @@ export default function Customers() {
         subtitle="View, search, and manage registered mobile application users and customer wallets"
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {isSuperAdminUser && (
+          {canCreateCustomer && (
             <button
               className="btn btn-primary"
               onClick={() => {

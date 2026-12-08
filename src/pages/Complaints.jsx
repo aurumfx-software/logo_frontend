@@ -23,7 +23,7 @@ import DataTable from '../components/UI/DataTable';
 import StatusBadge from '../components/UI/StatusBadge';
 import Modal from '../components/UI/Modal';
 import { useAuth } from '../context/AuthContext';
-import { isMainSuperAdmin } from '../utils/rbac';
+import { isMainSuperAdmin, filterCreatedByCurrentUser } from '../utils/rbac';
 import { complaintsApi } from '../api/operationsApi';
 import { fetchMerchantsList } from '../api/merchantApi';
 import { complaints as fallbackComplaints } from '../data/mockData';
@@ -96,16 +96,16 @@ export default function Complaints() {
         complaintsApi.getCounts(),
       ]);
       if (list && list.length > 0) {
-        setData(list);
+        setData(filterCreatedByCurrentUser('complaints', list, user));
       } else {
-        setData(fallbackComplaints);
+        setData(isSuperAdminUser ? fallbackComplaints : []);
       }
       if (countData) {
-        setCounts(countData);
+        setCounts(isSuperAdminUser ? countData : { all: 0, open: 0, 'in-progress': 0, resolved: 0 });
       }
     } catch (err) {
       console.error('Error loading complaints, using fallback:', err);
-      setData(fallbackComplaints);
+      setData(isSuperAdminUser ? fallbackComplaints : []);
     } finally {
       setLoading(false);
     }

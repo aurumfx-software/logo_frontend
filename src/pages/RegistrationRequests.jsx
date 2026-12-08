@@ -24,7 +24,7 @@ import CircularSpinner from '../components/UI/CircularSpinner';
 import PromotionImageCropperModal, { PLACEMENT_SPECS } from '../components/UI/PromotionImageCropperModal';
 import VideoAdCropModal from '../components/UI/VideoAdCropModal';
 import { useAuth } from '../context/AuthContext';
-import { isMainSuperAdmin } from '../utils/rbac';
+import { isMainSuperAdmin, filterCreatedByCurrentUser } from '../utils/rbac';
 import adminService from '../services/adminService';
 import {
   fetchRegistrationRequests,
@@ -109,7 +109,7 @@ export default function RegistrationRequests() {
     setSubReqLoading(true);
     try {
       const res = await fetchAdminSubscribers({ audience: 'ALL', status: 'ALL' });
-      setSubRequests(Array.isArray(res?.items) ? res.items : []);
+      setSubRequests(filterCreatedByCurrentUser('subscribers', Array.isArray(res?.items) ? res.items : [], user));
     } catch (_) {
       setSubRequests([]);
     } finally {
@@ -207,13 +207,13 @@ export default function RegistrationRequests() {
         fetchPromoAccessRequests({ status: promoActiveTab }).catch(() => []),
         fetchPromotionsList({ status: 'all' }).catch(() => []),
       ]);
-      setPromoRequests(Array.isArray(accessList) ? accessList : []);
+      setPromoRequests(filterCreatedByCurrentUser('promo_access', Array.isArray(accessList) ? accessList : [], user));
       const merchAds = (Array.isArray(promosAll) ? promosAll : []).filter(
         (p) =>
           p.merchant_id != null &&
           String(p.placement || '').trim().toLowerCase() !== 'merchant store'
       );
-      setMerchantAdRequests(merchAds);
+      setMerchantAdRequests(filterCreatedByCurrentUser('promotions', merchAds, user));
     } catch (err) {
       console.warn('Failed to load promo requests:', err);
       setPromoRequests([]);
@@ -257,7 +257,7 @@ export default function RegistrationRequests() {
         return (Number(b.id) || 0) - (Number(a.id) || 0);
       });
 
-      setData(formatted);
+      setData(filterCreatedByCurrentUser('merchants', formatted, user));
       if (activeTab === 'pending') {
         window.dispatchEvent(new Event('registration-count-updated'));
       }

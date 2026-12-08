@@ -23,7 +23,7 @@ import StatusBadge from '../components/UI/StatusBadge';
 import Modal from '../components/UI/Modal';
 import { categories as mockCategories } from '../data/mockData';
 import { useAuth } from '../context/AuthContext';
-import { canModifyCategories, isMainSuperAdmin } from '../utils/rbac';
+import { canModifyCategories, isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
 import {
   fetchCategoriesList,
   createCategory,
@@ -37,6 +37,7 @@ export default function Categories() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const canModify = isMainSuperAdmin(user);
+  const canCreateCat = canCreateInModule(user);
 
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -107,14 +108,14 @@ export default function Categories() {
       setIsUsingFallback(false);
       const apiCategories = await fetchCategoriesList();
       if (Array.isArray(apiCategories)) {
-        setData(apiCategories);
+        setData(filterCreatedByCurrentUser('categories', apiCategories, user));
       } else {
         setData([]);
       }
     } catch (err) {
       console.warn('Backend categories fetch error, loading fallback:', err);
       setIsUsingFallback(true);
-      setData(mockCategories);
+      setData(isMainSuperAdmin(user) ? mockCategories : []);
     } finally {
       setLoading(false);
     }
@@ -229,6 +230,7 @@ export default function Categories() {
         showToast(`Category "${updated.name}" updated successfully.`);
       } else {
         const created = await createCategory(formData);
+        recordCreatedByUser('categories', user, created?.id || created?.name);
         setData((prev) => [created, ...prev]);
         showToast(`Category "${created.name}" created successfully.`);
       }
@@ -299,7 +301,7 @@ export default function Categories() {
           <button className="btn btn-outline" onClick={loadCategories} disabled={loading} title="Reload">
             <HiOutlineRefresh className={loading ? 'animate-spin' : ''} /> Refresh
           </button>
-          {canModify && (
+          {canCreateCat && (
             <button className="btn btn-primary" onClick={handleOpenAddModal}>
               <HiOutlinePlus /> Add Category
             </button>
@@ -335,7 +337,7 @@ export default function Categories() {
           <HiOutlineOfficeBuilding style={{ fontSize: 48, color: '#CBD5E1', display: 'block', margin: '0 auto 12px' }} />
           <h3 style={{ fontSize: 18, fontWeight: 700, margin: '0 0 8px 0' }}>No Categories Found</h3>
           <p style={{ color: 'var(--text-secondary)', fontSize: 14, margin: '0 0 20px 0' }}>Click below to add the first category.</p>
-          {canModify && <button className="btn btn-primary" onClick={handleOpenAddModal}><HiOutlinePlus /> Add Category</button>}
+          {canCreateCat && <button className="btn btn-primary" onClick={handleOpenAddModal}><HiOutlinePlus /> Add Category</button>}
         </div>
       )}
 

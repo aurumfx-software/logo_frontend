@@ -17,6 +17,8 @@ import {
 import PageHeader from '../components/UI/PageHeader';
 import CircularSpinner from '../components/UI/CircularSpinner';
 import { fetchAdminActivityLogs } from '../api/activityLogApi';
+import { useAuth } from '../context/AuthContext';
+import { filterCreatedByCurrentUser } from '../utils/rbac';
 
 function formatDateTime(val) {
   if (!val) return '—';
@@ -98,6 +100,7 @@ function describeActivity(log) {
 }
 
 export default function ActivityLogs() {
+  const { user } = useAuth();
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState({ total_items: 0, page: 1, page_size: 50, total_pages: 1 });
   const [page, setPage] = useState(1);
@@ -120,7 +123,8 @@ export default function ActivityLogs() {
         skip,
         limit: pageSize,
       });
-      setItems(res.items);
+      const scopedLogs = filterCreatedByCurrentUser('activity_logs', res.items || [], user, { allowUserIdMatch: true });
+      setItems(scopedLogs);
       setPagination(res.pagination);
     } catch (err) {
       setError(err.message || 'Failed to load activity logs');

@@ -38,7 +38,7 @@ import {
 import { fetchCategoriesList } from '../api/categoryApi';
 import { uploadMerchantMedia } from '../api/merchantApi';
 import { useAuth } from '../context/AuthContext';
-import { normalizeRole, ROLES, isMainSuperAdmin } from '../utils/rbac';
+import { normalizeRole, ROLES, isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
 
 const PRODUCT_CATEGORIES = [
   'Kerala Kasavu Sarees',
@@ -66,6 +66,7 @@ export default function Products() {
   const userRole = normalizeRole(user);
   const isAdmin = userRole === ROLES.ADMIN;
   const isSuperAdminUser = isMainSuperAdmin(user);
+  const canCreateProd = canCreateInModule(user);
   const isSeller = !isAdmin && (userRole === ROLES.SELLER || (user?.email || '').toLowerCase() === 'user01@gmail.com');
 
   const [activeTab, setActiveTab] = useState('products'); // 'products' | 'orders'
@@ -146,7 +147,7 @@ export default function Products() {
           status: productFilter === 'all' ? undefined : productFilter,
           search: productSearch || undefined,
         });
-        setProducts(data || []);
+        setProducts(filterCreatedByCurrentUser('products', data || [], user));
       }
     } catch (err) {
       showToast('error', err.message || 'Failed to load products');
@@ -165,7 +166,7 @@ export default function Products() {
         const data = await fetchAdminOrders({
           search: orderSearch || undefined,
         });
-        setOrders(data || []);
+        setOrders(filterCreatedByCurrentUser('orders', data || [], user));
       }
     } catch (err) {
       showToast('error', err.message || 'Failed to load orders');
@@ -327,6 +328,7 @@ export default function Products() {
       const created = isSeller
         ? await createCustomerProduct(payload)
         : await createAdminProduct(payload);
+      recordCreatedByUser('products', user, created?.id || created?.product_id);
 
       if (isSeller) {
         showToast('success', '🎉 Product request submitted! Waiting for Admin approval before it appears on the landing page.');
@@ -452,7 +454,7 @@ export default function Products() {
               </span>
             </button>
           )}
-          {(isSuperAdminUser || isSeller) && (
+          {(canCreateProd || isSeller) && (
             <button
               type="button"
               className="btn btn-primary"

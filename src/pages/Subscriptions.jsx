@@ -21,7 +21,7 @@ import PageHeader from '../components/UI/PageHeader';
 import StatsCard from '../components/UI/StatsCard';
 import Modal from '../components/UI/Modal';
 import { useAuth } from '../context/AuthContext';
-import { isMainSuperAdmin } from '../utils/rbac';
+import { isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
 import {
   fetchAdminSubscriptionPackages,
   fetchAdminSubscriptionAccessOptions,
@@ -93,6 +93,7 @@ function createInitialMerchantBuilder(existingPackages = []) {
 export default function Subscriptions() {
   const { user } = useAuth();
   const isSuperAdminUser = isMainSuperAdmin(user);
+  const canCreatePkg = canCreateInModule(user);
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeAudience, setActiveAudience] = useState('MERCHANT');
@@ -148,7 +149,7 @@ export default function Subscriptions() {
     setErrorMessage('');
     try {
       const data = await fetchAdminSubscriptionPackages({ activeOnly: false });
-      const list = Array.isArray(data) ? data : [];
+      const list = filterCreatedByCurrentUser('subscriptions', Array.isArray(data) ? data : [], user);
       setPackages(list);
       return list;
     } catch (err) {
@@ -335,6 +336,7 @@ export default function Subscriptions() {
           is_active: Boolean(merchantForm.is_active),
           sort_order: parseInt(merchantForm.sort_order, 10) || packages.length,
         });
+        recordCreatedByUser('subscriptions', user, created?.id || created?.code);
         showToast(`✓ Created "${created.name}" with ${autoFeatures.length} unlocked feature(s)!`);
         setMerchantForm(createInitialMerchantBuilder([...packages, created]));
       }
@@ -435,7 +437,7 @@ export default function Subscriptions() {
           .trim()
           .toUpperCase()
           .replace(/[^A-Z0-9_]/g, '_');
-        await createAdminSubscriptionPackage({
+        const createdUserPkg = await createAdminSubscriptionPackage({
           code: cleanCode,
           name: userFormData.name.trim(),
           description: userFormData.description.trim(),
@@ -449,6 +451,7 @@ export default function Subscriptions() {
           is_active: userFormData.is_active,
           sort_order: parseInt(userFormData.sort_order, 10) || 0,
         });
+        recordCreatedByUser('subscriptions', user, createdUserPkg?.id || createdUserPkg?.code);
         showToast(`✓ Created Customer/Seller package "${userFormData.name}"`);
       }
       setShowUserModal(false);
@@ -565,7 +568,7 @@ export default function Subscriptions() {
             <HiOutlineRefresh className={loading ? 'animate-spin' : ''} />
             Refresh
           </button>
-          {isSuperAdminUser && (
+          {canCreatePkg && (
             <>
               <button
                 onClick={handleResetMerchantBuilder}
@@ -758,7 +761,7 @@ export default function Subscriptions() {
       </div>
 
       {/* INLINE SINGLE MERCHANT SUBSCRIPTION FORM BUILDER */}
-      {isSuperAdminUser && activeAudience !== 'USER' && (
+      {canCreatePkg && activeAudience !== 'USER' && (
         <div
           ref={builderRef}
           style={{
@@ -1362,7 +1365,7 @@ export default function Subscriptions() {
                 </div>
 
                 {/* Action buttons (Super Admin only) */}
-                {isSuperAdminUser && (
+                {canCreatePkg && (
                 <div style={{ display: 'flex', gap: 8, paddingTop: 12, borderTop: '1px solid #F1F5F9', flexWrap: 'wrap' }}>
                   <button
                     onClick={() => handleOpenEditPackage(pkg)}

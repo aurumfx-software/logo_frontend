@@ -43,7 +43,7 @@ import { fetchAdminSubscriptionPackages } from '../api/subscriptionApi';
 import { getPackagePermissionStatusList } from '../utils/merchantPermissions';
 import { getAccessToken, getRefreshToken } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
-import { matchesUserLocation, isMainSuperAdmin } from '../utils/rbac';
+import { matchesUserLocation, isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
 import {
   STATE_DISTRICT_REGIONS,
   DEFAULT_STATE,
@@ -114,6 +114,7 @@ export default function Merchants() {
   const location = useLocation();
 
   const isSuperAdminUser = isMainSuperAdmin(user);
+  const canCreateMerchant = canCreateInModule(user);
   const isSuperOrAdmin =
     !user?.role ||
     user?.role === 'SUPER_ADMIN' ||
@@ -452,6 +453,7 @@ export default function Merchants() {
         package_code: selectedPkg?.code || undefined,
         password: pwd || undefined,
       });
+      recordCreatedByUser('merchants', user, createdItem?.id || createdItem?.merchant_id || createdItem?.data?.id);
 
       setShowAddModal(false);
       setNewMerchant(initialMerchantState);
@@ -828,7 +830,7 @@ export default function Merchants() {
             if (timeB !== timeA) return timeB - timeA;
             return (Number(b.id) || 0) - (Number(a.id) || 0);
           });
-          setData(approvedMerchants);
+          setData(filterCreatedByCurrentUser('merchants', approvedMerchants, user));
         } else {
           setData([]);
         }
@@ -1102,7 +1104,7 @@ export default function Merchants() {
         title="Merchants"
         subtitle="View, search, edit, and manage all registered merchants"
       >
-        {isSuperAdminUser && (
+        {canCreateMerchant && (
           <button className="btn btn-primary" onClick={() => { setAddModalError(''); setShowAddModal(true); }}>
             <HiOutlinePlus /> Add New Merchant
           </button>

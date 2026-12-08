@@ -162,6 +162,79 @@ export function getDefaultPortalRoute(user) {
   return '/dashboard';
 }
 
+export function canCreateInModule(user) {
+  return isMainSuperAdmin(user) || isPortalStaff(user);
+}
+
+const CREATED_STORAGE_PREFIX = 'logo_role_created_ids_';
+
+function _getActorTokens(user) {
+  if (!user) return [];
+  return [user.id, user.user_id, user.userCode, user.user_code, user.login_id, user.email]
+    .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+    .map((v) => String(v).trim().toLowerCase());
+}
+
+export function getCreatedRecordIds(moduleKey, user) {
+  if (!user || isMainSuperAdmin(user)) return [];
+  const uid = user.id || user.user_id || user.user_code || user.email;
+  if (!uid) return [];
+  try {
+    const raw = localStorage.getItem(`${CREATED_STORAGE_PREFIX}${uid}_${moduleKey}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map((id) => String(id)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordCreatedByUser(moduleKey, user, recordId) {
+  if (!user || isMainSuperAdmin(user) || recordId === undefined || recordId === null) return;
+  const uid = user.id || user.user_id || user.user_code || user.email;
+  if (!uid) return;
+  try {
+    const key = `${CREATED_STORAGE_PREFIX}${uid}_${moduleKey}`;
+    const existing = getCreatedRecordIds(moduleKey, user);
+    const idStr = String(recordId);
+    if (!existing.includes(idStr)) {
+      localStorage.setItem(key, JSON.stringify([...existing, idStr]));
+    }
+  } catch {}
+}
+
+export function filterCreatedByCurrentUser(moduleKey, list, user, { allowUserIdMatch = false } = {}) {
+  if (!Array.isArray(list)) return [];
+  if (!user || isMainSuperAdmin(user)) return list;
+  const tokens = _getActorTokens(user);
+  const localIds = new Set(getCreatedRecordIds(moduleKey, user));
+  return list.filter((item) => {
+    if (!item || typeof item !== 'object') return false;
+    const itemId = item.id ?? item.rawId ?? item.product_id ?? item.package_id ?? item.order_id;
+    if (itemId !== undefined && itemId !== null && localIds.has(String(itemId))) {
+      return true;
+    }
+    const candidates = [
+      item.created_by,
+      item.createdBy,
+      item.created_by_id,
+      item.created_by_user_id,
+      item.created_by_admin_id,
+      item.initiated_by_user_id,
+      item.seller_id,
+      item.author_id,
+      item.created_by_user?.id,
+      item.created_by_user?.user_code,
+      item.created_by_user?.email,
+    ];
+    if (allowUserIdMatch) {
+      candidates.push(item.user_id, item.userId);
+    }
+    return candidates
+      .filter((c) => c !== undefined && c !== null && String(c).trim() !== '')
+      .some((c) => tokens.includes(String(c).trim().toLowerCase()));
+  });
+}
+
 const SUPER_ADMIN_EMAILS = ['admin@aurumfx.com'];
 
 export function getUserModuleAccessList(user) {

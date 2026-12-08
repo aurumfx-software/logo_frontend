@@ -19,7 +19,7 @@ import StatusBadge from '../components/UI/StatusBadge';
 import Modal from '../components/UI/Modal';
 import CircularSpinner from '../components/UI/CircularSpinner';
 import { useAuth } from '../context/AuthContext';
-import { isMainSuperAdmin } from '../utils/rbac';
+import { isMainSuperAdmin, filterCreatedByCurrentUser } from '../utils/rbac';
 import {
   fetchAdminSubscribers,
   fetchAdminSubscriptionPackages,
@@ -81,8 +81,15 @@ export default function Subscribers() {
         status: effectiveStatus,
         search: searchQuery,
       });
-      setSubscribers(Array.isArray(res.items) ? res.items : []);
-      if (res.summary) setSummary(res.summary);
+      const filteredSubs = filterCreatedByCurrentUser('subscribers', Array.isArray(res.items) ? res.items : [], user);
+      setSubscribers(filteredSubs);
+      if (res.summary) {
+        setSummary(
+          isSuperAdminUser
+            ? res.summary
+            : { total: filteredSubs.length, active: filteredSubs.length, stopped: 0, merchant_active: 0, user_active: 0 }
+        );
+      }
     } catch (err) {
       setErrorMsg(err.message || 'Failed to load subscribers');
     } finally {

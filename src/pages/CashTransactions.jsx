@@ -20,7 +20,7 @@ import { fetchAdminRazorpayTransactions } from '../api/walletApi';
 import { fetchMerchantsList } from '../api/merchantApi';
 import { fetchUsersList } from '../api/userApi';
 import { useAuth } from '../context/AuthContext';
-import { canAccessModule } from '../utils/rbac';
+import { canAccessModule, isMainSuperAdmin, filterCreatedByCurrentUser } from '../utils/rbac';
 
 const STATUS_BADGE_MAP = {
   PAID: { label: 'Paid', bg: '#dcfce7', color: '#15803d', border: '#86efac', icon: HiOutlineCheckCircle },
@@ -88,7 +88,8 @@ export default function CashTransactions() {
         fetchMerchantsList({ status: 'APPROVED', limit: 2000 }).catch(() => []),
         fetchUsersList({ limit: 1000, sort: 'desc' }).catch(() => []),
       ]);
-      const merchantRows = (Array.isArray(merchantsRes) ? merchantsRes : []).filter((m) => {
+      const scopedMerchants = filterCreatedByCurrentUser('merchants', Array.isArray(merchantsRes) ? merchantsRes : [], user);
+      const merchantRows = scopedMerchants.filter((m) => {
         const st = String(m.status || m.approval_status || '').toUpperCase();
         if (st !== 'APPROVED' && st !== 'ACTIVE') return false;
         const subs = Array.isArray(m.active_subscriptions) ? m.active_subscriptions : [];
@@ -115,7 +116,8 @@ export default function CashTransactions() {
         };
       });
 
-      const customerRows = (Array.isArray(usersRes) ? usersRes : []).filter((u) => {
+      const scopedUsers = filterCreatedByCurrentUser('customers', Array.isArray(usersRes) ? usersRes : [], user);
+      const customerRows = scopedUsers.filter((u) => {
         const r = String(u.role || '').toUpperCase();
         if (r === 'ADMIN' || r === 'SUPER ADMIN' || r === 'MERCHANT') return false;
         return Boolean(u.cash_in_hand);
@@ -193,12 +195,13 @@ export default function CashTransactions() {
         createdFrom: fromIso,
         createdTo: toIso,
       });
-      setItems(res.items || []);
+      const scopedItems = filterCreatedByCurrentUser('cash_in_hand', res.items || [], user, { allowUserIdMatch: true });
+      setItems(scopedItems);
       setMeta({
         page: res.meta?.page ?? page,
         page_size: res.meta?.page_size ?? pageSize,
-        total_items: res.meta?.total_items ?? (res.items?.length || 0),
-        total_pages: Math.max(1, res.meta?.total_pages ?? 1),
+        total_items: isMainSuperAdmin(user) ? (res.meta?.total_items ?? scopedItems.length) : scopedItems.length,
+        total_pages: isMainSuperAdmin(user) ? Math.max(1, res.meta?.total_pages ?? 1) : 1,
       });
     } catch (err) {
       setError(err.message || 'Failed to load Razorpay transactions');

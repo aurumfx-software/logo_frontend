@@ -21,7 +21,7 @@ import Modal from '../components/UI/Modal';
 import StatsCard from '../components/UI/StatsCard';
 import KeralaGeographyMap from '../components/geography/KeralaGeographyMap';
 import { useAuth } from '../context/AuthContext';
-import { isMainSuperAdmin } from '../utils/rbac';
+import { isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
 import { geographyApi } from '../api/operationsApi';
 import { fetchMerchantsList, EMPTY_MERCHANT_IMAGE } from '../api/merchantApi';
 
@@ -46,6 +46,7 @@ const KERALA_DISTRICTS = [
 export default function Geography() {
   const { user } = useAuth();
   const isSuperAdminUser = isMainSuperAdmin(user);
+  const canCreateTown = canCreateInModule(user);
   // View mode: 'towns', 'districts', or 'map'
   const [viewMode, setViewMode] = useState('towns');
   const [selectedDistrict, setSelectedDistrict] = useState('All Districts');
@@ -85,7 +86,24 @@ export default function Geography() {
         page: targetPage,
         pageSize,
       });
-      setGeoData(data);
+      if (!isSuperAdminUser && data) {
+        const filteredTowns = filterCreatedByCurrentUser('geography', data.towns || [], user);
+        setGeoData({
+          ...data,
+          towns: filteredTowns,
+          total_towns: filteredTowns.length,
+          total: filteredTowns.length,
+          summary: {
+            ...(data.summary || {}),
+            active_municipalities: filteredTowns.length,
+            total_merchants: 0,
+            total_users: 0,
+          },
+          districts_summary: [],
+        });
+      } else {
+        setGeoData(data);
+      }
       setPage(data.page || targetPage);
     } catch (err) {
       console.error('Failed to load geography data:', err);
@@ -122,11 +140,12 @@ export default function Geography() {
         .map((z) => z.trim())
         .filter(Boolean);
 
-      await geographyApi.addTown({
+      const res = await geographyApi.addTown({
         district: newTownDistrict,
         town: newTownName.trim(),
         zones: zonesList,
       });
+      recordCreatedByUser('geography', user, res?.id || res?.town?.id || newTownName.trim());
 
       setAddModalSuccess(`Successfully added ${newTownName} to ${newTownDistrict} district!`);
       setNewTownName('');
@@ -234,7 +253,7 @@ export default function Geography() {
             <HiOutlineRefresh className={loading ? 'animate-spin' : ''} />
             <span>Refresh</span>
           </button>
-          {isSuperAdminUser && (
+          {canCreateTown && (
             <button
               className="btn btn-primary"
               onClick={() => {

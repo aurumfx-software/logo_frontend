@@ -12,12 +12,13 @@ import {
 import PageHeader from '../components/UI/PageHeader';
 import Modal from '../components/UI/Modal';
 import { useAuth } from '../context/AuthContext';
-import { isMainSuperAdmin } from '../utils/rbac';
+import { isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
 import { contentApi } from '../api/operationsApi';
 
 export default function Content() {
   const { user } = useAuth();
   const isSuperAdminUser = isMainSuperAdmin(user);
+  const canCreateContent = canCreateInModule(user);
   const [activeTab, setActiveTab] = useState('terms');
   const [policies, setPolicies] = useState({});
   const [notifications, setNotifications] = useState([]);
@@ -45,7 +46,7 @@ export default function Content() {
         });
       }
       setPolicies(policyMap);
-      setNotifications(Array.isArray(notifsData) ? notifsData : []);
+      setNotifications(filterCreatedByCurrentUser('content', Array.isArray(notifsData) ? notifsData : [], user));
     } catch (err) {
       console.error('Error loading content:', err);
     } finally {
@@ -81,6 +82,7 @@ export default function Content() {
         status: newNotif.status,
         sent: '0',
       });
+      recordCreatedByUser('content', user, created?.id);
       setNotifications([created, ...notifications]);
       setShowNotifModal(false);
       setNewNotif({ title: '', message: '', status: 'active' });
@@ -165,7 +167,7 @@ export default function Content() {
             </button>
           )}
 
-          {isSuperAdminUser && activeTab === 'notifications' && (
+          {canCreateContent && activeTab === 'notifications' && (
             <button className="btn btn-primary btn-sm" onClick={() => setShowNotifModal(true)}>
               <HiOutlinePlus /> Create Notification
             </button>
