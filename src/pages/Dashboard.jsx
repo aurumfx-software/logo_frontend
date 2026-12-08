@@ -130,10 +130,12 @@ export default function Dashboard() {
         totalUsers: 0,
         totalMerchants: 0,
         totalSearches: 0,
+        totalRevenue: 0,
         activeAds: 0,
         userGrowth: '0%',
         merchantGrowth: '0%',
         searchGrowth: '0%',
+        revenueGrowth: '0%',
         adsGrowth: '0%',
       });
       setGrowthData([]);
@@ -301,9 +303,9 @@ export default function Dashboard() {
         <StatsCard
           icon={<HiOutlineCurrencyRupee size={22} />}
           label="Revenue (₹)"
-          value={`₹${(stats.totalRevenue || 29988).toLocaleString()}`}
+          value={`₹${Number(stats.totalRevenue ?? 0).toLocaleString()}`}
           trend="up"
-          trendValue={stats.revenueGrowth || '+18.0%'}
+          trendValue={stats.revenueGrowth || '0%'}
           color="warning"
           delay={3}
         />
