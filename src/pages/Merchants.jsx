@@ -453,7 +453,14 @@ export default function Merchants() {
         package_code: selectedPkg?.code || undefined,
         password: pwd || undefined,
       });
-      recordCreatedByUser('merchants', user, createdItem?.id || createdItem?.merchant_id || createdItem?.data?.id);
+      recordCreatedByUser('merchants', user, [
+        createdItem?.id,
+        createdItem?.merchant_id,
+        createdItem?.data?.id,
+        createdItem?.login_id,
+        createdItem?.user_code,
+        email,
+      ]);
 
       setShowAddModal(false);
       setNewMerchant(initialMerchantState);

@@ -176,25 +176,31 @@ export default function Users() {
     moduleAccess: {},             // per-user module visibility overrides
   });
 
-  // Load users on mount & when activeStaffType changes
+  // Load users on mount & when activeStaffType changes (Staff & Admin roles only; exclude Merchants & plain Customers)
+  const isStaffOrAdminRow = (u) => {
+    if (!u) return false;
+    const r = String(u.role || '').toUpperCase().trim();
+    if (r === 'MERCHANT') return false;
+    if (['ADMIN', 'SUPER_ADMIN', 'SUPER ADMIN', 'SUPERADMIN', 'STAFF'].includes(r)) return true;
+    if (u.staff_type) return true;
+    if (Array.isArray(u.module_access) && u.module_access.length > 0) return true;
+    return false;
+  };
+
   useEffect(() => {
     async function loadUsers() {
       try {
         setLoadingUsers(true);
-        if (activeStaffType === 'all' || activeStaffType === 'UNASSIGNED') {
-          const apiUsers = await fetchUsersList();
-          const rawList = Array.isArray(apiUsers) ? apiUsers : [];
-          const list = filterCreatedByCurrentUser('users', rawList, user);
-          setAllUsersCache(list);
-          setData(activeStaffType === 'UNASSIGNED' ? list.filter((u) => !u.staff_type) : list);
+        const apiUsers = await fetchUsersList({ limit: 1000 });
+        const rawList = (Array.isArray(apiUsers) ? apiUsers : []).filter(isStaffOrAdminRow);
+        const list = filterCreatedByCurrentUser('users', rawList, user);
+        setAllUsersCache(list);
+        if (activeStaffType === 'all') {
+          setData(list);
+        } else if (activeStaffType === 'UNASSIGNED') {
+          setData(list.filter((u) => !u.staff_type));
         } else {
-          const [allRaw, apiUsers] = await Promise.all([
-            fetchUsersList().catch(() => []),
-            fetchUsersList({ staff_type: activeStaffType }),
-          ]);
-          const scopedAll = filterCreatedByCurrentUser('users', Array.isArray(allRaw) ? allRaw : [], user);
-          if (scopedAll.length > 0 || !isSuperAdminUser) setAllUsersCache(scopedAll);
-          setData(filterCreatedByCurrentUser('users', Array.isArray(apiUsers) ? apiUsers : [], user));
+          setData(list.filter((u) => u.staff_type === activeStaffType));
         }
       } catch (err) {
         console.warn('Backend users list error:', err);
@@ -313,7 +319,13 @@ export default function Users() {
     setIsSubmitting(true);
     try {
       const newAccount = await createAdminOrStaffAccount(payload);
-      recordCreatedByUser('users', user, newAccount?.rawId || newAccount?.id || newAccount?.user_code);
+      recordCreatedByUser('users', user, [
+        newAccount?.rawId,
+        newAccount?.id,
+        newAccount?.user_code,
+        newAccount?.login_id,
+        newAccount?.email,
+      ]);
       setAllUsersCache((prev) => [newAccount, ...prev]);
       if (
         activeStaffType === 'all' ||

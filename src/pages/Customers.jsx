@@ -190,7 +190,14 @@ export default function Customers() {
         throw new Error(typeof data.detail === 'string' ? data.detail : data.message || 'Failed to create customer');
       }
       const createdLoginId = data?.user?.login_id || data?.login_id || '';
-      recordCreatedByUser('customers', user, data?.user?.id || data?.id || createdLoginId);
+      recordCreatedByUser('customers', user, [
+        data?.user?.id,
+        data?.id,
+        data?.user?.login_id,
+        data?.user?.user_code,
+        createdLoginId,
+        addCustForm.email.trim().toLowerCase(),
+      ]);
       setIsAddModalOpen(false);
       setAddCustForm({
         name: '',

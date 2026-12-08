@@ -29,6 +29,7 @@ import { dashboardStats, platformGrowthData, categoryDistribution } from '../dat
 import { useAuth } from '../context/AuthContext';
 import adminService from '../services/adminService';
 import { fetchAdminActivityLogs } from '../api/activityLogApi';
+import { fetchAdminWalletSummary } from '../api/walletApi';
 import { apiFetch } from '../api/apiClient';
 import { getCustomerToken, getStoredCustomerUser } from '../api/customerApi';
 import { isPortalStaff, isMainSuperAdmin } from '../utils/rbac';
@@ -151,18 +152,37 @@ export default function Dashboard() {
     }
     async function loadLiveDashboard() {
       try {
-        const liveStats = await adminService.getDashboardStats();
+        const [liveStats, walletSummary] = await Promise.all([
+          adminService.getDashboardStats().catch(() => null),
+          fetchAdminWalletSummary().catch(() => null),
+        ]);
         if (liveStats) {
-          setStats((prev) => ({
-            totalUsers: liveStats.total_users || liveStats.totalUsers || prev.totalUsers,
-            totalMerchants: liveStats.total_merchants || liveStats.totalMerchants || prev.totalMerchants,
-            totalSearches: liveStats.total_searches || liveStats.totalSearches || prev.totalSearches,
-            activeAds: liveStats.active_ads || liveStats.activeAds || prev.activeAds,
-            userGrowth: liveStats.user_growth || liveStats.growth?.users_change_pct || prev.userGrowth,
-            merchantGrowth: liveStats.merchant_growth || liveStats.growth?.merchants_change_pct || prev.merchantGrowth,
-            searchGrowth: liveStats.search_growth || liveStats.growth?.searches_change_pct || prev.searchGrowth,
-            adsGrowth: liveStats.ads_growth || prev.adsGrowth,
-          }));
+          setStats({
+            totalUsers: liveStats.total_users ?? liveStats.totalUsers ?? 0,
+            totalMerchants: liveStats.total_merchants ?? liveStats.totalMerchants ?? 0,
+            totalSearches: liveStats.total_searches ?? liveStats.totalSearches ?? liveStats.total_views ?? 0,
+            totalRevenue: Number(
+              liveStats.total_revenue ??
+                liveStats.totalRevenue ??
+                walletSummary?.total_received ??
+                walletSummary?.company_balance ??
+                0
+            ),
+            activeAds: liveStats.active_ads ?? liveStats.activeAds ?? 0,
+            userGrowth: liveStats.user_growth ?? liveStats.growth?.users_change_pct ?? '0%',
+            merchantGrowth: liveStats.merchant_growth ?? liveStats.growth?.merchants_change_pct ?? '0%',
+            searchGrowth: liveStats.search_growth ?? liveStats.growth?.searches_change_pct ?? '0%',
+            revenueGrowth: liveStats.revenue_growth ?? liveStats.growth?.revenue_change_pct ?? '0%',
+            adsGrowth: liveStats.ads_growth ?? '0%',
+          });
+          if (Array.isArray(liveStats.category_distribution) && liveStats.category_distribution.length > 0) {
+            setCatDistribution(
+              liveStats.category_distribution.map((c) => ({
+                name: c.name || c.category || 'Category',
+                value: Number(c.logo_count ?? c.count ?? c.value ?? 0),
+              }))
+            );
+          }
         }
       } catch (err) {
         console.warn('Backend live dashboard stats notice:', err);
@@ -303,9 +323,9 @@ export default function Dashboard() {
         <StatsCard
           icon={<HiOutlineCurrencyRupee size={22} />}
           label="Revenue (₹)"
-          value={`₹${Number(isMainSuperAdmin(user) ? (stats.totalRevenue || 29988) : (stats.totalRevenue ?? 0)).toLocaleString()}`}
+          value={`₹${Number(stats.totalRevenue ?? 0).toLocaleString()}`}
           trend="up"
-          trendValue={isMainSuperAdmin(user) ? (stats.revenueGrowth || '+18.0%') : (stats.revenueGrowth || '0%')}
+          trendValue={stats.revenueGrowth || '0%'}
           color="warning"
           delay={3}
         />
@@ -330,7 +350,7 @@ export default function Dashboard() {
           <div className="card-body">
             <div className="chart-container">
               <ResponsiveContainer>
-                <LineChart data={platformGrowthData}>
+                <LineChart data={growthData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" />
                   <XAxis dataKey="month" stroke="#9CA3AF" fontSize={12} />
                   <YAxis stroke="#9CA3AF" fontSize={12} />

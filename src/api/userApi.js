@@ -119,9 +119,20 @@ export const STAFF_TYPE_THEMES = {
   },
 };
 
+export function normalizeStaffTypeCode(value) {
+  if (!value) return null;
+  const clean = String(value).trim();
+  const upper = clean.toUpperCase();
+  const byValue = STAFF_TYPES.find((t) => t.value === upper);
+  if (byValue) return byValue.value;
+  const byLabel = STAFF_TYPES.find((t) => t.label.toUpperCase() === upper);
+  if (byLabel) return byLabel.value;
+  return upper;
+}
+
 export function getStaffTypeTheme(user) {
   if (!user) return null;
-  const st = String(user.staff_type || user.staffType || '').toUpperCase().trim();
+  const st = normalizeStaffTypeCode(user.staff_type || user.staffType);
   if (st && STAFF_TYPE_THEMES[st]) return STAFF_TYPE_THEMES[st];
   const rawRole = String(user.role || '').toUpperCase().trim();
   if (rawRole === 'ADMIN') return STAFF_TYPE_THEMES.ADMINISTRATOR;
@@ -130,7 +141,8 @@ export function getStaffTypeTheme(user) {
 
 export function getStaffTypeLabel(value) {
   if (!value) return 'Unassigned';
-  const match = STAFF_TYPES.find((t) => t.value === String(value).toUpperCase());
+  const code = normalizeStaffTypeCode(value);
+  const match = STAFF_TYPES.find((t) => t.value === code);
   return match ? match.label : value;
 }
 
@@ -372,7 +384,7 @@ export async function fetchUsersList(filters = {}) {
         u.region ||
         'Payyanur',
       role: displayRole,
-      staff_type: u.staff_type || null,
+      staff_type: normalizeStaffTypeCode(u.staff_type),
       status,
       joined,
       created_at: u.created_at || u.createdAt || null,

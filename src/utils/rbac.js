@@ -188,17 +188,19 @@ export function getCreatedRecordIds(moduleKey, user) {
   }
 }
 
-export function recordCreatedByUser(moduleKey, user, recordId) {
-  if (!user || isMainSuperAdmin(user) || recordId === undefined || recordId === null) return;
+export function recordCreatedByUser(moduleKey, user, recordIds) {
+  if (!user || isMainSuperAdmin(user) || recordIds === undefined || recordIds === null) return;
   const uid = user.id || user.user_id || user.user_code || user.email;
   if (!uid) return;
+  const listToAdd = (Array.isArray(recordIds) ? recordIds : [recordIds])
+    .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+    .map((v) => String(v).trim());
+  if (listToAdd.length === 0) return;
   try {
     const key = `${CREATED_STORAGE_PREFIX}${uid}_${moduleKey}`;
     const existing = getCreatedRecordIds(moduleKey, user);
-    const idStr = String(recordId);
-    if (!existing.includes(idStr)) {
-      localStorage.setItem(key, JSON.stringify([...existing, idStr]));
-    }
+    const merged = Array.from(new Set([...existing, ...listToAdd]));
+    localStorage.setItem(key, JSON.stringify(merged));
   } catch {}
 }
 
@@ -209,8 +211,23 @@ export function filterCreatedByCurrentUser(moduleKey, list, user, { allowUserIdM
   const localIds = new Set(getCreatedRecordIds(moduleKey, user));
   return list.filter((item) => {
     if (!item || typeof item !== 'object') return false;
-    const itemId = item.id ?? item.rawId ?? item.product_id ?? item.package_id ?? item.order_id;
-    if (itemId !== undefined && itemId !== null && localIds.has(String(itemId))) {
+    const itemIdCandidates = [
+      item.id,
+      item.rawId,
+      item.user_id,
+      item.login_id,
+      item.user_code,
+      item.merchant_id,
+      item.product_id,
+      item.package_id,
+      item.order_id,
+      item.email,
+    ];
+    if (
+      itemIdCandidates.some(
+        (v) => v !== undefined && v !== null && String(v).trim() !== '' && localIds.has(String(v).trim())
+      )
+    ) {
       return true;
     }
     const candidates = [
