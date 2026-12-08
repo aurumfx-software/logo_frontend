@@ -613,7 +613,28 @@ export async function saveDeliveryAddress(addressData) {
 // 📦 BUYER ORDERS & TRACKING (Key: @logo_buyer_orders + Backend Sync)
 // ═════════════════════════════════════════════════════════════════════════════
 
-const BUYER_ORDERS_KEY = '@logo_buyer_orders';
+function _getBuyerOrdersKey() {
+  try {
+    const cu = getStoredCustomerUser();
+    const cid = cu?.id || cu?.user_id || cu?.user_code || cu?.email;
+    if (cid) return `@logo_buyer_orders_${String(cid).toLowerCase()}`;
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const mRaw = window.localStorage.getItem('logo_merchant_user');
+      if (mRaw) {
+        const mu = JSON.parse(mRaw);
+        const mid = mu?.id || mu?.user_id || mu?.email;
+        if (mid) return `@logo_buyer_orders_m_${String(mid).toLowerCase()}`;
+      }
+      const aRaw = window.localStorage.getItem('logo_user');
+      if (aRaw) {
+        const au = JSON.parse(aRaw);
+        const aid = au?.id || au?.user_id || au?.email;
+        if (aid) return `@logo_buyer_orders_a_${String(aid).toLowerCase()}`;
+      }
+    }
+  } catch (_) {}
+  return '@logo_buyer_orders_anon';
+}
 
 export async function getMarketplaceOrderHistory({ status, limit = 50, offset = 0 } = {}) {
   if (!_isActorAuthenticated()) return [];
@@ -729,7 +750,7 @@ export async function getBuyerOrders() {
   let localList = [];
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      const raw = window.localStorage.getItem(BUYER_ORDERS_KEY);
+      const raw = window.localStorage.getItem(_getBuyerOrdersKey());
       if (raw) localList = JSON.parse(raw);
     }
   } catch (_) {}
@@ -773,7 +794,7 @@ export async function saveBuyerOrderReceipt(orderData) {
   const sliced = updated.slice(0, 100);
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(BUYER_ORDERS_KEY, JSON.stringify(sliced));
+      window.localStorage.setItem(_getBuyerOrdersKey(), JSON.stringify(sliced));
       window.dispatchEvent(new CustomEvent('logo-buyer-orders-changed', { detail: sliced }));
     }
   } catch (_) {}
@@ -804,11 +825,53 @@ export async function cancelBuyerOrder(orderId, reason = 'Buyer cancelled order'
 
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(BUYER_ORDERS_KEY, JSON.stringify(updated));
+      window.localStorage.setItem(_getBuyerOrdersKey(), JSON.stringify(updated));
       window.dispatchEvent(new CustomEvent('logo-buyer-orders-changed', { detail: updated }));
+      window.dispatchEvent(new CustomEvent('logo-seller-orders-changed', { detail: { orderId, status: 'CANCELLED' } }));
     }
   } catch (_) {}
   return updated;
+}
+
+export async function createReturnRequest({ order_id, reason, reason_details = '', images = [] }) {
+  const res = await apiFetch('/api/v1/returns', {
+    method: 'POST',
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({
+      order_id: Number(order_id),
+      reason,
+      reason_details: reason_details || undefined,
+      images: Array.isArray(images) ? images : [],
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || data.detail || 'Failed to submit return request');
+  }
+  return data?.data || data;
+}
+
+export async function fetchMyReturns() {
+  if (!_isActorAuthenticated()) return [];
+  const res = await apiFetch('/api/v1/returns/my-returns', {
+    headers: _getActorHeaders(),
+  });
+  if (!res.ok) return [];
+  const data = await res.json().catch(() => ({}));
+  return data?.data?.items || data?.items || [];
+}
+
+export async function fetchReturnTracking(returnId, refresh = true) {
+  if (!_isActorAuthenticated()) return null;
+  const res = await apiFetch(`/api/v1/returns/${returnId}/tracking?refresh=${refresh ? 'true' : 'false'}`, {
+    headers: _getActorHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || err.detail || 'Failed to load return tracking');
+  }
+  const data = await res.json().catch(() => ({}));
+  return data?.data || data;
 }
 
 export async function getBuyerOrderById(id) {
@@ -844,7 +907,13 @@ export async function getBuyerOrderById(id) {
         total_amount: Number(detail?.total_price ?? detail?.total_amount ?? 0),
         payment_status: detail?.payment_status || tracking?.payment_status,
         payment_method: detail?.payment_method,
-        delivery_steps: detail?.delivery_steps || tracking?.delivery_steps,
+        delivery_steps: tracking?.delivery_steps || detail?.delivery_steps,
+        courier_events: tracking?.courier_events || detail?.courier_events || [],
+        tracking_id: tracking?.tracking_id || detail?.tracking_id || null,
+        tracking_status: tracking?.tracking_status || detail?.tracking_status || null,
+        current_location: tracking?.current_location || detail?.current_location || null,
+        last_updated: tracking?.last_updated || detail?.last_updated || null,
+        tracking_history: tracking?.tracking_history || detail?.tracking_history || [],
         buyer_name: detail?.buyer_name,
         buyer_phone: detail?.buyer_phone,
         buyer_address: detail?.buyer_address,

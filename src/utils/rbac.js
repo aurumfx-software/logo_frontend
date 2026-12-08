@@ -406,3 +406,138 @@ export function canDeleteMerchant(user) {
 export function canApproveRegistrations(user) {
   return canAccessModule(user, 'registrations');
 }
+
+// ---------------------------------------------------------------------------
+// Staff Creation -> Super Admin Approval Queue
+// Staff can Edit & Delete their own created items ONLY while status === 'PENDING'.
+// Once Super Admin approves ('APPROVED'), Staff sees ONLY the View button.
+// ---------------------------------------------------------------------------
+const STAFF_SUBMISSIONS_KEY = 'logo_staff_submissions_v1';
+
+function _extractRecordIdCandidates(item) {
+  if (!item || typeof item !== 'object') return [];
+  return [
+    item.id,
+    item.rawId,
+    item.user_id,
+    item.login_id,
+    item.user_code,
+    item.merchant_id,
+    item.product_id,
+    item.package_id,
+    item.order_id,
+    item.category_id,
+    item.promotion_id,
+    item.code,
+    item.email,
+  ]
+    .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+    .map((v) => String(v).trim());
+}
+
+export function getStaffSubmissions() {
+  try {
+    const raw = localStorage.getItem(STAFF_SUBMISSIONS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function _saveStaffSubmissions(list) {
+  try {
+    localStorage.setItem(STAFF_SUBMISSIONS_KEY, JSON.stringify(list));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('logo-staff-submissions-changed', { detail: { count: list.length } }));
+    }
+  } catch {}
+}
+
+export function submitForAdminApproval({ moduleKey, moduleLabel, user, recordIds, title, subtitle }) {
+  if (!user || isMainSuperAdmin(user)) return null;
+  const ids = (Array.isArray(recordIds) ? recordIds : [recordIds])
+    .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+    .map((v) => String(v).trim());
+  if (ids.length === 0) return null;
+
+  recordCreatedByUser(moduleKey, user, ids);
+
+  const list = getStaffSubmissions();
+  const existingIdx = list.findIndex(
+    (s) => s.moduleKey === moduleKey && Array.isArray(s.recordIds) && s.recordIds.some((rid) => ids.includes(String(rid)))
+  );
+
+  const entry = {
+    id: existingIdx >= 0 ? list[existingIdx].id : `sub_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    moduleKey,
+    moduleLabel: moduleLabel || moduleKey,
+    recordIds: ids,
+    title: title || ids[0],
+    subtitle: subtitle || '',
+    createdBy: {
+      id: user.id || user.user_id || user.user_code || user.email || '',
+      name: user.name || user.full_name || user.email || 'Staff User',
+      email: user.email || '',
+      role: user.role || 'STAFF',
+      staff_type: user.staff_type || '',
+    },
+    status: 'PENDING',
+    createdAt: new Date().toISOString(),
+    reviewedAt: null,
+  };
+
+  if (existingIdx >= 0) {
+    list[existingIdx] = { ...list[existingIdx], ...entry, status: list[existingIdx].status || 'PENDING' };
+  } else {
+    list.unshift(entry);
+  }
+  _saveStaffSubmissions(list);
+  return entry;
+}
+
+export function updateStaffSubmissionStatus(submissionId, newStatus) {
+  const list = getStaffSubmissions();
+  const idx = list.findIndex((s) => s.id === submissionId);
+  if (idx < 0) return null;
+  list[idx] = {
+    ...list[idx],
+    status: newStatus,
+    reviewedAt: new Date().toISOString(),
+  };
+  _saveStaffSubmissions(list);
+  return list[idx];
+}
+
+export function removeStaffSubmissionByRecord(moduleKey, recordIds) {
+  const ids = (Array.isArray(recordIds) ? recordIds : [recordIds])
+    .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+    .map((v) => String(v).trim());
+  if (ids.length === 0) return;
+  const list = getStaffSubmissions();
+  const filtered = list.filter(
+    (s) => !(s.moduleKey === moduleKey && Array.isArray(s.recordIds) && s.recordIds.some((rid) => ids.includes(String(rid))))
+  );
+  if (filtered.length !== list.length) {
+    _saveStaffSubmissions(filtered);
+  }
+}
+
+export function getRecordApprovalStatus(moduleKey, item) {
+  const candidates = _extractRecordIdCandidates(item);
+  if (candidates.length === 0) return 'PENDING';
+  const list = getStaffSubmissions();
+  const match = list.find(
+    (s) =>
+      s.moduleKey === moduleKey &&
+      Array.isArray(s.recordIds) &&
+      s.recordIds.some((rid) => candidates.includes(String(rid)))
+  );
+  return match?.status || 'PENDING';
+}
+
+export function canStaffEditOrDeleteRow(moduleKey, item, user) {
+  if (isMainSuperAdmin(user)) return true;
+  if (!user) return false;
+  return getRecordApprovalStatus(moduleKey, item) === 'PENDING';
+}

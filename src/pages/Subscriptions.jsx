@@ -21,7 +21,13 @@ import PageHeader from '../components/UI/PageHeader';
 import StatsCard from '../components/UI/StatsCard';
 import Modal from '../components/UI/Modal';
 import { useAuth } from '../context/AuthContext';
-import { isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
+import {
+  isMainSuperAdmin,
+  canCreateInModule,
+  recordCreatedByUser,
+  filterCreatedByCurrentUser,
+  submitForAdminApproval,
+} from '../utils/rbac';
 import {
   fetchAdminSubscriptionPackages,
   fetchAdminSubscriptionAccessOptions,
@@ -336,7 +342,14 @@ export default function Subscriptions() {
           is_active: Boolean(merchantForm.is_active),
           sort_order: parseInt(merchantForm.sort_order, 10) || packages.length,
         });
-        recordCreatedByUser('subscriptions', user, created?.id || created?.code);
+        submitForAdminApproval({
+          moduleKey: 'subscriptions',
+          moduleLabel: 'Subscriptions',
+          user,
+          recordIds: [created?.id, created?.code],
+          title: created?.name || merchantForm.name,
+          subtitle: `₹${merchantForm.price || 0} / ${merchantForm.billing_period || 'month'}`,
+        });
         showToast(`✓ Created "${created.name}" with ${autoFeatures.length} unlocked feature(s)!`);
         setMerchantForm(createInitialMerchantBuilder([...packages, created]));
       }

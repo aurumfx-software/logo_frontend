@@ -28,7 +28,20 @@ import { createAdminOrStaffAccount, fetchUsersList, toggleUserStatus, deleteAdmi
 import { getAccessToken, getRefreshToken } from '../api/apiClient';
 import { uploadMerchantMedia } from '../api/merchantApi';
 import { toggleUserSellerPermission } from '../api/productApi';
-import { getStaffPermissions, saveStaffPermissions, MODULE_NAMES, isAdmin, isMainSuperAdmin, getDefaultPortalRoute, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
+import {
+  getStaffPermissions,
+  saveStaffPermissions,
+  MODULE_NAMES,
+  isAdmin,
+  isMainSuperAdmin,
+  getDefaultPortalRoute,
+  canCreateInModule,
+  recordCreatedByUser,
+  filterCreatedByCurrentUser,
+  submitForAdminApproval,
+  removeStaffSubmissionByRecord,
+  canStaffEditOrDeleteRow,
+} from '../utils/rbac';
 import {
   STATE_DISTRICT_REGIONS,
   DEFAULT_STATE,
@@ -94,11 +107,11 @@ export default function Users() {
         targetRole !== 'MERCHANT' &&
         Boolean(
           row.staff_type ||
-            res.user?.staff_type ||
-            ['ADMIN', 'STAFF'].includes(targetRole) ||
-            (Array.isArray(res.user?.module_access) && res.user.module_access.length > 0) ||
-            String(row.user_code || row.id || '').startsWith('FLS_') ||
-            String(row.user_code || row.id || '').startsWith('ADM_')
+          res.user?.staff_type ||
+          ['ADMIN', 'STAFF'].includes(targetRole) ||
+          (Array.isArray(res.user?.module_access) && res.user.module_access.length > 0) ||
+          String(row.user_code || row.id || '').startsWith('FLS_') ||
+          String(row.user_code || row.id || '').startsWith('ADM_')
         );
 
       const impersonatedObj = {
@@ -319,13 +332,20 @@ export default function Users() {
     setIsSubmitting(true);
     try {
       const newAccount = await createAdminOrStaffAccount(payload);
-      recordCreatedByUser('users', user, [
-        newAccount?.rawId,
-        newAccount?.id,
-        newAccount?.user_code,
-        newAccount?.login_id,
-        newAccount?.email,
-      ]);
+      submitForAdminApproval({
+        moduleKey: 'users',
+        moduleLabel: 'Staff & User Accounts',
+        user,
+        recordIds: [
+          newAccount?.rawId,
+          newAccount?.id,
+          newAccount?.user_code,
+          newAccount?.login_id,
+          newAccount?.email,
+        ],
+        title: formData.name,
+        subtitle: `${getStaffTypeLabel(formData.staff_type)} • ${formData.email}`,
+      });
       setAllUsersCache((prev) => [newAccount, ...prev]);
       if (
         activeStaffType === 'all' ||
@@ -382,6 +402,7 @@ export default function Users() {
       if (row.rawId || row.id) {
         await deleteAdminOrStaffAccount(row.rawId || row.id);
       }
+      removeStaffSubmissionByRecord('users', [row.rawId, row.id, row.user_code, row.login_id, row.email]);
       setData((prev) => prev.filter((u) => u.id !== row.id));
       showToast(`🗑️ Staff account "${row.name}" deleted successfully.`);
     } catch (err) {
@@ -417,20 +438,20 @@ export default function Users() {
     const resolvedDistricts = Array.isArray(userRow.districts) && userRow.districts.length > 0
       ? userRow.districts
       : userRow.district
-      ? userRow.district.split(',').map(s => s.trim())
-      : [DEFAULT_DISTRICT];
+        ? userRow.district.split(',').map(s => s.trim())
+        : [DEFAULT_DISTRICT];
 
     const resolvedStates = Array.isArray(userRow.states) && userRow.states.length > 0
       ? userRow.states
       : userRow.state
-      ? userRow.state.split(',').map(s => s.trim())
-      : [getStateForDistrict(resolvedDistricts[0], DEFAULT_STATE)];
+        ? userRow.state.split(',').map(s => s.trim())
+        : [getStateForDistrict(resolvedDistricts[0], DEFAULT_STATE)];
 
     const resolvedRegions = Array.isArray(userRow.regions)
       ? userRow.regions
       : userRow.city
-      ? userRow.city.split(',').map((s) => s.trim())
-      : [];
+        ? userRow.city.split(',').map((s) => s.trim())
+        : [];
 
     const rawMods = userRow.moduleAccess || userRow.module_access;
     const normalizedModuleAccess = {};
@@ -742,6 +763,7 @@ export default function Users() {
           );
         }
 
+        const canModifyRow = isSuperAdminUser || canStaffEditOrDeleteRow('users', row, user);
         return (
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', whiteSpace: 'nowrap' }}>
             <button
@@ -752,7 +774,7 @@ export default function Users() {
             >
               <HiOutlineEye />
             </button>
-            {isSuperAdminUser && (
+            {canModifyRow && (
               <>
                 <button
                   className="btn btn-outline btn-sm btn-icon"
@@ -762,26 +784,30 @@ export default function Users() {
                 >
                   <HiOutlinePencil />
                 </button>
-                <button
-                  className="btn btn-outline btn-sm btn-icon"
-                  title={`Impersonate ${row.name}`}
-                  style={{
-                    color: '#6D28D9',
-                    borderColor: '#C4B5FD',
-                    background: '#F5F3FF',
-                  }}
-                  onClick={() => handleImpersonateAccount(row)}
-                >
-                  <HiOutlineLogin />
-                </button>
-                <button
-                  className="btn btn-outline btn-sm btn-icon"
-                  title={row.status === 'active' ? 'Suspend Account' : 'Reactivate Account'}
-                  style={{ color: row.status === 'active' ? 'var(--danger)' : '#10B981' }}
-                  onClick={() => handleToggleSuspend(row)}
-                >
-                  {row.status === 'active' ? <HiOutlineBan /> : <HiOutlineCheckCircle />}
-                </button>
+                {isSuperAdminUser && (
+                  <>
+                    <button
+                      className="btn btn-outline btn-sm btn-icon"
+                      title={`Impersonate ${row.name}`}
+                      style={{
+                        color: '#6D28D9',
+                        borderColor: '#C4B5FD',
+                        background: '#F5F3FF',
+                      }}
+                      onClick={() => handleImpersonateAccount(row)}
+                    >
+                      <HiOutlineLogin />
+                    </button>
+                    <button
+                      className="btn btn-outline btn-sm btn-icon"
+                      title={row.status === 'active' ? 'Suspend Account' : 'Reactivate Account'}
+                      style={{ color: row.status === 'active' ? 'var(--danger)' : '#10B981' }}
+                      onClick={() => handleToggleSuspend(row)}
+                    >
+                      {row.status === 'active' ? <HiOutlineBan /> : <HiOutlineCheckCircle />}
+                    </button>
+                  </>
+                )}
                 <button
                   className="btn btn-outline btn-sm btn-icon"
                   title={`Delete ${row.name}`}
@@ -837,335 +863,335 @@ export default function Users() {
       </AnimatePresence>
 
       {!isAddModalOpen && !isEditModalOpen && (
-      <>
-      <PageHeader
-        title="Role & Access Control"
-        subtitle="Manage 2-Role System (Admin & Staff) and set visibility permissions for Staff members"
-      >
-        {canCreateAccount && (
-          <button
-            className="btn btn-primary"
-            onClick={() => {
-              const presetType =
-                activeStaffType !== 'all' && activeStaffType !== 'UNASSIGNED'
-                  ? activeStaffType
-                  : 'FIELD_CEO';
-              const presetMeta = STAFF_TYPES.find((t) => t.value === presetType);
-              setFormData((prev) => ({
-                ...prev,
-                staff_type: presetType,
-                role: presetMeta?.defaultRole || 'FIELD_STAFF',
-              }));
-              setIsAddModalOpen(true);
-            }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 18px',
-              fontWeight: 700,
-              borderRadius: 10,
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-              boxShadow: '0 4px 14px rgba(108, 99, 255, 0.35)',
-            }}
+        <>
+          <PageHeader
+            title="Role & Access Control"
+            subtitle="Manage 2-Role System (Admin & Staff) and set visibility permissions for Staff members"
           >
-            <HiOutlineUserAdd size={18} />
-            {activeStaffType !== 'all' && activeStaffType !== 'UNASSIGNED'
-              ? `+ Create ${getStaffTypeLabel(activeStaffType)}`
-              : '+ Create New Account'}
-          </button>
-        )}
-      </PageHeader>
-
-      {/* Staff Classification Sections (Single-Screen 5x2 Grid) */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))',
-          gap: 10,
-          marginBottom: 18,
-        }}
-      >
-        {[
-          { value: 'all', label: 'All Sections', count: allUsersCache.length || data.length, accent: '#2563EB' },
-          ...STAFF_TYPES.map((t, idx) => ({
-            value: t.value,
-            label: t.label,
-            count: allUsersCache.filter((u) => u.staff_type === t.value).length,
-            accent: ['#4F46E5', '#0284C7', '#7C3AED', '#059669', '#D97706', '#DB2777', '#0D9488', '#6366F1', '#EA580C'][idx % 9],
-          })),
-        ].map((sec) => {
-          const isSel = activeStaffType === sec.value;
-          return (
-            <button
-              key={sec.value}
-              type="button"
-              onClick={() => setActiveStaffType(sec.value)}
-              style={{
-                padding: '11px 14px',
-                borderRadius: 12,
-                cursor: 'pointer',
-                border: isSel ? '1.5px solid transparent' : '1px solid #E2E8F0',
-                background: isSel
-                  ? `linear-gradient(135deg, ${sec.accent} 0%, #1E40AF 100%)`
-                  : '#FFFFFF',
-                color: isSel ? '#FFFFFF' : '#1E293B',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                boxShadow: isSel
-                  ? '0 6px 16px rgba(37, 99, 235, 0.24)'
-                  : '0 1px 3px rgba(15, 23, 42, 0.04)',
-                transition: 'all 0.16s ease',
-                textAlign: 'left',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: '50%',
-                    background: isSel ? '#FFFFFF' : sec.accent,
-                    flexShrink: 0,
-                  }}
-                />
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 700,
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
-                  {sec.label}
-                </span>
-              </div>
-              <span
+            {canCreateAccount && (
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  const presetType =
+                    activeStaffType !== 'all' && activeStaffType !== 'UNASSIGNED'
+                      ? activeStaffType
+                      : 'FIELD_CEO';
+                  const presetMeta = STAFF_TYPES.find((t) => t.value === presetType);
+                  setFormData((prev) => ({
+                    ...prev,
+                    staff_type: presetType,
+                    role: presetMeta?.defaultRole || 'FIELD_STAFF',
+                  }));
+                  setIsAddModalOpen(true);
+                }}
                 style={{
-                  fontSize: 13,
-                  fontWeight: 800,
-                  padding: '2px 9px',
-                  borderRadius: 999,
-                  background: isSel
-                    ? 'rgba(255, 255, 255, 0.22)'
-                    : sec.count > 0
-                    ? '#EEF2FF'
-                    : '#F1F5F9',
-                  color: isSel
-                    ? '#FFFFFF'
-                    : sec.count > 0
-                    ? sec.accent
-                    : '#64748B',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '10px 18px',
+                  fontWeight: 700,
+                  borderRadius: 10,
+                  whiteSpace: 'nowrap',
                   flexShrink: 0,
+                  boxShadow: '0 4px 14px rgba(108, 99, 255, 0.35)',
                 }}
               >
-                {sec.count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* TAB: Staff Permissions Settings */}
-      {activeTab === 'permissions' ? (
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-          <div
-            style={{
-              background: 'linear-gradient(135deg, #1E1B4B 0%, #312E81 100%)',
-              borderRadius: 16,
-              padding: '24px 28px',
-              color: 'white',
-              marginBottom: 24,
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 16,
-            }}
-          >
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                <HiOutlineLockClosed style={{ color: '#A5B4FC' }} size={20} />
-                <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: '#A5B4FC' }}>
-                  Admin Access Decision Panel
-                </span>
-              </div>
-              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>
-                Configure What Parts Staff Should See or Not See
-              </h2>
-              <p style={{ margin: '6px 0 0 0', opacity: 0.85, fontSize: 13 }}>
-                Toggle ON to grant Staff access to a module, or toggle OFF to hide it completely from their sidebar and access.
-              </p>
-            </div>
-
-            {isUserAdmin && (
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  onClick={() => applyPermissionPreset('all')}
-                  style={{
-                    background: 'rgba(255,255,255,0.15)',
-                    color: 'white',
-                    border: '1px solid rgba(255,255,255,0.3)',
-                    padding: '8px 14px',
-                    borderRadius: 8,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Enable All
-                </button>
-                <button
-                  onClick={() => applyPermissionPreset('standard')}
-                  style={{
-                    background: 'rgba(255,255,255,0.15)',
-                    color: 'white',
-                    border: '1px solid rgba(255,255,255,0.3)',
-                    padding: '8px 14px',
-                    borderRadius: 8,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Standard Preset
-                </button>
-                <button
-                  onClick={() => applyPermissionPreset('minimal')}
-                  style={{
-                    background: 'rgba(255,255,255,0.15)',
-                    color: 'white',
-                    border: '1px solid rgba(255,255,255,0.3)',
-                    padding: '8px 14px',
-                    borderRadius: 8,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Minimal Access
-                </button>
-              </div>
+                <HiOutlineUserAdd size={18} />
+                {activeStaffType !== 'all' && activeStaffType !== 'UNASSIGNED'
+                  ? `+ Create ${getStaffTypeLabel(activeStaffType)}`
+                  : '+ Create New Account'}
+              </button>
             )}
-          </div>
+          </PageHeader>
 
+          {/* Staff Classification Sections (Single-Screen 5x2 Grid) */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-              gap: 16,
-              marginBottom: 30,
+              gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))',
+              gap: 10,
+              marginBottom: 18,
             }}
           >
-            {MODULE_NAMES.map((mod) => {
-              const isEnabled = !!staffPermissions[mod.key];
-
+            {[
+              { value: 'all', label: 'All Sections', count: allUsersCache.length || data.length, accent: '#2563EB' },
+              ...STAFF_TYPES.map((t, idx) => ({
+                value: t.value,
+                label: t.label,
+                count: allUsersCache.filter((u) => u.staff_type === t.value).length,
+                accent: ['#4F46E5', '#0284C7', '#7C3AED', '#059669', '#D97706', '#DB2777', '#0D9488', '#6366F1', '#EA580C'][idx % 9],
+              })),
+            ].map((sec) => {
+              const isSel = activeStaffType === sec.value;
               return (
-                <div
-                  key={mod.key}
-                  className="card"
+                <button
+                  key={sec.value}
+                  type="button"
+                  onClick={() => setActiveStaffType(sec.value)}
                   style={{
-                    padding: 20,
-                    border: isEnabled ? '1px solid #C7D2FE' : '1px solid #E2E8F0',
-                    background: isEnabled ? '#F5F3FF' : '#FAFAFA',
-                    transition: 'all 0.2s ease',
+                    padding: '11px 14px',
+                    borderRadius: 12,
+                    cursor: 'pointer',
+                    border: isSel ? '1.5px solid transparent' : '1px solid #E2E8F0',
+                    background: isSel
+                      ? `linear-gradient(135deg, ${sec.accent} 0%, #1E40AF 100%)`
+                      : '#FFFFFF',
+                    color: isSel ? '#FFFFFF' : '#1E293B',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    boxShadow: isSel
+                      ? '0 6px 16px rgba(37, 99, 235, 0.24)'
+                      : '0 1px 3px rgba(15, 23, 42, 0.04)',
+                    transition: 'all 0.16s ease',
+                    textAlign: 'left',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                    <div>
-                      <h4 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#1E1B4B' }}>
-                        {mod.label}
-                      </h4>
-                      <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>{mod.path}</div>
-                    </div>
-
-                    {/* Toggle Switch */}
-                    <button
-                      type="button"
-                      onClick={() => handleToggleStaffPermission(mod.key)}
-                      style={{
-                        background: isEnabled ? '#10B981' : '#CBD5E1',
-                        border: 'none',
-                        width: 52,
-                        height: 28,
-                        borderRadius: 20,
-                        position: 'relative',
-                        cursor: isUserAdmin ? 'pointer' : 'not-allowed',
-                        transition: 'all 0.25s ease',
-                        padding: 2,
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: 24,
-                          height: 24,
-                          borderRadius: '50%',
-                          background: 'white',
-                          position: 'absolute',
-                          top: 2,
-                          left: isEnabled ? 26 : 2,
-                          transition: 'all 0.25s ease',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
-                        }}
-                      >
-                        {isEnabled ? <HiOutlineCheck size={14} style={{ color: '#10B981' }} /> : <HiOutlineX size={14} style={{ color: '#94A3B8' }} />}
-                      </div>
-                    </button>
-                  </div>
-
-                  <p style={{ fontSize: 13, color: '#475569', margin: '0 0 14px 0', minHeight: 38 }}>
-                    {mod.description}
-                  </p>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid rgba(0,0,0,0.06)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                     <span
                       style={{
-                        fontSize: 11,
+                        width: 8,
+                        height: 8,
+                        borderRadius: '50%',
+                        background: isSel ? '#FFFFFF' : sec.accent,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span
+                      style={{
+                        fontSize: 13,
                         fontWeight: 700,
-                        color: isEnabled ? '#047857' : '#B91C1C',
-                        background: isEnabled ? '#D1FAE5' : '#FEE2E2',
-                        padding: '2px 8px',
-                        borderRadius: 6,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
                       }}
                     >
-                      {isEnabled ? 'VISIBLE TO STAFF' : 'HIDDEN FROM STAFF'}
-                    </span>
-                    <span style={{ fontSize: 11, color: '#64748B' }}>
-                      {isEnabled ? 'Staff can access' : 'Admin only'}
+                      {sec.label}
                     </span>
                   </div>
-                </div>
+                  <span
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 800,
+                      padding: '2px 9px',
+                      borderRadius: 999,
+                      background: isSel
+                        ? 'rgba(255, 255, 255, 0.22)'
+                        : sec.count > 0
+                          ? '#EEF2FF'
+                          : '#F1F5F9',
+                      color: isSel
+                        ? '#FFFFFF'
+                        : sec.count > 0
+                          ? sec.accent
+                          : '#64748B',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {sec.count}
+                  </span>
+                </button>
               );
             })}
           </div>
-        </motion.div>
-      ) : (
-        /* TAB: Accounts Table */
-        <div className="card">
-          <div className="card-body" style={{ padding: 0 }}>
-            {loadingUsers && (
-              <div style={{ padding: '16px 24px', fontSize: 13, color: '#6C63FF', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #F3F4F6' }}>
-                <span>🔄 Loading accounts from database...</span>
+
+          {/* TAB: Staff Permissions Settings */}
+          {activeTab === 'permissions' ? (
+            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+              <div
+                style={{
+                  background: 'linear-gradient(135deg, #1E1B4B 0%, #312E81 100%)',
+                  borderRadius: 16,
+                  padding: '24px 28px',
+                  color: 'white',
+                  marginBottom: 24,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 16,
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                    <HiOutlineLockClosed style={{ color: '#A5B4FC' }} size={20} />
+                    <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: '#A5B4FC' }}>
+                      Admin Access Decision Panel
+                    </span>
+                  </div>
+                  <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>
+                    Configure What Parts Staff Should See or Not See
+                  </h2>
+                  <p style={{ margin: '6px 0 0 0', opacity: 0.85, fontSize: 13 }}>
+                    Toggle ON to grant Staff access to a module, or toggle OFF to hide it completely from their sidebar and access.
+                  </p>
+                </div>
+
+                {isUserAdmin && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      onClick={() => applyPermissionPreset('all')}
+                      style={{
+                        background: 'rgba(255,255,255,0.15)',
+                        color: 'white',
+                        border: '1px solid rgba(255,255,255,0.3)',
+                        padding: '8px 14px',
+                        borderRadius: 8,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Enable All
+                    </button>
+                    <button
+                      onClick={() => applyPermissionPreset('standard')}
+                      style={{
+                        background: 'rgba(255,255,255,0.15)',
+                        color: 'white',
+                        border: '1px solid rgba(255,255,255,0.3)',
+                        padding: '8px 14px',
+                        borderRadius: 8,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Standard Preset
+                    </button>
+                    <button
+                      onClick={() => applyPermissionPreset('minimal')}
+                      style={{
+                        background: 'rgba(255,255,255,0.15)',
+                        color: 'white',
+                        border: '1px solid rgba(255,255,255,0.3)',
+                        padding: '8px 14px',
+                        borderRadius: 8,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Minimal Access
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-            <DataTable
-              key={activeTab}
-              columns={columns}
-              data={sortedData}
-              loading={loadingUsers}
-              searchPlaceholder="Search accounts by name, email, city or role..."
-            />
-          </div>
-        </div>
-      )}
-      </>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+                  gap: 16,
+                  marginBottom: 30,
+                }}
+              >
+                {MODULE_NAMES.map((mod) => {
+                  const isEnabled = !!staffPermissions[mod.key];
+
+                  return (
+                    <div
+                      key={mod.key}
+                      className="card"
+                      style={{
+                        padding: 20,
+                        border: isEnabled ? '1px solid #C7D2FE' : '1px solid #E2E8F0',
+                        background: isEnabled ? '#F5F3FF' : '#FAFAFA',
+                        transition: 'all 0.2s ease',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+                        <div>
+                          <h4 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#1E1B4B' }}>
+                            {mod.label}
+                          </h4>
+                          <div style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>{mod.path}</div>
+                        </div>
+
+                        {/* Toggle Switch */}
+                        <button
+                          type="button"
+                          onClick={() => handleToggleStaffPermission(mod.key)}
+                          style={{
+                            background: isEnabled ? '#10B981' : '#CBD5E1',
+                            border: 'none',
+                            width: 52,
+                            height: 28,
+                            borderRadius: 20,
+                            position: 'relative',
+                            cursor: isUserAdmin ? 'pointer' : 'not-allowed',
+                            transition: 'all 0.25s ease',
+                            padding: 2,
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: 24,
+                              height: 24,
+                              borderRadius: '50%',
+                              background: 'white',
+                              position: 'absolute',
+                              top: 2,
+                              left: isEnabled ? 26 : 2,
+                              transition: 'all 0.25s ease',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
+                            }}
+                          >
+                            {isEnabled ? <HiOutlineCheck size={14} style={{ color: '#10B981' }} /> : <HiOutlineX size={14} style={{ color: '#94A3B8' }} />}
+                          </div>
+                        </button>
+                      </div>
+
+                      <p style={{ fontSize: 13, color: '#475569', margin: '0 0 14px 0', minHeight: 38 }}>
+                        {mod.description}
+                      </p>
+
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid rgba(0,0,0,0.06)' }}>
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: isEnabled ? '#047857' : '#B91C1C',
+                            background: isEnabled ? '#D1FAE5' : '#FEE2E2',
+                            padding: '2px 8px',
+                            borderRadius: 6,
+                          }}
+                        >
+                          {isEnabled ? 'VISIBLE TO STAFF' : 'HIDDEN FROM STAFF'}
+                        </span>
+                        <span style={{ fontSize: 11, color: '#64748B' }}>
+                          {isEnabled ? 'Staff can access' : 'Admin only'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          ) : (
+            /* TAB: Accounts Table */
+            <div className="card">
+              <div className="card-body" style={{ padding: 0 }}>
+                {loadingUsers && (
+                  <div style={{ padding: '16px 24px', fontSize: 13, color: '#6C63FF', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #F3F4F6' }}>
+                    <span>🔄 Loading accounts from database...</span>
+                  </div>
+                )}
+                <DataTable
+                  key={activeTab}
+                  columns={columns}
+                  data={sortedData}
+                  loading={loadingUsers}
+                  searchPlaceholder="Search accounts by name, email, city or role..."
+                />
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {/* Full-Screen Main-Area View: Create New Staff Account (keeps left Admin sidebar visible) */}
@@ -1232,345 +1258,345 @@ export default function Users() {
           {/* Form Body */}
           <form onSubmit={handleAddAccountSubmit} style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 18 }}>
 
-                {modalError && (
-                  <div
-                    style={{
-                      background: '#FEF2F2',
-                      border: '1px solid #FCA5A5',
-                      color: '#991B1B',
-                      padding: '12px 16px',
-                      borderRadius: 10,
-                      fontSize: 13,
-                      fontWeight: 500,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                    }}
-                  >
-                    <span>⚠️ {modalError}</span>
-                    <button
-                      type="button"
-                      onClick={() => setModalError('')}
-                      style={{ background: 'none', border: 'none', color: '#991B1B', cursor: 'pointer', fontSize: 14 }}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                )}
+            {modalError && (
+              <div
+                style={{
+                  background: '#FEF2F2',
+                  border: '1px solid #FCA5A5',
+                  color: '#991B1B',
+                  padding: '12px 16px',
+                  borderRadius: 10,
+                  fontSize: 13,
+                  fontWeight: 500,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                <span>⚠️ {modalError}</span>
+                <button
+                  type="button"
+                  onClick={() => setModalError('')}
+                  style={{ background: 'none', border: 'none', color: '#991B1B', cursor: 'pointer', fontSize: 14 }}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
 
-                {/* Full Name */}
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label className="form-label" style={{ fontWeight: 600 }}>Full Name *</label>
-                  <input
-                    type="text" name="name" required
-                    placeholder="e.g. Rahul Sharma"
-                    value={formData.name}
-                    onChange={handleInputChange}
-                    className="form-input"
-                  />
-                </div>
+            {/* Full Name */}
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label" style={{ fontWeight: 600 }}>Full Name *</label>
+              <input
+                type="text" name="name" required
+                placeholder="e.g. Rahul Sharma"
+                value={formData.name}
+                onChange={handleInputChange}
+                className="form-input"
+              />
+            </div>
 
-                {/* Email + Phone */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 600 }}>Email Address *</label>
-                    <input
-                      type="email" name="email" required
-                      placeholder="staff@aurumfx.com"
-                      value={formData.email}
-                      onChange={handleInputChange}
-                      className="form-input"
-                    />
-                  </div>
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 600 }}>Phone Number</label>
-                    <input
-                      type="tel" name="phone"
-                      placeholder="+91 98471 23456"
-                      value={formData.phone}
-                      onChange={handleInputChange}
-                      className="form-input"
-                    />
-                  </div>
-                </div>
+            {/* Email + Phone */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label" style={{ fontWeight: 600 }}>Email Address *</label>
+                <input
+                  type="email" name="email" required
+                  placeholder="staff@aurumfx.com"
+                  value={formData.email}
+                  onChange={handleInputChange}
+                  className="form-input"
+                />
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label" style={{ fontWeight: 600 }}>Phone Number</label>
+                <input
+                  type="tel" name="phone"
+                  placeholder="+91 98471 23456"
+                  value={formData.phone}
+                  onChange={handleInputChange}
+                  className="form-input"
+                />
+              </div>
+            </div>
 
-                {/* Access Role (includes all Staff Classifications in exact order) */}
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label className="form-label" style={{ fontWeight: 600 }}>Access Role *</label>
-                  <select
-                    className="form-input"
-                    value={formData.staff_type || (formData.role === 'MERCHANT' ? 'MERCHANT' : formData.role === 'ADMIN' ? 'ADMINISTRATOR' : '')}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === 'MERCHANT') {
-                        setFormData((prev) => ({ ...prev, role: 'MERCHANT', staff_type: null }));
-                      } else if (!val) {
-                        setFormData((prev) => ({ ...prev, role: 'FIELD_STAFF', staff_type: null }));
-                      } else {
-                        const meta = STAFF_TYPES.find((t) => t.value === val);
-                        setFormData((prev) => ({
-                          ...prev,
-                          staff_type: val,
-                          role: meta?.defaultRole || 'FIELD_STAFF',
-                        }));
-                      }
-                    }}
-                  >
-                    {STAFF_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                    <option value="">Unassigned (Field Staff)</option>
-                    <option value="MERCHANT">Merchant</option>
-                  </select>
-                </div>
-
-                {/* Optional Personal & Aadhaar KYC Details */}
-                <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B' }}>
-                    Personal &amp; Aadhaar KYC Details <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(Optional)</span>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                    <div className="form-group" style={{ margin: 0 }}>
-                      <label className="form-label" style={{ fontWeight: 600 }}>Alternative Number</label>
-                      <input
-                        type="tel"
-                        placeholder="+91 98471 00000"
-                        value={formData.house_phone}
-                        onChange={(e) => setFormData((prev) => ({ ...prev, house_phone: e.target.value }))}
-                        className="form-input"
-                      />
-                    </div>
-                    <div className="form-group" style={{ margin: 0 }}>
-                      <label className="form-label" style={{ fontWeight: 600 }}>Place</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Payyanur"
-                        value={formData.place}
-                        onChange={(e) => setFormData((prev) => ({ ...prev, place: e.target.value }))}
-                        className="form-input"
-                      />
-                    </div>
-                  </div>
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 600 }}>Address</label>
-                    <textarea
-                      rows={2}
-                      placeholder="House name, street, post office, pin code..."
-                      value={formData.address}
-                      onChange={(e) => setFormData((prev) => ({ ...prev, address: e.target.value }))}
-                      className="form-input"
-                      style={{ resize: 'vertical' }}
-                    />
-                  </div>
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Number</label>
-                    <input
-                      type="text"
-                      placeholder="1234 5678 9012"
-                      value={formData.aadhar_number}
-                      onChange={(e) => setFormData((prev) => ({ ...prev, aadhar_number: e.target.value }))}
-                      className="form-input"
-                    />
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                    <div className="form-group" style={{ margin: 0 }}>
-                      <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Front Photo</label>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => handleAadhaarUpload(e.target.files?.[0], 'aadhar_front_url', false)}
-                        className="form-input"
-                        style={{ padding: 6 }}
-                      />
-                      {uploadingAadhaar.create_aadhar_front_url && <span style={{ fontSize: 11, color: '#4F46E5' }}>Uploading...</span>}
-                      {formData.aadhar_front_url && (
-                        <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <img src={formData.aadhar_front_url} alt="Aadhaar Front" style={{ width: 64, height: 42, objectFit: 'cover', borderRadius: 6, border: '1px solid #CBD5E1' }} />
-                          <button type="button" onClick={() => setFormData((p) => ({ ...p, aadhar_front_url: '' }))} style={{ fontSize: 11, color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Remove</button>
-                        </div>
-                      )}
-                    </div>
-                    <div className="form-group" style={{ margin: 0 }}>
-                      <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Back Photo</label>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => handleAadhaarUpload(e.target.files?.[0], 'aadhar_back_url', false)}
-                        className="form-input"
-                        style={{ padding: 6 }}
-                      />
-                      {uploadingAadhaar.create_aadhar_back_url && <span style={{ fontSize: 11, color: '#4F46E5' }}>Uploading...</span>}
-                      {formData.aadhar_back_url && (
-                        <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <img src={formData.aadhar_back_url} alt="Aadhaar Back" style={{ width: 64, height: 42, objectFit: 'cover', borderRadius: 6, border: '1px solid #CBD5E1' }} />
-                          <button type="button" onClick={() => setFormData((p) => ({ ...p, aadhar_back_url: '' }))} style={{ fontSize: 11, color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Remove</button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Searchable Multi-Select Location Picker (States, Districts, Cities) */}
-                <MultiSelectLocationPicker
-                  selectedStates={formData.states || []}
-                  selectedDistricts={formData.districts || []}
-                  selectedCities={formData.regions || []}
-                  onChange={({ states, districts, cities }) => {
+            {/* Access Role (includes all Staff Classifications in exact order) */}
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label" style={{ fontWeight: 600 }}>Access Role *</label>
+              <select
+                className="form-input"
+                value={formData.staff_type || (formData.role === 'MERCHANT' ? 'MERCHANT' : formData.role === 'ADMIN' ? 'ADMINISTRATOR' : '')}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === 'MERCHANT') {
+                    setFormData((prev) => ({ ...prev, role: 'MERCHANT', staff_type: null }));
+                  } else if (!val) {
+                    setFormData((prev) => ({ ...prev, role: 'FIELD_STAFF', staff_type: null }));
+                  } else {
+                    const meta = STAFF_TYPES.find((t) => t.value === val);
                     setFormData((prev) => ({
                       ...prev,
-                      states,
-                      districts,
-                      regions: cities,
+                      staff_type: val,
+                      role: meta?.defaultRole || 'FIELD_STAFF',
                     }));
-                  }}
-                />
+                  }
+                }}
+              >
+                {STAFF_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+                <option value="">Unassigned (Field Staff)</option>
+                <option value="MERCHANT">Merchant</option>
+              </select>
+            </div>
 
-                {/* Module Visibility for this staff (Super Admin only) */}
-                {isSuperAdminUser && (
-                <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0' }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <HiOutlineCog style={{ color: '#6C63FF' }} /> Module Visibility for This Account
-                      <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(overrides global settings for this user)</span>
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const allTrue = {};
-                          MODULE_NAMES.forEach((m) => { allTrue[m.key] = true; });
-                          setFormData((p) => ({ ...p, moduleAccess: allTrue }));
-                        }}
-                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #C7D2FE', background: '#EEF2FF', color: '#4338CA', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
-                      >
-                        ✓ Tick All
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const allFalse = {};
-                          MODULE_NAMES.forEach((m) => { allFalse[m.key] = false; });
-                          setFormData((p) => ({ ...p, moduleAccess: allFalse }));
-                        }}
-                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#64748B', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
-                      >
-                        Clear All
-                      </button>
-                    </div>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                    {MODULE_NAMES.map((mod) => {
-                      // Use per-user override if set, else fall back to global staffPermissions
-                      const globalVal = !!staffPermissions[mod.key];
-                      const overrideVal = formData.moduleAccess.hasOwnProperty(mod.key)
-                        ? formData.moduleAccess[mod.key]
-                        : globalVal;
-                      return (
-                        <label
-                          key={mod.key}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            padding: '7px 10px',
-                            borderRadius: 8,
-                            border: overrideVal ? '1.5px solid #C7D2FE' : '1.5px solid #E2E8F0',
-                            background: overrideVal ? '#EDE9FE' : 'white',
-                            cursor: 'pointer',
-                            fontSize: 12,
-                            fontWeight: 600,
-                            color: overrideVal ? '#4338CA' : '#64748B',
-                            userSelect: 'none',
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={overrideVal}
-                            onChange={() => setFormData(p => ({
-                              ...p,
-                              moduleAccess: { ...p.moduleAccess, [mod.key]: !overrideVal },
-                            }))}
-                            style={{ accentColor: '#6C63FF', width: 14, height: 14 }}
-                          />
-                          {mod.label}
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-                )}
-
-                {/* Password */}
+            {/* Optional Personal & Aadhaar KYC Details */}
+            <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B' }}>
+                Personal &amp; Aadhaar KYC Details <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(Optional)</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div className="form-group" style={{ margin: 0 }}>
-                  <label className="form-label" style={{ fontWeight: 600 }}>Password *</label>
+                  <label className="form-label" style={{ fontWeight: 600 }}>Alternative Number</label>
                   <input
-                    type="password" name="password" required
-                    placeholder="••••••••••••"
-                    value={formData.password}
-                    onChange={handleInputChange}
+                    type="tel"
+                    placeholder="+91 98471 00000"
+                    value={formData.house_phone}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, house_phone: e.target.value }))}
                     className="form-input"
                   />
                 </div>
-
-                {/* Send credentials by email toggle */}
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12,
-                    padding: '12px 14px',
-                    borderRadius: 10,
-                    border: formData.sendEmail ? '1.5px solid #A7F3D0' : '1.5px solid #E2E8F0',
-                    background: formData.sendEmail ? '#F0FDF4' : '#FAFAFA',
-                    cursor: 'pointer',
-                    userSelect: 'none',
-                  }}
-                >
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ fontWeight: 600 }}>Place</label>
                   <input
-                    type="checkbox"
-                    checked={formData.sendEmail}
-                    onChange={() => setFormData(p => ({ ...p, sendEmail: !p.sendEmail }))}
-                    style={{ accentColor: '#10B981', width: 16, height: 16 }}
+                    type="text"
+                    placeholder="e.g. Payyanur"
+                    value={formData.place}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, place: e.target.value }))}
+                    className="form-input"
                   />
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: formData.sendEmail ? '#065F46' : '#374151' }}>
-                      ✉️ Send Login Credentials via Email
-                    </div>
-                    <div style={{ fontSize: 11, color: '#6B7280' }}>
-                      {formData.role === 'Admin' ? 'Admin' : 'Staff'} will receive their email, password & user code at {formData.email || 'their email address'}
-                    </div>
-                  </div>
-                </label>
-
-                {/* Footer Buttons */}
-                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 8, borderTop: '1px solid #F3F4F6' }}>
-                  <button
-                    type="button"
-                    onClick={() => setIsAddModalOpen(false)}
-                    style={{ padding: '10px 18px', borderRadius: 10, border: '1px solid #E5E7EB', background: 'white', fontWeight: 600, color: '#4B5563', cursor: 'pointer' }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    style={{
-                      padding: '10px 24px', borderRadius: 10, border: 'none',
-                      background: 'linear-gradient(135deg, #6C63FF 0%, #5A52D5 100%)',
-                      color: 'white', fontWeight: 700,
-                      cursor: isSubmitting ? 'not-allowed' : 'pointer',
-                      boxShadow: '0 4px 14px rgba(108, 99, 255, 0.4)',
-                      display: 'flex', alignItems: 'center', gap: 8,
-                    }}
-                  >
-                    {isSubmitting ? <CircularSpinner size={16} color="#FFFFFF" /> : <HiOutlineUserAdd size={16} />}
-                    {isSubmitting ? `Creating ${formData.role === 'Admin' ? 'Admin' : 'Staff'}...` : `Create ${formData.role === 'Admin' ? 'Admin' : 'Staff'} Account`}
-                  </button>
                 </div>
-              </form>
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label" style={{ fontWeight: 600 }}>Address</label>
+                <textarea
+                  rows={2}
+                  placeholder="House name, street, post office, pin code..."
+                  value={formData.address}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, address: e.target.value }))}
+                  className="form-input"
+                  style={{ resize: 'vertical' }}
+                />
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Number</label>
+                <input
+                  type="text"
+                  placeholder="1234 5678 9012"
+                  value={formData.aadhar_number}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, aadhar_number: e.target.value }))}
+                  className="form-input"
+                />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Front Photo</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleAadhaarUpload(e.target.files?.[0], 'aadhar_front_url', false)}
+                    className="form-input"
+                    style={{ padding: 6 }}
+                  />
+                  {uploadingAadhaar.create_aadhar_front_url && <span style={{ fontSize: 11, color: '#4F46E5' }}>Uploading...</span>}
+                  {formData.aadhar_front_url && (
+                    <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <img src={formData.aadhar_front_url} alt="Aadhaar Front" style={{ width: 64, height: 42, objectFit: 'cover', borderRadius: 6, border: '1px solid #CBD5E1' }} />
+                      <button type="button" onClick={() => setFormData((p) => ({ ...p, aadhar_front_url: '' }))} style={{ fontSize: 11, color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Remove</button>
+                    </div>
+                  )}
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Back Photo</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleAadhaarUpload(e.target.files?.[0], 'aadhar_back_url', false)}
+                    className="form-input"
+                    style={{ padding: 6 }}
+                  />
+                  {uploadingAadhaar.create_aadhar_back_url && <span style={{ fontSize: 11, color: '#4F46E5' }}>Uploading...</span>}
+                  {formData.aadhar_back_url && (
+                    <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <img src={formData.aadhar_back_url} alt="Aadhaar Back" style={{ width: 64, height: 42, objectFit: 'cover', borderRadius: 6, border: '1px solid #CBD5E1' }} />
+                      <button type="button" onClick={() => setFormData((p) => ({ ...p, aadhar_back_url: '' }))} style={{ fontSize: 11, color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Remove</button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Searchable Multi-Select Location Picker (States, Districts, Cities) */}
+            <MultiSelectLocationPicker
+              selectedStates={formData.states || []}
+              selectedDistricts={formData.districts || []}
+              selectedCities={formData.regions || []}
+              onChange={({ states, districts, cities }) => {
+                setFormData((prev) => ({
+                  ...prev,
+                  states,
+                  districts,
+                  regions: cities,
+                }));
+              }}
+            />
+
+            {/* Module Visibility for this staff (Super Admin only) */}
+            {isSuperAdminUser && (
+              <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0' }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <HiOutlineCog style={{ color: '#6C63FF' }} /> Module Visibility for This Account
+                    <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(overrides global settings for this user)</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allTrue = {};
+                        MODULE_NAMES.forEach((m) => { allTrue[m.key] = true; });
+                        setFormData((p) => ({ ...p, moduleAccess: allTrue }));
+                      }}
+                      style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #C7D2FE', background: '#EEF2FF', color: '#4338CA', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      ✓ Tick All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allFalse = {};
+                        MODULE_NAMES.forEach((m) => { allFalse[m.key] = false; });
+                        setFormData((p) => ({ ...p, moduleAccess: allFalse }));
+                      }}
+                      style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#64748B', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      Clear All
+                    </button>
+                  </div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  {MODULE_NAMES.map((mod) => {
+                    // Use per-user override if set, else fall back to global staffPermissions
+                    const globalVal = !!staffPermissions[mod.key];
+                    const overrideVal = formData.moduleAccess.hasOwnProperty(mod.key)
+                      ? formData.moduleAccess[mod.key]
+                      : globalVal;
+                    return (
+                      <label
+                        key={mod.key}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          padding: '7px 10px',
+                          borderRadius: 8,
+                          border: overrideVal ? '1.5px solid #C7D2FE' : '1.5px solid #E2E8F0',
+                          background: overrideVal ? '#EDE9FE' : 'white',
+                          cursor: 'pointer',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: overrideVal ? '#4338CA' : '#64748B',
+                          userSelect: 'none',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={overrideVal}
+                          onChange={() => setFormData(p => ({
+                            ...p,
+                            moduleAccess: { ...p.moduleAccess, [mod.key]: !overrideVal },
+                          }))}
+                          style={{ accentColor: '#6C63FF', width: 14, height: 14 }}
+                        />
+                        {mod.label}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Password */}
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label" style={{ fontWeight: 600 }}>Password *</label>
+              <input
+                type="password" name="password" required
+                placeholder="••••••••••••"
+                value={formData.password}
+                onChange={handleInputChange}
+                className="form-input"
+              />
+            </div>
+
+            {/* Send credentials by email toggle */}
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                padding: '12px 14px',
+                borderRadius: 10,
+                border: formData.sendEmail ? '1.5px solid #A7F3D0' : '1.5px solid #E2E8F0',
+                background: formData.sendEmail ? '#F0FDF4' : '#FAFAFA',
+                cursor: 'pointer',
+                userSelect: 'none',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={formData.sendEmail}
+                onChange={() => setFormData(p => ({ ...p, sendEmail: !p.sendEmail }))}
+                style={{ accentColor: '#10B981', width: 16, height: 16 }}
+              />
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: formData.sendEmail ? '#065F46' : '#374151' }}>
+                  ✉️ Send Login Credentials via Email
+                </div>
+                <div style={{ fontSize: 11, color: '#6B7280' }}>
+                  {formData.role === 'Admin' ? 'Admin' : 'Staff'} will receive their email, password & user code at {formData.email || 'their email address'}
+                </div>
+              </div>
+            </label>
+
+            {/* Footer Buttons */}
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 8, borderTop: '1px solid #F3F4F6' }}>
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(false)}
+                style={{ padding: '10px 18px', borderRadius: 10, border: '1px solid #E5E7EB', background: 'white', fontWeight: 600, color: '#4B5563', cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                style={{
+                  padding: '10px 24px', borderRadius: 10, border: 'none',
+                  background: 'linear-gradient(135deg, #6C63FF 0%, #5A52D5 100%)',
+                  color: 'white', fontWeight: 700,
+                  cursor: isSubmitting ? 'not-allowed' : 'pointer',
+                  boxShadow: '0 4px 14px rgba(108, 99, 255, 0.4)',
+                  display: 'flex', alignItems: 'center', gap: 8,
+                }}
+              >
+                {isSubmitting ? <CircularSpinner size={16} color="#FFFFFF" /> : <HiOutlineUserAdd size={16} />}
+                {isSubmitting ? `Creating ${formData.role === 'Admin' ? 'Admin' : 'Staff'}...` : `Create ${formData.role === 'Admin' ? 'Admin' : 'Staff'} Account`}
+              </button>
+            </div>
+          </form>
         </motion.div>
       )}
 
@@ -1634,323 +1660,323 @@ export default function Users() {
           {/* Form Body */}
           <form onSubmit={handleEditSubmit} style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 18 }}>
 
-                {editModalError && (
-                  <div
-                    style={{
-                      background: '#FEF2F2',
-                      border: '1px solid #FCA5A5',
-                      color: '#991B1B',
-                      padding: '12px 16px',
-                      borderRadius: 10,
-                      fontSize: 13,
-                      fontWeight: 500,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                    }}
-                  >
-                    <span>⚠️ {editModalError}</span>
-                    <button
-                      type="button"
-                      onClick={() => setEditModalError('')}
-                      style={{ background: 'none', border: 'none', color: '#991B1B', cursor: 'pointer', fontSize: 14 }}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                )}
+            {editModalError && (
+              <div
+                style={{
+                  background: '#FEF2F2',
+                  border: '1px solid #FCA5A5',
+                  color: '#991B1B',
+                  padding: '12px 16px',
+                  borderRadius: 10,
+                  fontSize: 13,
+                  fontWeight: 500,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                <span>⚠️ {editModalError}</span>
+                <button
+                  type="button"
+                  onClick={() => setEditModalError('')}
+                  style={{ background: 'none', border: 'none', color: '#991B1B', cursor: 'pointer', fontSize: 14 }}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
 
-                {/* Full Name */}
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label className="form-label" style={{ fontWeight: 600 }}>Full Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={editFormData.name}
-                    onChange={(e) => setEditFormData((prev) => ({ ...prev, name: e.target.value }))}
-                    className="form-input"
-                    placeholder="e.g. Rahul Sharma"
-                  />
-                </div>
+            {/* Full Name */}
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label" style={{ fontWeight: 600 }}>Full Name *</label>
+              <input
+                type="text"
+                required
+                value={editFormData.name}
+                onChange={(e) => setEditFormData((prev) => ({ ...prev, name: e.target.value }))}
+                className="form-input"
+                placeholder="e.g. Rahul Sharma"
+              />
+            </div>
 
-                {/* Email + Phone */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 600 }}>Email Address *</label>
-                    <input
-                      type="email"
-                      required
-                      value={editFormData.email}
-                      onChange={(e) => setEditFormData((prev) => ({ ...prev, email: e.target.value }))}
-                      className="form-input"
-                      placeholder="staff@aurumfx.com"
-                    />
-                  </div>
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 600 }}>Phone Number</label>
-                    <input
-                      type="tel"
-                      value={editFormData.phone}
-                      onChange={(e) => setEditFormData((prev) => ({ ...prev, phone: e.target.value }))}
-                      className="form-input"
-                      placeholder="+91 98471 23456"
-                    />
-                  </div>
-                </div>
+            {/* Email + Phone */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label" style={{ fontWeight: 600 }}>Email Address *</label>
+                <input
+                  type="email"
+                  required
+                  value={editFormData.email}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, email: e.target.value }))}
+                  className="form-input"
+                  placeholder="staff@aurumfx.com"
+                />
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label" style={{ fontWeight: 600 }}>Phone Number</label>
+                <input
+                  type="tel"
+                  value={editFormData.phone}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, phone: e.target.value }))}
+                  className="form-input"
+                  placeholder="+91 98471 23456"
+                />
+              </div>
+            </div>
 
-                {/* Access Role (includes all Staff Classifications in exact order) */}
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label className="form-label" style={{ fontWeight: 600 }}>Access Role *</label>
-                  <select
-                    className="form-input"
-                    value={editFormData.staff_type || (editFormData.role === 'MERCHANT' ? 'MERCHANT' : editFormData.role === 'ADMIN' ? 'ADMINISTRATOR' : '')}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === 'MERCHANT') {
-                        setEditFormData((prev) => ({ ...prev, role: 'MERCHANT', staff_type: '' }));
-                      } else if (!val) {
-                        setEditFormData((prev) => ({ ...prev, role: 'FIELD_STAFF', staff_type: '' }));
-                      } else {
-                        const meta = STAFF_TYPES.find((t) => t.value === val);
-                        setEditFormData((prev) => ({
-                          ...prev,
-                          staff_type: val,
-                          role: meta?.defaultRole || 'FIELD_STAFF',
-                        }));
-                      }
-                    }}
-                  >
-                    {STAFF_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                    <option value="">Unassigned (Field Staff)</option>
-                    <option value="MERCHANT">Merchant</option>
-                  </select>
-                </div>
-
-                {/* Optional Personal & Aadhaar KYC Details */}
-                <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B' }}>
-                    Personal &amp; Aadhaar KYC Details <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(Optional)</span>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                    <div className="form-group" style={{ margin: 0 }}>
-                      <label className="form-label" style={{ fontWeight: 600 }}>Alternative Number</label>
-                      <input
-                        type="tel"
-                        placeholder="+91 98471 00000"
-                        value={editFormData.house_phone || ''}
-                        onChange={(e) => setEditFormData((prev) => ({ ...prev, house_phone: e.target.value }))}
-                        className="form-input"
-                      />
-                    </div>
-                    <div className="form-group" style={{ margin: 0 }}>
-                      <label className="form-label" style={{ fontWeight: 600 }}>Place</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Payyanur"
-                        value={editFormData.place || ''}
-                        onChange={(e) => setEditFormData((prev) => ({ ...prev, place: e.target.value }))}
-                        className="form-input"
-                      />
-                    </div>
-                  </div>
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 600 }}>Address</label>
-                    <textarea
-                      rows={2}
-                      placeholder="House name, street, post office, pin code..."
-                      value={editFormData.address || ''}
-                      onChange={(e) => setEditFormData((prev) => ({ ...prev, address: e.target.value }))}
-                      className="form-input"
-                      style={{ resize: 'vertical' }}
-                    />
-                  </div>
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Number</label>
-                    <input
-                      type="text"
-                      placeholder="1234 5678 9012"
-                      value={editFormData.aadhar_number || ''}
-                      onChange={(e) => setEditFormData((prev) => ({ ...prev, aadhar_number: e.target.value }))}
-                      className="form-input"
-                    />
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                    <div className="form-group" style={{ margin: 0 }}>
-                      <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Front Photo</label>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => handleAadhaarUpload(e.target.files?.[0], 'aadhar_front_url', true)}
-                        className="form-input"
-                        style={{ padding: 6 }}
-                      />
-                      {uploadingAadhaar.edit_aadhar_front_url && <span style={{ fontSize: 11, color: '#4F46E5' }}>Uploading...</span>}
-                      {editFormData.aadhar_front_url && (
-                        <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <img src={editFormData.aadhar_front_url} alt="Aadhaar Front" style={{ width: 64, height: 42, objectFit: 'cover', borderRadius: 6, border: '1px solid #CBD5E1' }} />
-                          <button type="button" onClick={() => setEditFormData((p) => ({ ...p, aadhar_front_url: '' }))} style={{ fontSize: 11, color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Remove</button>
-                        </div>
-                      )}
-                    </div>
-                    <div className="form-group" style={{ margin: 0 }}>
-                      <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Back Photo</label>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => handleAadhaarUpload(e.target.files?.[0], 'aadhar_back_url', true)}
-                        className="form-input"
-                        style={{ padding: 6 }}
-                      />
-                      {uploadingAadhaar.edit_aadhar_back_url && <span style={{ fontSize: 11, color: '#4F46E5' }}>Uploading...</span>}
-                      {editFormData.aadhar_back_url && (
-                        <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <img src={editFormData.aadhar_back_url} alt="Aadhaar Back" style={{ width: 64, height: 42, objectFit: 'cover', borderRadius: 6, border: '1px solid #CBD5E1' }} />
-                          <button type="button" onClick={() => setEditFormData((p) => ({ ...p, aadhar_back_url: '' }))} style={{ fontSize: 11, color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Remove</button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Searchable Multi-Select Location Picker (States, Districts, Cities) */}
-                <MultiSelectLocationPicker
-                  selectedStates={editFormData.states || []}
-                  selectedDistricts={editFormData.districts || []}
-                  selectedCities={editFormData.regions || []}
-                  onChange={({ states, districts, cities }) => {
+            {/* Access Role (includes all Staff Classifications in exact order) */}
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label" style={{ fontWeight: 600 }}>Access Role *</label>
+              <select
+                className="form-input"
+                value={editFormData.staff_type || (editFormData.role === 'MERCHANT' ? 'MERCHANT' : editFormData.role === 'ADMIN' ? 'ADMINISTRATOR' : '')}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === 'MERCHANT') {
+                    setEditFormData((prev) => ({ ...prev, role: 'MERCHANT', staff_type: '' }));
+                  } else if (!val) {
+                    setEditFormData((prev) => ({ ...prev, role: 'FIELD_STAFF', staff_type: '' }));
+                  } else {
+                    const meta = STAFF_TYPES.find((t) => t.value === val);
                     setEditFormData((prev) => ({
                       ...prev,
-                      states,
-                      districts,
-                      regions: cities,
+                      staff_type: val,
+                      role: meta?.defaultRole || 'FIELD_STAFF',
                     }));
-                  }}
-                />
+                  }
+                }}
+              >
+                {STAFF_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+                <option value="">Unassigned (Field Staff)</option>
+                <option value="MERCHANT">Merchant</option>
+              </select>
+            </div>
 
-                {/* Module Access Overrides (Super Admin only) */}
-                {isSuperAdminUser && (
-                <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0' }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <HiOutlineCog style={{ color: '#6C63FF' }} /> Module Visibility for This Account
-                      <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(overrides for this account)</span>
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const allTrue = {};
-                          MODULE_NAMES.forEach((m) => { allTrue[m.key] = true; });
-                          setEditFormData((p) => ({ ...p, moduleAccess: allTrue }));
-                        }}
-                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #C7D2FE', background: '#EEF2FF', color: '#4338CA', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
-                      >
-                        ✓ Tick All
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const allFalse = {};
-                          MODULE_NAMES.forEach((m) => { allFalse[m.key] = false; });
-                          setEditFormData((p) => ({ ...p, moduleAccess: allFalse }));
-                        }}
-                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#64748B', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
-                      >
-                        Clear All
-                      </button>
-                    </div>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                    {MODULE_NAMES.map((mod) => {
-                      const globalVal = !!staffPermissions[mod.key];
-                      const overrideVal = editFormData.moduleAccess.hasOwnProperty(mod.key)
-                        ? editFormData.moduleAccess[mod.key]
-                        : globalVal;
-                      return (
-                        <label
-                          key={mod.key}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            padding: '7px 10px',
-                            borderRadius: 8,
-                            border: overrideVal ? '1.5px solid #C7D2FE' : '1.5px solid #E2E8F0',
-                            background: overrideVal ? '#EDE9FE' : 'white',
-                            cursor: 'pointer',
-                            fontSize: 12,
-                            fontWeight: 600,
-                            color: overrideVal ? '#4338CA' : '#64748B',
-                            userSelect: 'none',
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={overrideVal}
-                            onChange={() => setEditFormData((p) => ({
-                              ...p,
-                              moduleAccess: { ...p.moduleAccess, [mod.key]: !overrideVal },
-                            }))}
-                            style={{ accentColor: '#6C63FF', width: 14, height: 14 }}
-                          />
-                          {mod.label}
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-                )}
-
-                {/* Account Status Selection */}
+            {/* Optional Personal & Aadhaar KYC Details */}
+            <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B' }}>
+                Personal &amp; Aadhaar KYC Details <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(Optional)</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div className="form-group" style={{ margin: 0 }}>
-                  <label className="form-label" style={{ fontWeight: 600 }}>Account Operational Status</label>
-                  <select
-                    className="form-select"
-                    value={editFormData.status}
-                    onChange={(e) => setEditFormData((prev) => ({ ...prev, status: e.target.value }))}
-                    style={{ fontWeight: 600 }}
-                  >
-                    <option value="active">Active (Operational Access Allowed)</option>
-                    <option value="suspended">Suspended (Access Blocked)</option>
-                  </select>
+                  <label className="form-label" style={{ fontWeight: 600 }}>Alternative Number</label>
+                  <input
+                    type="tel"
+                    placeholder="+91 98471 00000"
+                    value={editFormData.house_phone || ''}
+                    onChange={(e) => setEditFormData((prev) => ({ ...prev, house_phone: e.target.value }))}
+                    className="form-input"
+                  />
                 </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ fontWeight: 600 }}>Place</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Payyanur"
+                    value={editFormData.place || ''}
+                    onChange={(e) => setEditFormData((prev) => ({ ...prev, place: e.target.value }))}
+                    className="form-input"
+                  />
+                </div>
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label" style={{ fontWeight: 600 }}>Address</label>
+                <textarea
+                  rows={2}
+                  placeholder="House name, street, post office, pin code..."
+                  value={editFormData.address || ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, address: e.target.value }))}
+                  className="form-input"
+                  style={{ resize: 'vertical' }}
+                />
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Number</label>
+                <input
+                  type="text"
+                  placeholder="1234 5678 9012"
+                  value={editFormData.aadhar_number || ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, aadhar_number: e.target.value }))}
+                  className="form-input"
+                />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Front Photo</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleAadhaarUpload(e.target.files?.[0], 'aadhar_front_url', true)}
+                    className="form-input"
+                    style={{ padding: 6 }}
+                  />
+                  {uploadingAadhaar.edit_aadhar_front_url && <span style={{ fontSize: 11, color: '#4F46E5' }}>Uploading...</span>}
+                  {editFormData.aadhar_front_url && (
+                    <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <img src={editFormData.aadhar_front_url} alt="Aadhaar Front" style={{ width: 64, height: 42, objectFit: 'cover', borderRadius: 6, border: '1px solid #CBD5E1' }} />
+                      <button type="button" onClick={() => setEditFormData((p) => ({ ...p, aadhar_front_url: '' }))} style={{ fontSize: 11, color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Remove</button>
+                    </div>
+                  )}
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ fontWeight: 600 }}>Aadhaar Back Photo</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleAadhaarUpload(e.target.files?.[0], 'aadhar_back_url', true)}
+                    className="form-input"
+                    style={{ padding: 6 }}
+                  />
+                  {uploadingAadhaar.edit_aadhar_back_url && <span style={{ fontSize: 11, color: '#4F46E5' }}>Uploading...</span>}
+                  {editFormData.aadhar_back_url && (
+                    <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <img src={editFormData.aadhar_back_url} alt="Aadhaar Back" style={{ width: 64, height: 42, objectFit: 'cover', borderRadius: 6, border: '1px solid #CBD5E1' }} />
+                      <button type="button" onClick={() => setEditFormData((p) => ({ ...p, aadhar_back_url: '' }))} style={{ fontSize: 11, color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Remove</button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
 
-                {/* Footer Buttons */}
-                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 8, borderTop: '1px solid #F3F4F6' }}>
-                  <button
-                    type="button"
-                    onClick={() => setIsEditModalOpen(false)}
-                    style={{ padding: '10px 18px', borderRadius: 10, border: '1px solid #E5E7EB', background: 'white', fontWeight: 600, color: '#4B5563', cursor: 'pointer' }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isUpdating}
-                    style={{
-                      padding: '10px 24px',
-                      borderRadius: 10,
-                      border: 'none',
-                      background: 'linear-gradient(135deg, #6C63FF 0%, #5A52D5 100%)',
-                      color: 'white',
-                      fontWeight: 700,
-                      cursor: isUpdating ? 'not-allowed' : 'pointer',
-                      boxShadow: '0 4px 14px rgba(108, 99, 255, 0.4)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                    }}
-                  >
-                    {isUpdating ? <CircularSpinner size={16} color="#FFFFFF" /> : <HiOutlinePencil size={16} />}
-                    {isUpdating ? 'Saving Changes...' : 'Save Changes'}
-                  </button>
+            {/* Searchable Multi-Select Location Picker (States, Districts, Cities) */}
+            <MultiSelectLocationPicker
+              selectedStates={editFormData.states || []}
+              selectedDistricts={editFormData.districts || []}
+              selectedCities={editFormData.regions || []}
+              onChange={({ states, districts, cities }) => {
+                setEditFormData((prev) => ({
+                  ...prev,
+                  states,
+                  districts,
+                  regions: cities,
+                }));
+              }}
+            />
+
+            {/* Module Access Overrides (Super Admin only) */}
+            {isSuperAdminUser && (
+              <div style={{ background: '#F8FAFC', borderRadius: 12, padding: '14px 16px', border: '1px solid #E2E8F0' }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#1E293B', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <HiOutlineCog style={{ color: '#6C63FF' }} /> Module Visibility for This Account
+                    <span style={{ fontWeight: 400, fontSize: 11, color: '#64748B' }}>(overrides for this account)</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allTrue = {};
+                        MODULE_NAMES.forEach((m) => { allTrue[m.key] = true; });
+                        setEditFormData((p) => ({ ...p, moduleAccess: allTrue }));
+                      }}
+                      style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #C7D2FE', background: '#EEF2FF', color: '#4338CA', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      ✓ Tick All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allFalse = {};
+                        MODULE_NAMES.forEach((m) => { allFalse[m.key] = false; });
+                        setEditFormData((p) => ({ ...p, moduleAccess: allFalse }));
+                      }}
+                      style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #E2E8F0', background: '#FFFFFF', color: '#64748B', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      Clear All
+                    </button>
+                  </div>
                 </div>
-              </form>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  {MODULE_NAMES.map((mod) => {
+                    const globalVal = !!staffPermissions[mod.key];
+                    const overrideVal = editFormData.moduleAccess.hasOwnProperty(mod.key)
+                      ? editFormData.moduleAccess[mod.key]
+                      : globalVal;
+                    return (
+                      <label
+                        key={mod.key}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          padding: '7px 10px',
+                          borderRadius: 8,
+                          border: overrideVal ? '1.5px solid #C7D2FE' : '1.5px solid #E2E8F0',
+                          background: overrideVal ? '#EDE9FE' : 'white',
+                          cursor: 'pointer',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: overrideVal ? '#4338CA' : '#64748B',
+                          userSelect: 'none',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={overrideVal}
+                          onChange={() => setEditFormData((p) => ({
+                            ...p,
+                            moduleAccess: { ...p.moduleAccess, [mod.key]: !overrideVal },
+                          }))}
+                          style={{ accentColor: '#6C63FF', width: 14, height: 14 }}
+                        />
+                        {mod.label}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Account Status Selection */}
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label" style={{ fontWeight: 600 }}>Account Operational Status</label>
+              <select
+                className="form-select"
+                value={editFormData.status}
+                onChange={(e) => setEditFormData((prev) => ({ ...prev, status: e.target.value }))}
+                style={{ fontWeight: 600 }}
+              >
+                <option value="active">Active (Operational Access Allowed)</option>
+                <option value="suspended">Suspended (Access Blocked)</option>
+              </select>
+            </div>
+
+            {/* Footer Buttons */}
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', paddingTop: 8, borderTop: '1px solid #F3F4F6' }}>
+              <button
+                type="button"
+                onClick={() => setIsEditModalOpen(false)}
+                style={{ padding: '10px 18px', borderRadius: 10, border: '1px solid #E5E7EB', background: 'white', fontWeight: 600, color: '#4B5563', cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isUpdating}
+                style={{
+                  padding: '10px 24px',
+                  borderRadius: 10,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #6C63FF 0%, #5A52D5 100%)',
+                  color: 'white',
+                  fontWeight: 700,
+                  cursor: isUpdating ? 'not-allowed' : 'pointer',
+                  boxShadow: '0 4px 14px rgba(108, 99, 255, 0.4)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                {isUpdating ? <CircularSpinner size={16} color="#FFFFFF" /> : <HiOutlinePencil size={16} />}
+                {isUpdating ? 'Saving Changes...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
         </motion.div>
       )}
 
@@ -2021,13 +2047,13 @@ export default function Users() {
                   <div style={{ fontWeight: 700, color: '#0f172a', marginTop: 3 }}>
                     {detailUser.created_at
                       ? new Date(detailUser.created_at).toLocaleString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          hour12: true,
-                        })
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: true,
+                      })
                       : detailUser.joined || '—'}
                   </div>
                 </div>

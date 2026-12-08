@@ -23,7 +23,16 @@ import StatusBadge from '../components/UI/StatusBadge';
 import Modal from '../components/UI/Modal';
 import { categories as mockCategories } from '../data/mockData';
 import { useAuth } from '../context/AuthContext';
-import { canModifyCategories, isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
+import {
+  canModifyCategories,
+  isMainSuperAdmin,
+  canCreateInModule,
+  recordCreatedByUser,
+  filterCreatedByCurrentUser,
+  submitForAdminApproval,
+  removeStaffSubmissionByRecord,
+  canStaffEditOrDeleteRow,
+} from '../utils/rbac';
 import {
   fetchCategoriesList,
   createCategory,
@@ -230,7 +239,14 @@ export default function Categories() {
         showToast(`Category "${updated.name}" updated successfully.`);
       } else {
         const created = await createCategory(formData);
-        recordCreatedByUser('categories', user, created?.id || created?.name);
+        submitForAdminApproval({
+          moduleKey: 'categories',
+          moduleLabel: 'Categories',
+          user,
+          recordIds: [created?.id, created?.name],
+          title: created?.name || formData.name,
+          subtitle: 'Category',
+        });
         setData((prev) => [created, ...prev]);
         showToast(`Category "${created.name}" created successfully.`);
       }
@@ -257,6 +273,7 @@ export default function Categories() {
     setIsDeleting(true);
     try {
       await deleteCategory(deleteConfirmCat.id);
+      removeStaffSubmissionByRecord('categories', [deleteConfirmCat.id, deleteConfirmCat.name]);
       setData((prev) => prev.filter((cat) => cat.id !== deleteConfirmCat.id));
       showToast(`Category "${deleteConfirmCat.name}" deleted successfully.`);
     } catch {
@@ -517,7 +534,7 @@ export default function Categories() {
                 </div>
 
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
-                  {canModify && (
+                  {(canModify || canStaffEditOrDeleteRow('categories', cat, user)) && (
                     <>
                       <button
                         className="btn btn-outline btn-sm btn-icon"

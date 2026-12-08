@@ -35,7 +35,16 @@ import {
 import { apiFetch, getAccessToken, getRefreshToken } from '../api/apiClient';
 import { setCustomerSession } from '../api/customerApi';
 import { useAuth } from '../context/AuthContext';
-import { matchesUserLocation, isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
+import {
+  matchesUserLocation,
+  isMainSuperAdmin,
+  canCreateInModule,
+  recordCreatedByUser,
+  filterCreatedByCurrentUser,
+  submitForAdminApproval,
+  removeStaffSubmissionByRecord,
+  canStaffEditOrDeleteRow,
+} from '../utils/rbac';
 import { adminAdjustWallet } from '../api/walletApi';
 
 const KERALA_DISTRICTS = [
@@ -190,14 +199,21 @@ export default function Customers() {
         throw new Error(typeof data.detail === 'string' ? data.detail : data.message || 'Failed to create customer');
       }
       const createdLoginId = data?.user?.login_id || data?.login_id || '';
-      recordCreatedByUser('customers', user, [
-        data?.user?.id,
-        data?.id,
-        data?.user?.login_id,
-        data?.user?.user_code,
-        createdLoginId,
-        addCustForm.email.trim().toLowerCase(),
-      ]);
+      submitForAdminApproval({
+        moduleKey: 'customers',
+        moduleLabel: 'Customers',
+        user,
+        recordIds: [
+          data?.user?.id,
+          data?.id,
+          data?.user?.login_id,
+          data?.user?.user_code,
+          createdLoginId,
+          addCustForm.email.trim().toLowerCase(),
+        ],
+        title: addCustForm.name.trim(),
+        subtitle: `Phone: ${cleanPhone} • ${addCustForm.district || 'Ernakulam'}`,
+      });
       setIsAddModalOpen(false);
       setAddCustForm({
         name: '',
@@ -301,6 +317,7 @@ export default function Customers() {
     }
     try {
       await deleteAdminOrStaffAccount(cleanId);
+      removeStaffSubmissionByRecord('customers', [cleanId, customer.id, customer.login_id, customer.email]);
       await loadCustomers();
     } catch (err) {
       alert(err.message || 'Failed to delete customer');
@@ -309,7 +326,7 @@ export default function Customers() {
 
   // Filtered customer list
   const filteredCustomers = customers.filter((c) => {
-    if (!matchesUserLocation(user, c)) return false;
+    if (isSuperAdminUser && !matchesUserLocation(user, c)) return false;
     const q = searchQuery.toLowerCase().trim();
     const matchesSearch =
       !q ||
@@ -528,6 +545,7 @@ export default function Customers() {
       sortable: false,
       render: (_, row) => {
         const isActive = row.status === 'active' || (row.is_active !== false && row.status !== 'INACTIVE' && row.status !== 'suspended');
+        const canModifyRow = isSuperAdminUser || canStaffEditOrDeleteRow('customers', row, user);
         return (
           <div style={{ display: 'flex', gap: 6 }} onClick={(e) => e.stopPropagation()}>
             <button
@@ -537,7 +555,7 @@ export default function Customers() {
             >
               <HiOutlineEye />
             </button>
-            {isSuperAdminUser && (
+            {canModifyRow && (
               <>
                 <button
                   className="btn btn-outline btn-sm btn-icon"
@@ -547,50 +565,54 @@ export default function Customers() {
                 >
                   <HiOutlinePencil />
                 </button>
-                {isAdminOrSuper && (
-                  <button
-                    className="btn btn-outline btn-sm btn-icon"
-                    title="Login as Customer (Impersonate Account)"
-                    style={{
-                      color: '#6D28D9',
-                      borderColor: '#C4B5FD',
-                      background: '#F5F3FF',
-                    }}
-                    onClick={() => handleImpersonateCustomer(row)}
-                  >
-                    <HiOutlineLogin />
-                  </button>
-                )}
-                <button
-                  className="btn btn-outline btn-sm btn-icon"
-                  title="Customer Wallet (Send Cash / Credit)"
-                  style={{ color: '#059669', borderColor: '#A7F3D0' }}
-                  onClick={() => {
-                    setWalletModalCustomer(row);
-                    setWalletOp({ operation: 'credit', amount: '', note: '' });
-                    setWalletMsg({ type: '', text: '' });
-                  }}
-                >
-                  <HiOutlineCreditCard />
-                </button>
-                {isActive ? (
-                  <button
-                    className="btn btn-outline btn-sm btn-icon"
-                    title="Suspend Customer"
-                    style={{ color: 'var(--danger)', borderColor: '#FCA5A5' }}
-                    onClick={() => handleStatusToggle(row)}
-                  >
-                    <HiOutlineBan />
-                  </button>
-                ) : (
-                  <button
-                    className="btn btn-outline btn-sm btn-icon"
-                    title="Activate Customer"
-                    style={{ color: 'var(--success)', borderColor: '#86EFAC' }}
-                    onClick={() => handleStatusToggle(row)}
-                  >
-                    <HiOutlineCheckCircle />
-                  </button>
+                {isSuperAdminUser && (
+                  <>
+                    {isAdminOrSuper && (
+                      <button
+                        className="btn btn-outline btn-sm btn-icon"
+                        title="Login as Customer (Impersonate Account)"
+                        style={{
+                          color: '#6D28D9',
+                          borderColor: '#C4B5FD',
+                          background: '#F5F3FF',
+                        }}
+                        onClick={() => handleImpersonateCustomer(row)}
+                      >
+                        <HiOutlineLogin />
+                      </button>
+                    )}
+                    <button
+                      className="btn btn-outline btn-sm btn-icon"
+                      title="Customer Wallet (Send Cash / Credit)"
+                      style={{ color: '#059669', borderColor: '#A7F3D0' }}
+                      onClick={() => {
+                        setWalletModalCustomer(row);
+                        setWalletOp({ operation: 'credit', amount: '', note: '' });
+                        setWalletMsg({ type: '', text: '' });
+                      }}
+                    >
+                      <HiOutlineCreditCard />
+                    </button>
+                    {isActive ? (
+                      <button
+                        className="btn btn-outline btn-sm btn-icon"
+                        title="Suspend Customer"
+                        style={{ color: 'var(--danger)', borderColor: '#FCA5A5' }}
+                        onClick={() => handleStatusToggle(row)}
+                      >
+                        <HiOutlineBan />
+                      </button>
+                    ) : (
+                      <button
+                        className="btn btn-outline btn-sm btn-icon"
+                        title="Activate Customer"
+                        style={{ color: 'var(--success)', borderColor: '#86EFAC' }}
+                        onClick={() => handleStatusToggle(row)}
+                      >
+                        <HiOutlineCheckCircle />
+                      </button>
+                    )}
+                  </>
                 )}
                 <button
                   className="btn btn-outline btn-sm btn-icon"

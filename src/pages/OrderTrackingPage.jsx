@@ -10,6 +10,7 @@ import {
   HiExternalLink,
   HiOutlineCreditCard,
   HiOutlineShoppingBag,
+  HiOutlineRefresh,
 } from 'react-icons/hi';
 import { FaWhatsapp } from 'react-icons/fa';
 import {
@@ -18,6 +19,10 @@ import {
   fetchPublicProducts,
   getSavedDeliveryAddress,
   submitOrderReview,
+  getMarketplaceOrderTracking,
+  createReturnRequest,
+  fetchMyReturns,
+  fetchReturnTracking,
 } from '../api/productApi';
 import ProductCard from '../components/market/ProductCard';
 import '../components/market/market-web.css';
@@ -43,20 +48,44 @@ export default function OrderTrackingPage() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewTitle, setReviewTitle] = useState('');
   const [reviewComment, setReviewComment] = useState('');
+
+  // Live Tracking & Return State
+  const [refreshingTracking, setRefreshingTracking] = useState(false);
+  const [returnData, setReturnData] = useState(null);
+  const [returnLoading, setReturnLoading] = useState(false);
+  const [showReturnForm, setShowReturnForm] = useState(false);
+  const [returnReason, setReturnReason] = useState('Defective or damaged item');
+  const [returnNotes, setReturnNotes] = useState('');
+  const [submittingReturn, setSubmittingReturn] = useState(false);
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [ord, addr, recs] = await Promise.all([
+      const [ord, addr, recs, myReturns] = await Promise.all([
         getBuyerOrderById(id),
         getSavedDeliveryAddress(),
         fetchPublicProducts({ limit: 10 }),
+        fetchMyReturns().catch(() => []),
       ]);
       setOrder(ord);
       setDeliveryAddress(addr);
       setRecommendedProducts(recs || []);
+
+      const matchedRet = (myReturns || []).find(
+        (r) => String(r.order_id) === String(ord?.id || id)
+      );
+      if (matchedRet) {
+        setReturnData(matchedRet);
+        fetchReturnTracking(matchedRet.id, true)
+          .then((fresh) => {
+            if (fresh) setReturnData(fresh);
+          })
+          .catch(() => {});
+      } else {
+        setReturnData(null);
+      }
     } catch (err) {
       console.warn('Failed to load order details:', err);
     } finally {
@@ -64,9 +93,86 @@ export default function OrderTrackingPage() {
     }
   };
 
+  const refreshLiveTracking = async () => {
+    if (!id) return;
+    setRefreshingTracking(true);
+    try {
+      const tracking = await getMarketplaceOrderTracking(id);
+      if (tracking) {
+        setOrder((prev) => ({
+          ...(prev || {}),
+          status: tracking.status || prev?.status,
+          delivery_status: tracking.delivery_status || prev?.delivery_status,
+          is_cancelled: Boolean(tracking.is_cancelled ?? prev?.is_cancelled),
+          cancellation_reason: tracking.cancellation_reason || prev?.cancellation_reason,
+          cancelled_at: tracking.cancelled_at || prev?.cancelled_at,
+          estimated_delivery_date: tracking.estimated_delivery_date || prev?.estimated_delivery_date,
+          courier_partner: tracking.courier_partner || prev?.courier_partner,
+          tracking_number: tracking.tracking_number || prev?.tracking_number,
+          tracking_url: tracking.tracking_url || prev?.tracking_url,
+          delivery_steps: tracking.delivery_steps || prev?.delivery_steps,
+          courier_events: tracking.courier_events || prev?.courier_events,
+          tracking_id: tracking.tracking_id || prev?.tracking_id,
+          tracking_status: tracking.tracking_status || prev?.tracking_status,
+          current_location: tracking.current_location || prev?.current_location,
+          last_updated: tracking.last_updated || prev?.last_updated,
+          tracking_history: tracking.tracking_history || prev?.tracking_history,
+        }));
+      }
+    } catch (_) {
+    } finally {
+      setRefreshingTracking(false);
+    }
+  };
+
+  const refreshLiveReturnTracking = async () => {
+    if (!returnData?.id) return;
+    setReturnLoading(true);
+    try {
+      const fresh = await fetchReturnTracking(returnData.id, true);
+      if (fresh) setReturnData(fresh);
+    } catch (err) {
+      alert(err?.message || 'Failed to refresh return tracking');
+    } finally {
+      setReturnLoading(false);
+    }
+  };
+
+  const handleSubmitReturn = async (e) => {
+    e.preventDefault();
+    if (!order?.id) return;
+    setSubmittingReturn(true);
+    try {
+      const created = await createReturnRequest({
+        order_id: order.id,
+        reason: returnReason,
+        reason_details: returnNotes,
+      });
+      setReturnData(created);
+      setShowReturnForm(false);
+      setReturnNotes('');
+      alert('Return request submitted successfully!');
+    } catch (err) {
+      alert(err?.message || 'Failed to submit return request');
+    } finally {
+      setSubmittingReturn(false);
+    }
+  };
+
   useEffect(() => {
     if (id) loadData();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    const onOrderSync = () => loadData();
+    window.addEventListener('logo-buyer-orders-changed', onOrderSync);
+    const timer = setInterval(refreshLiveTracking, 30000);
+    return () => {
+      window.removeEventListener('logo-buyer-orders-changed', onOrderSync);
+      clearInterval(timer);
+    };
   }, [id]);
 
   const handleCancelOrder = async () => {
@@ -246,26 +352,98 @@ export default function OrderTrackingPage() {
             {/* Live Tracking Timeline Stepper */}
             {!isCancelled && (
               <div className="mkt-checkout-card">
-                <div className="mkt-checkout-card-header">
+                <div className="mkt-checkout-card-header" style={{ flexWrap: 'wrap', gap: 8 }}>
                   <h3 className="mkt-checkout-card-title">
                     <HiOutlineTruck size={18} color="#2563eb" />
                     <span>Live Delivery Tracking</span>
                   </h3>
-                  <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
-                    Est. Delivery: <strong style={{ color: '#2563eb' }}>{formatDateWithOffset(order.placed_at || order.created_at, 4)}</strong>
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
+                      Est. Delivery:{' '}
+                      <strong style={{ color: '#2563eb' }}>
+                        {order.estimated_delivery_date
+                          ? new Date(order.estimated_delivery_date).toLocaleDateString('en-IN', {
+                              weekday: 'short',
+                              month: 'short',
+                              day: 'numeric',
+                            })
+                          : formatDateWithOffset(order.placed_at || order.created_at, 4)}
+                      </strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={refreshLiveTracking}
+                      disabled={refreshingTracking}
+                      title="Refresh live tracking"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        padding: '4px 9px',
+                        borderRadius: 8,
+                        border: '1px solid #cbd5e1',
+                        background: '#f8fafc',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        color: '#334155',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <HiOutlineRefresh size={13} />
+                      <span>{refreshingTracking ? 'Syncing...' : 'Refresh'}</span>
+                    </button>
+                  </div>
                 </div>
+
+                {(order.current_location || order.tracking_status) && (
+                  <div
+                    style={{
+                      marginBottom: 12,
+                      padding: '8px 12px',
+                      background: '#eff6ff',
+                      border: '1px solid #bfdbfe',
+                      borderRadius: 10,
+                      fontSize: 12,
+                      color: '#1e40af',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                    }}
+                  >
+                    <span>
+                      <strong>Status:</strong> {order.tracking_status || status}
+                    </span>
+                    {order.current_location && (
+                      <span>
+                        <strong>Location:</strong> {order.current_location}
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {/* Stepper Steps */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '26px', padding: '16px 0 16px 28px', position: 'relative' }}>
-                  {TRACKING_STEPS.map((st, idx) => {
-                    const isPassed = currentStepIdx >= idx;
-                    const isCurrent = currentStepIdx === idx;
+                  {(Array.isArray(order.delivery_steps) && order.delivery_steps.length > 0
+                    ? order.delivery_steps
+                    : TRACKING_STEPS
+                  ).map((st, idx, arr) => {
+                    const isPassed = typeof st.completed === 'boolean' ? st.completed || st.current : currentStepIdx >= idx;
+                    const isCurrent = typeof st.current === 'boolean' ? st.current : currentStepIdx === idx;
+                    const stepTimeLabel = st.timestamp
+                      ? new Date(st.timestamp).toLocaleDateString('en-IN', {
+                          weekday: 'short',
+                          month: 'short',
+                          day: 'numeric',
+                        })
+                      : isPassed
+                      ? formatDateWithOffset(order.placed_at || order.created_at, st.offsetDays ?? idx)
+                      : 'Pending';
 
                     return (
-                      <div key={st.key} style={{ display: 'flex', alignItems: 'flex-start', gap: '16px', position: 'relative' }}>
+                      <div key={st.key || idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '16px', position: 'relative' }}>
                         {/* Connecting Line */}
-                        {idx < TRACKING_STEPS.length - 1 && (
+                        {idx < arr.length - 1 && (
                           <div
                             style={{
                               position: 'absolute',
@@ -273,7 +451,7 @@ export default function OrderTrackingPage() {
                               top: '22px',
                               bottom: '-28px',
                               width: '2px',
-                              background: currentStepIdx > idx ? '#2563eb' : '#e2e8f0',
+                              background: isPassed && !isCurrent ? '#2563eb' : '#e2e8f0',
                             }}
                           />
                         )}
@@ -308,7 +486,7 @@ export default function OrderTrackingPage() {
                               {st.label}
                             </h4>
                             <span style={{ fontSize: '11.5px', color: '#94a3b8', fontWeight: 600 }}>
-                              {formatDateWithOffset(order.placed_at || order.created_at, st.offsetDays)}
+                              {stepTimeLabel}
                             </span>
                           </div>
                           <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#64748b', lineHeight: 1.4 }}>
@@ -322,6 +500,209 @@ export default function OrderTrackingPage() {
                     );
                   })}
                 </div>
+
+                {/* Live Courier / Shipment History Events */}
+                {((Array.isArray(order.tracking_history) && order.tracking_history.length > 0) ||
+                  (Array.isArray(order.courier_events) && order.courier_events.length > 0)) && (
+                  <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #f1f5f9' }}>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: '#334155', marginBottom: 8 }}>
+                      Shipment Tracking Updates
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {(order.tracking_history?.length ? order.tracking_history : order.courier_events).map((ev, i) => (
+                        <div
+                          key={i}
+                          style={{
+                            fontSize: 12,
+                            color: '#475569',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            background: '#f8fafc',
+                            padding: '6px 10px',
+                            borderRadius: 8,
+                          }}
+                        >
+                          <span>
+                            <strong>{ev.status || ev.event || 'Update'}</strong>
+                            {ev.location ? ` (${ev.location})` : ''}
+                            {ev.note || ev.description ? ` — ${ev.note || ev.description}` : ''}
+                          </span>
+                          {(ev.timestamp || ev.at) && (
+                            <span style={{ fontSize: 11, color: '#94a3b8', whiteSpace: 'nowrap' }}>
+                              {new Date(ev.timestamp || ev.at).toLocaleString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Return & Live Return Tracking Card (for Delivered Orders) */}
+            {(isDelivered || returnData) && (
+              <div className="mkt-checkout-card">
+                <div className="mkt-checkout-card-header">
+                  <h3 className="mkt-checkout-card-title">
+                    <HiOutlineRefresh size={18} color="#7c3aed" />
+                    <span>{returnData ? 'Live Return Tracking' : 'Returns & Refunds'}</span>
+                  </h3>
+                  {returnData && (
+                    <button
+                      type="button"
+                      onClick={refreshLiveReturnTracking}
+                      disabled={returnLoading}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: 8,
+                        border: '1px solid #ddd6fe',
+                        background: '#f5f3ff',
+                        color: '#6d28d9',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {returnLoading ? 'Refreshing...' : 'Refresh Return Status'}
+                    </button>
+                  )}
+                </div>
+
+                {returnData ? (
+                  <div style={{ fontSize: 13 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                      <span>
+                        <strong>Return Status:</strong>{' '}
+                        <span style={{ color: '#6d28d9', fontWeight: 800 }}>{returnData.status}</span>
+                      </span>
+                      {returnData.tracking_id && (
+                        <span>
+                          <strong>Tracking ID:</strong> {returnData.tracking_id}
+                        </span>
+                      )}
+                    </div>
+                    {returnData.current_location && (
+                      <p style={{ margin: '0 0 8px', fontSize: 12, color: '#475569' }}>
+                        <strong>Current Location:</strong> {returnData.current_location}
+                      </p>
+                    )}
+                    {Array.isArray(returnData.tracking_history) && returnData.tracking_history.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                        {returnData.tracking_history.map((h, i) => (
+                          <div
+                            key={i}
+                            style={{
+                              fontSize: 12,
+                              background: '#faf5ff',
+                              border: '1px solid #ede9fe',
+                              padding: '6px 10px',
+                              borderRadius: 8,
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                            }}
+                          >
+                            <span>
+                              <strong>{h.status || 'Update'}</strong>
+                              {h.location ? ` (${h.location})` : ''}
+                              {h.description || h.note ? ` — ${h.description || h.note}` : ''}
+                            </span>
+                            {h.timestamp && (
+                              <span style={{ fontSize: 11, color: '#94a3b8' }}>
+                                {new Date(h.timestamp).toLocaleString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : !showReturnForm ? (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                    <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>
+                      Issue with your delivered item? Request a return pickup & refund.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowReturnForm(true)}
+                      style={{
+                        padding: '8px 14px',
+                        borderRadius: 8,
+                        border: '1px solid #7c3aed',
+                        background: '#f5f3ff',
+                        color: '#6d28d9',
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Request Return
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSubmitReturn} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <select
+                      value={returnReason}
+                      onChange={(e) => setReturnReason(e.target.value)}
+                      style={{ padding: 8, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                    >
+                      <option value="Defective or damaged item">Defective or damaged item</option>
+                      <option value="Wrong item delivered">Wrong item delivered</option>
+                      <option value="Size or fit issue">Size or fit issue</option>
+                      <option value="Missing parts or accessories">Missing parts or accessories</option>
+                    </select>
+                    <textarea
+                      rows={2}
+                      placeholder="Additional details (optional)..."
+                      value={returnNotes}
+                      onChange={(e) => setReturnNotes(e.target.value)}
+                      style={{ padding: 8, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                    />
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        type="submit"
+                        disabled={submittingReturn}
+                        style={{
+                          padding: '8px 14px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: '#6d28d9',
+                          color: '#fff',
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {submittingReturn ? 'Submitting...' : 'Submit Return Request'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowReturnForm(false)}
+                        style={{
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          border: '1px solid #cbd5e1',
+                          background: '#fff',
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
             )}
 

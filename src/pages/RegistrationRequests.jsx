@@ -24,7 +24,7 @@ import CircularSpinner from '../components/UI/CircularSpinner';
 import PromotionImageCropperModal, { PLACEMENT_SPECS } from '../components/UI/PromotionImageCropperModal';
 import VideoAdCropModal from '../components/UI/VideoAdCropModal';
 import { useAuth } from '../context/AuthContext';
-import { isMainSuperAdmin, filterCreatedByCurrentUser } from '../utils/rbac';
+import { isMainSuperAdmin, filterCreatedByCurrentUser, getStaffSubmissions, updateStaffSubmissionStatus } from '../utils/rbac';
 import adminService from '../services/adminService';
 import {
   fetchRegistrationRequests,
@@ -104,6 +104,34 @@ export default function RegistrationRequests() {
   const [subReqLoading, setSubReqLoading] = useState(false);
   const [subReqTab, setSubReqTab] = useState('PENDING'); // 'PENDING' | 'ACTIVE' | 'CANCELLED'
   const [subReqActionLoading, setSubReqActionLoading] = useState(false);
+
+  // Staff Module Creation Approval Requests State
+  const [staffSubmissions, setStaffSubmissions] = useState([]);
+  const [staffSubTab, setStaffSubTab] = useState('PENDING');
+
+  const loadStaffSubmissions = React.useCallback(() => {
+    const all = getStaffSubmissions();
+    if (isSuperAdminUser) {
+      setStaffSubmissions(all);
+    } else {
+      const uid = String(user?.id || user?.user_id || user?.user_code || user?.email || '').toLowerCase();
+      setStaffSubmissions(
+        all.filter((s) =>
+          [s.createdBy?.id, s.createdBy?.email].some((v) => v && String(v).toLowerCase() === uid)
+        )
+      );
+    }
+  }, [isSuperAdminUser, user]);
+
+  useEffect(() => {
+    loadStaffSubmissions();
+    const onChanged = () => loadStaffSubmissions();
+    window.addEventListener('logo-staff-submissions-changed', onChanged);
+    return () => window.removeEventListener('logo-staff-submissions-changed', onChanged);
+  }, [loadStaffSubmissions]);
+
+  const pendingStaffSubCount = staffSubmissions.filter((s) => s.status === 'PENDING').length;
+  const filteredStaffSubmissions = staffSubmissions.filter((s) => s.status === staffSubTab);
 
   const loadSubscriptionRequests = React.useCallback(async () => {
     setSubReqLoading(true);
@@ -1364,6 +1392,45 @@ export default function RegistrationRequests() {
             {pendingSubRequestsCount}
           </span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setCurrentSection('staff-requests');
+            setSearchParams({ section: 'staff-requests' });
+            loadStaffSubmissions();
+          }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '10px 20px',
+            borderRadius: 10,
+            border: currentSection === 'staff-requests' ? '2px solid #0D9488' : '1px solid #E5E7EB',
+            background: currentSection === 'staff-requests' ? '#F0FDFA' : '#FFFFFF',
+            color: currentSection === 'staff-requests' ? '#0F766E' : '#4B5563',
+            fontWeight: 700,
+            fontSize: 13.5,
+            cursor: 'pointer',
+            boxShadow: currentSection === 'staff-requests' ? '0 2px 6px rgba(13,148,136,0.12)' : 'none',
+            transition: 'all 0.2s',
+          }}
+        >
+          <HiOutlineCheck style={{ fontSize: 18, color: '#0D9488' }} />
+          <span>Staff Requests</span>
+          <span
+            style={{
+              background: pendingStaffSubCount > 0 ? '#EF4444' : (currentSection === 'staff-requests' ? '#0D9488' : '#F3F4F6'),
+              color: pendingStaffSubCount > 0 || currentSection === 'staff-requests' ? '#FFFFFF' : '#6B7280',
+              padding: '2px 8px',
+              borderRadius: 10,
+              fontSize: 11,
+              fontWeight: 700,
+            }}
+          >
+            {pendingStaffSubCount}
+          </span>
+        </button>
       </div>
 
       {/* SECTION 1: MERCHANT REGISTRATIONS */}
@@ -1643,6 +1710,131 @@ export default function RegistrationRequests() {
         </div>
       )}
 
+      {/* SECTION 4: STAFF MODULE APPROVAL REQUESTS */}
+      {currentSection === 'staff-requests' && (
+        <div className="card">
+          <div className="card-body">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {[
+                  { key: 'PENDING', label: `Pending (${pendingStaffSubCount})` },
+                  { key: 'APPROVED', label: 'Approved' },
+                  { key: 'REJECTED', label: 'Rejected' },
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setStaffSubTab(tab.key)}
+                    style={{
+                      padding: '8px 16px',
+                      borderRadius: 8,
+                      border: staffSubTab === tab.key ? '1.5px solid #0D9488' : '1px solid #E2E8F0',
+                      background: staffSubTab === tab.key ? '#0D9488' : '#FFFFFF',
+                      color: staffSubTab === tab.key ? '#FFFFFF' : '#475569',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={loadStaffSubmissions}
+              >
+                Refresh
+              </button>
+            </div>
+
+            {filteredStaffSubmissions.length === 0 ? (
+              <div style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>
+                No {staffSubTab.toLowerCase()} staff module requests found.
+              </div>
+            ) : (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left' }}>
+                      <th style={{ padding: '12px 14px' }}>Module</th>
+                      <th style={{ padding: '12px 14px' }}>Created Item</th>
+                      <th style={{ padding: '12px 14px' }}>Submitted By</th>
+                      <th style={{ padding: '12px 14px' }}>Submitted At</th>
+                      <th style={{ padding: '12px 14px' }}>Status</th>
+                      <th style={{ padding: '12px 14px', textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredStaffSubmissions.map((s) => {
+                      const isPending = s.status === 'PENDING';
+                      return (
+                        <tr key={s.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '12px 14px', fontWeight: 700, color: '#0F766E' }}>
+                            {s.moduleLabel || s.moduleKey}
+                          </td>
+                          <td style={{ padding: '12px 14px' }}>
+                            <div style={{ fontWeight: 700, color: '#0f172a' }}>{s.title}</div>
+                            {s.subtitle && <div style={{ fontSize: 11.5, color: '#64748b' }}>{s.subtitle}</div>}
+                          </td>
+                          <td style={{ padding: '12px 14px' }}>
+                            <div style={{ fontWeight: 600 }}>{s.createdBy?.name || 'Staff'}</div>
+                            <div style={{ fontSize: 11, color: '#64748b' }}>
+                              {s.createdBy?.staff_type || s.createdBy?.role || 'STAFF'}
+                            </div>
+                          </td>
+                          <td style={{ padding: '12px 14px', fontSize: 12, color: '#64748b' }}>
+                            {s.createdAt ? new Date(s.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}
+                          </td>
+                          <td style={{ padding: '12px 14px' }}>
+                            <StatusBadge status={s.status} />
+                          </td>
+                          <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                            {isPending && isSuperAdminUser ? (
+                              <div style={{ display: 'inline-flex', gap: 6 }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
+                                  style={{ background: '#16A34A', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: 6, fontWeight: 700, cursor: 'pointer' }}
+                                  onClick={() => {
+                                    updateStaffSubmissionStatus(s.id, 'APPROVED');
+                                    loadStaffSubmissions();
+                                    setSuccessToast(`Approved "${s.title}"! Staff now has View-only access.`);
+                                    setTimeout(() => setSuccessToast(''), 3000);
+                                  }}
+                                >
+                                  Accept / Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
+                                  style={{ background: '#FEF2F2', color: '#DC2626', border: '1px solid #FECACA', padding: '6px 10px', borderRadius: 6, fontWeight: 700, cursor: 'pointer' }}
+                                  onClick={() => {
+                                    updateStaffSubmissionStatus(s.id, 'REJECTED');
+                                    loadStaffSubmissions();
+                                  }}
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                            ) : (
+                              <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
+                                {s.status === 'APPROVED' ? 'Approved (View Only)' : s.status}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Full-Screen Website Ad Preview Modal */}
       {previewAdModal && (
         <div
@@ -1794,7 +1986,6 @@ export default function RegistrationRequests() {
           </div>
         </div>
       )}
-
 
       {/* Full Details Modal */}
       <Modal

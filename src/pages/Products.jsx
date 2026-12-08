@@ -38,7 +38,17 @@ import {
 import { fetchCategoriesList } from '../api/categoryApi';
 import { uploadMerchantMedia } from '../api/merchantApi';
 import { useAuth } from '../context/AuthContext';
-import { normalizeRole, ROLES, isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
+import {
+  normalizeRole,
+  ROLES,
+  isMainSuperAdmin,
+  canCreateInModule,
+  recordCreatedByUser,
+  filterCreatedByCurrentUser,
+  submitForAdminApproval,
+  removeStaffSubmissionByRecord,
+  canStaffEditOrDeleteRow,
+} from '../utils/rbac';
 
 const PRODUCT_CATEGORIES = [
   'Kerala Kasavu Sarees',
@@ -265,6 +275,7 @@ export default function Products() {
         await deleteAdminProduct(productId);
       }
       setProducts((prev) => prev.filter((p) => p.id !== productId));
+      removeStaffSubmissionByRecord('products', [productId]);
       showToast('success', 'Product deleted successfully');
     } catch (err) {
       showToast('error', err.message || 'Failed to delete product');
@@ -328,7 +339,14 @@ export default function Products() {
       const created = isSeller
         ? await createCustomerProduct(payload)
         : await createAdminProduct(payload);
-      recordCreatedByUser('products', user, created?.id || created?.product_id);
+      submitForAdminApproval({
+        moduleKey: 'products',
+        moduleLabel: 'Products & Orders',
+        user,
+        recordIds: [created?.id, created?.product_id],
+        title: created?.name || newProduct.name,
+        subtitle: `${newProduct.category} • ₹${newProduct.price || 0}`,
+      });
 
       if (isSeller) {
         showToast('success', '🎉 Product request submitted! Waiting for Admin approval before it appears on the landing page.');
@@ -1028,7 +1046,7 @@ export default function Products() {
                       )}
 
                       {/* Action Bar (Allow/Deny + Live On/Off + Delete) */}
-                      {(isSuperAdminUser || isSeller) && (
+                      {(isSuperAdminUser || isSeller || canStaffEditOrDeleteRow('products', p, user)) && (
                       <div
                         style={{
                           marginTop: 'auto',

@@ -42,7 +42,15 @@ import {
   setStoredSliderIntervalSec,
 } from '../utils/useSliderInterval';
 import { useAuth } from '../context/AuthContext';
-import { isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
+import {
+  isMainSuperAdmin,
+  canCreateInModule,
+  recordCreatedByUser,
+  filterCreatedByCurrentUser,
+  submitForAdminApproval,
+  removeStaffSubmissionByRecord,
+  canStaffEditOrDeleteRow,
+} from '../utils/rbac';
 
 const PER_TYPE_SLIDER_CONTROLS = [
   { key: 'home_top', field: 'home_top_seconds', label: 'Top Banners', icon: '🎯', defaultSec: 4 },
@@ -584,7 +592,14 @@ export default function Promotions() {
       };
 
       const createdItem = await createPromotion(payload);
-      recordCreatedByUser('promotions', user, createdItem?.id || createdItem?._id);
+      submitForAdminApproval({
+        moduleKey: 'promotions',
+        moduleLabel: 'Promotions',
+        user,
+        recordIds: [createdItem?.id, createdItem?._id],
+        title: createdItem?.title || newPromo.title,
+        subtitle: `${currentPlacement} • ${newPromo.location || 'Kerala'}`,
+      });
 
       const formattedCreated = {
         id: createdItem.id || `p-${Date.now()}`,
@@ -703,6 +718,7 @@ export default function Promotions() {
     }
     try {
       await deletePromotion(id);
+      removeStaffSubmissionByRecord('promotions', [id]);
       setPromoList((prev) => prev.filter((p) => p.id !== id));
     } catch (err) {
       console.warn('Delete promo notice:', err);
@@ -1870,45 +1886,47 @@ export default function Promotions() {
                     </button>
                   )}
 
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEdit(promo)}
-                      className="btn btn-sm btn-outline"
-                      title="Edit Advertisement"
-                      style={{
-                        padding: '6px 12px',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                      }}
-                    >
-                      <HiOutlinePencil size={14} /> Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeletePromo(promo.id, promo.title)}
-                      className="btn btn-sm"
-                      title="Delete Advertisement"
-                      style={{
-                        padding: '6px 10px',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        background: '#fef2f2',
-                        color: '#ef4444',
-                        border: '1px solid #fecaca',
-                        borderRadius: 8,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                      }}
-                    >
-                      <HiOutlineTrash size={14} /> Delete
-                    </button>
-                  </div>
+                  {(isSuperAdminUser || canStaffEditOrDeleteRow('promotions', promo, user)) && (
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEdit(promo)}
+                        className="btn btn-sm btn-outline"
+                        title="Edit Advertisement"
+                        style={{
+                          padding: '6px 12px',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        <HiOutlinePencil size={14} /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePromo(promo.id, promo.title)}
+                        className="btn btn-sm"
+                        title="Delete Advertisement"
+                        style={{
+                          padding: '6px 10px',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          background: '#fef2f2',
+                          color: '#ef4444',
+                          border: '1px solid #fecaca',
+                          borderRadius: 8,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        <HiOutlineTrash size={14} /> Delete
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </motion.div>

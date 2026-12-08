@@ -141,6 +141,18 @@ export default function SellerOrdersPanel({
     setSearchQuery('');
   }, [mode]);
 
+  // Real-time sync: reload seller orders when buyer cancels/updates or every 30s
+  useEffect(() => {
+    if (!isSellerSubscribed || !onReload) return;
+    const handleSync = () => onReload();
+    window.addEventListener('logo-seller-orders-changed', handleSync);
+    const timer = setInterval(handleSync, 30000);
+    return () => {
+      window.removeEventListener('logo-seller-orders-changed', handleSync);
+      clearInterval(timer);
+    };
+  }, [isSellerSubscribed, onReload]);
+
   // Analytics numbers (exact SellerOrdersModal parity + Online/COD counts)
   const analytics = useMemo(() => {
     let onlineCount = 0;
@@ -282,6 +294,9 @@ export default function SellerOrdersPanel({
       );
       setNoticeMsg(`Order updated to ${nextStatus}.`);
       loadAnalytics(analyticsPeriod);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('logo-buyer-orders-changed', { detail: { orderId, status: nextStatus } }));
+      }
     } catch (err) {
       setErrorMsg(err.message || 'Failed to update order status.');
     }
@@ -329,6 +344,9 @@ export default function SellerOrdersPanel({
       );
       setNoticeMsg(`Order #${dispatchModalOrder.order_code || dispatchModalOrder.id} dispatched via ${dispatchForm.courier_partner}!`);
       setDispatchModalOrder(null);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('logo-buyer-orders-changed', { detail: { orderId: dispatchModalOrder.id, status: 'SHIPPED' } }));
+      }
       if (onReload) onReload();
     } catch (err) {
       setErrorMsg(err.message || 'Dispatch update failed.');

@@ -21,7 +21,13 @@ import Modal from '../components/UI/Modal';
 import StatsCard from '../components/UI/StatsCard';
 import KeralaGeographyMap from '../components/geography/KeralaGeographyMap';
 import { useAuth } from '../context/AuthContext';
-import { isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
+import {
+  isMainSuperAdmin,
+  canCreateInModule,
+  recordCreatedByUser,
+  filterCreatedByCurrentUser,
+  submitForAdminApproval,
+} from '../utils/rbac';
 import { geographyApi } from '../api/operationsApi';
 import { fetchMerchantsList, EMPTY_MERCHANT_IMAGE } from '../api/merchantApi';
 
@@ -145,7 +151,14 @@ export default function Geography() {
         town: newTownName.trim(),
         zones: zonesList,
       });
-      recordCreatedByUser('geography', user, res?.id || res?.town?.id || newTownName.trim());
+      submitForAdminApproval({
+        moduleKey: 'geography',
+        moduleLabel: 'Geography',
+        user,
+        recordIds: [res?.id, res?.town?.id, newTownName.trim()],
+        title: newTownName.trim(),
+        subtitle: `District: ${newTownDistrict}`,
+      });
 
       setAddModalSuccess(`Successfully added ${newTownName} to ${newTownDistrict} district!`);
       setNewTownName('');

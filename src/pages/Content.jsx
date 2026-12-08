@@ -12,7 +12,15 @@ import {
 import PageHeader from '../components/UI/PageHeader';
 import Modal from '../components/UI/Modal';
 import { useAuth } from '../context/AuthContext';
-import { isMainSuperAdmin, canCreateInModule, recordCreatedByUser, filterCreatedByCurrentUser } from '../utils/rbac';
+import {
+  isMainSuperAdmin,
+  canCreateInModule,
+  recordCreatedByUser,
+  filterCreatedByCurrentUser,
+  submitForAdminApproval,
+  removeStaffSubmissionByRecord,
+  canStaffEditOrDeleteRow,
+} from '../utils/rbac';
 import { contentApi } from '../api/operationsApi';
 
 export default function Content() {
@@ -82,7 +90,14 @@ export default function Content() {
         status: newNotif.status,
         sent: '0',
       });
-      recordCreatedByUser('content', user, created?.id);
+      submitForAdminApproval({
+        moduleKey: 'content',
+        moduleLabel: 'Content',
+        user,
+        recordIds: [created?.id],
+        title: created?.title || newNotif.title,
+        subtitle: 'Notification',
+      });
       setNotifications([created, ...notifications]);
       setShowNotifModal(false);
       setNewNotif({ title: '', message: '', status: 'active' });
@@ -97,6 +112,7 @@ export default function Content() {
     if (!window.confirm('Delete this notification?')) return;
     try {
       await contentApi.deleteNotification(id);
+      removeStaffSubmissionByRecord('content', [id]);
       setNotifications((prev) => prev.filter((n) => n.id !== id));
     } catch (err) {
       alert(`Failed to delete: ${err.message}`);
@@ -259,7 +275,7 @@ export default function Content() {
                           >
                             {notif.status}
                           </span>
-                          {isSuperAdminUser && (
+                          {(isSuperAdminUser || canStaffEditOrDeleteRow('content', notif, user)) && (
                             <button
                               className="btn btn-outline btn-sm btn-icon"
                               style={{ color: 'var(--danger)' }}
