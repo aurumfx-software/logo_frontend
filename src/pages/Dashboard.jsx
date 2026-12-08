@@ -100,11 +100,37 @@ const processTopCategories = (data) => {
   return top5;
 };
 
+const extractCount = (val) => {
+  if (val === null || val === undefined) return 0;
+  if (typeof val === 'object') {
+    return Number(val.count ?? val.total ?? val.value ?? val.amount ?? 0) || 0;
+  }
+  return Number(val) || 0;
+};
+
+const extractGrowth = (val, fallback = '0%') => {
+  if (val && typeof val === 'object') {
+    return val.change_pct || val.growth || fallback;
+  }
+  return val || fallback;
+};
+
 export default function Dashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [stats, setStats] = useState(dashboardStats);
+  const [stats, setStats] = useState({
+    totalUsers: 0,
+    totalMerchants: 0,
+    totalSearches: 0,
+    totalRevenue: 0,
+    activeAds: 0,
+    userGrowth: '0%',
+    merchantGrowth: '0%',
+    searchGrowth: '0%',
+    revenueGrowth: '0%',
+    adsGrowth: '0%',
+  });
   const [growthData, setGrowthData] = useState([]);
   const [weeklyGrowthData, setWeeklyGrowthData] = useState([]);
   const [growthPeriod, setGrowthPeriod] = useState('monthly');
@@ -163,21 +189,17 @@ export default function Dashboard() {
         ]);
         if (liveStats) {
           setStats({
-            totalUsers: liveStats.total_users ?? liveStats.totalUsers ?? 0,
-            totalMerchants: liveStats.total_merchants ?? liveStats.totalMerchants ?? 0,
-            totalSearches: liveStats.total_searches ?? liveStats.totalSearches ?? liveStats.total_views ?? 0,
-            totalRevenue: Number(
-              liveStats.total_revenue ??
-                liveStats.totalRevenue ??
-                walletSummary?.total_received ??
-                walletSummary?.company_balance ??
-                0
-            ),
-            activeAds: liveStats.active_ads ?? liveStats.activeAds ?? 0,
-            userGrowth: liveStats.user_growth ?? liveStats.growth?.users_change_pct ?? '0%',
-            merchantGrowth: liveStats.merchant_growth ?? liveStats.growth?.merchants_change_pct ?? '0%',
-            searchGrowth: liveStats.search_growth ?? liveStats.growth?.searches_change_pct ?? '0%',
-            revenueGrowth: liveStats.revenue_growth ?? liveStats.growth?.revenue_change_pct ?? '0%',
+            totalUsers: extractCount(liveStats.total_users ?? liveStats.totalUsers ?? liveStats.cards?.total_users),
+            totalMerchants: extractCount(liveStats.total_merchants ?? liveStats.totalMerchants ?? liveStats.cards?.total_merchants),
+            totalSearches: extractCount(liveStats.total_searches ?? liveStats.totalSearches ?? liveStats.total_views ?? liveStats.cards?.total_searches),
+            totalRevenue:
+              extractCount(liveStats.total_revenue ?? liveStats.totalRevenue ?? liveStats.cards?.revenue) ||
+              Number(walletSummary?.total_received ?? walletSummary?.company_balance ?? 0),
+            activeAds: extractCount(liveStats.active_ads ?? liveStats.activeAds),
+            userGrowth: extractGrowth(liveStats.total_users, liveStats.user_growth ?? liveStats.growth?.users_change_pct ?? '0%'),
+            merchantGrowth: extractGrowth(liveStats.total_merchants, liveStats.merchant_growth ?? liveStats.growth?.merchants_change_pct ?? '0%'),
+            searchGrowth: extractGrowth(liveStats.total_searches, liveStats.search_growth ?? liveStats.growth?.searches_change_pct ?? '0%'),
+            revenueGrowth: extractGrowth(liveStats.total_revenue, liveStats.revenue_growth ?? liveStats.growth?.revenue_change_pct ?? '0%'),
             adsGrowth: liveStats.ads_growth ?? '0%',
           });
           if (Array.isArray(liveStats.category_distribution) && liveStats.category_distribution.length > 0) {
