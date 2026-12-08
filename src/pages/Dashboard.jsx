@@ -62,11 +62,14 @@ const CustomTooltip = ({ active, payload, label }) => {
 
 const processTopCategories = (data) => {
   if (!Array.isArray(data) || data.length === 0) return [];
-  
+
   const palette = ['#FF6B6B', '#FFB946', '#FF9800', '#3B82F6', '#9C27B0', '#10B981', '#607D8B'];
 
+  const nonZero = data.filter((d) => Number(d.value || d.count || 0) > 0);
+  const source = nonZero.length > 0 ? nonZero : data;
+
   // Sort descending by value
-  const sorted = [...data].sort((a, b) => Number(b.value || b.count || 0) - Number(a.value || a.count || 0));
+  const sorted = [...source].sort((a, b) => Number(b.value || b.count || 0) - Number(a.value || a.count || 0));
 
   if (sorted.length <= 5) {
     return sorted.map((item, idx) => ({
@@ -102,8 +105,10 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [stats, setStats] = useState(dashboardStats);
-  const [growthData, setGrowthData] = useState(platformGrowthData);
-  const [catDistribution, setCatDistribution] = useState(categoryDistribution);
+  const [growthData, setGrowthData] = useState([]);
+  const [weeklyGrowthData, setWeeklyGrowthData] = useState([]);
+  const [growthPeriod, setGrowthPeriod] = useState('monthly');
+  const [catDistribution, setCatDistribution] = useState([]);
   const [activityFeed, setActivityFeed] = useState([]);
   const [quickCounts, setQuickCounts] = useState({
     pendingRegistrations: 0,
@@ -192,7 +197,10 @@ export default function Dashboard() {
         const chartsData = await adminService.getDashboardCharts();
         if (chartsData) {
           if (Array.isArray(chartsData.growth_trends)) setGrowthData(chartsData.growth_trends);
-          if (Array.isArray(chartsData.category_distribution)) setCatDistribution(chartsData.category_distribution);
+          if (Array.isArray(chartsData.weekly_trends)) setWeeklyGrowthData(chartsData.weekly_trends);
+          if (Array.isArray(chartsData.category_distribution) && chartsData.category_distribution.length > 0) {
+            setCatDistribution(chartsData.category_distribution);
+          }
         }
       } catch (chartErr) {
         console.warn('Backend live dashboard charts notice:', chartErr);
@@ -280,7 +288,7 @@ export default function Dashboard() {
           suspendedMerchants: suspendedM,
           activePromotions: activeP,
         });
-      } catch (_) {}
+      } catch (_) { }
     }
     loadLiveDashboard();
   }, [isCustomerDashboard]);
@@ -343,14 +351,26 @@ export default function Dashboard() {
           <div className="card-header">
             <h3 className="card-header-title">Platform Growth</h3>
             <div className="tabs" style={{ marginBottom: 0 }}>
-              <button className="tab active">Monthly</button>
-              <button className="tab">Weekly</button>
+              <button
+                type="button"
+                className={`tab ${growthPeriod === 'monthly' ? 'active' : ''}`}
+                onClick={() => setGrowthPeriod('monthly')}
+              >
+                Monthly
+              </button>
+              <button
+                type="button"
+                className={`tab ${growthPeriod === 'weekly' ? 'active' : ''}`}
+                onClick={() => setGrowthPeriod('weekly')}
+              >
+                Weekly
+              </button>
             </div>
           </div>
           <div className="card-body">
             <div className="chart-container">
               <ResponsiveContainer>
-                <LineChart data={growthData}>
+                <LineChart data={growthPeriod === 'weekly' && weeklyGrowthData.length > 0 ? weeklyGrowthData : growthData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" />
                   <XAxis dataKey="month" stroke="#9CA3AF" fontSize={12} />
                   <YAxis stroke="#9CA3AF" fontSize={12} />
