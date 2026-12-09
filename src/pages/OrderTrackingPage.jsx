@@ -280,7 +280,7 @@ export default function OrderTrackingPage() {
   const status = statusMap[rawStatus] || rawStatus;
   const isCancelled = order.is_cancelled || status === 'CANCELLED';
   const isDelivered = status === 'DELIVERED';
-  const canCancelOrder = !isCancelled && !isDelivered;
+  const canCancelOrder = !isCancelled && ['PLACED', 'ORDERED', 'CONFIRMED', 'NEW', 'PENDING', 'PACKED', 'CONTACTED'].includes(rawStatus);
 
   const stepKeys = ['PLACED', 'CONFIRMED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED'];
   let currentStepIdx = stepKeys.indexOf(status);
@@ -959,7 +959,7 @@ export default function OrderTrackingPage() {
                 </div>
 
                 {/* Cancel Button if eligible */}
-                {canCancelOrder && (
+                {canCancelOrder ? (
                   <button
                     type="button"
                     onClick={handleCancelOrder}
@@ -982,7 +982,22 @@ export default function OrderTrackingPage() {
                   >
                     {cancelling ? 'Cancelling...' : 'Cancel Order'}
                   </button>
-                )}
+                ) : !isCancelled && !isDelivered ? (
+                  <div
+                    style={{
+                      marginTop: '12px',
+                      padding: '10px 12px',
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '10px',
+                      fontSize: '11.5px',
+                      color: '#64748b',
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    Order has already been dispatched and cannot be cancelled. You can request a return once delivered.
+                  </div>
+                ) : null}
               </div>
             </div>
 
