@@ -280,7 +280,10 @@ export default function OrderTrackingPage() {
   const status = statusMap[rawStatus] || rawStatus;
   const isCancelled = order.is_cancelled || status === 'CANCELLED';
   const isDelivered = status === 'DELIVERED';
-  const canCancelOrder = !isCancelled && ['PLACED', 'ORDERED', 'CONFIRMED', 'NEW', 'PENDING', 'PACKED', 'CONTACTED'].includes(rawStatus);
+  const isDispatched =
+    Boolean((order.tracking_number && String(order.tracking_number).trim()) || (order.courier_partner && String(order.courier_partner).trim())) ||
+    ['SHIPPED', 'IN_TRANSIT', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(rawStatus);
+  const canCancelOrder = !isCancelled && !isDispatched;
 
   const stepKeys = ['PLACED', 'CONFIRMED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED'];
   let currentStepIdx = stepKeys.indexOf(status);

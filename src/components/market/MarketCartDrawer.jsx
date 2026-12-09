@@ -474,7 +474,10 @@ export default function MarketCartDrawer({
                   const status = (ord.delivery_status || ord.status || 'ORDERED').toUpperCase();
                   const isCancelled = ord.is_cancelled || status === 'CANCELLED';
                   const isDelivered = status === 'DELIVERED';
-                  const canCancel = !isCancelled && ['PLACED', 'ORDERED', 'CONFIRMED', 'NEW', 'PENDING', 'PACKED', 'CONTACTED'].includes(status);
+                  const isDispatched =
+                    Boolean((ord.tracking_number && String(ord.tracking_number).trim()) || (ord.courier_partner && String(ord.courier_partner).trim())) ||
+                    ['SHIPPED', 'IN_TRANSIT', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(status);
+                  const canCancel = !isCancelled && !isDispatched;
 
                   return (
                     <div key={ord.id || ord.order_code || idx} className="mkt-cart-item" style={{ flexDirection: 'column' }}>
