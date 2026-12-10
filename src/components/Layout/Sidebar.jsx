@@ -31,7 +31,7 @@ import {
   HiOutlineClipboardList,
 } from 'react-icons/hi';
 import { useAuth } from '../../context/AuthContext';
-import { normalizeRole, getRoleDisplayTitle, ROLES, getStaffPermissions, isMainSuperAdmin, canAccessModule, isPortalStaff, getUserModuleAccessList } from '../../utils/rbac';
+import { normalizeRole, getRoleDisplayTitle, ROLES, getStaffPermissions, isMainSuperAdmin, canAccessModule, isPortalStaff, getUserModuleAccessList, filterCreatedByCurrentUser } from '../../utils/rbac';
 import { getStaffTypeTheme } from '../../api/userApi';
 import { fetchAdminWithdrawals } from '../../api/walletApi';
 import { apiFetch } from '../../api/apiClient';
@@ -168,10 +168,10 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
           apiFetch('/api/v1/merchants/promo-access-requests?status=PENDING').then((r) => r.json()).catch(() => null),
           apiFetch('/api/v1/subscriptions/admin/requests?status=PENDING').then((r) => r.json()).catch(() => null),
         ]);
-        const c1 = Array.isArray(regRes?.data) ? regRes.data.length : 0;
-        const c2 = Array.isArray(promoRes?.data) ? promoRes.data.length : 0;
-        const c3 = Array.isArray(subRes?.data) ? subRes.data.length : 0;
-        const total = c1 + c2 + c3;
+        const r1 = filterCreatedByCurrentUser('merchants', Array.isArray(regRes?.data) ? regRes.data : [], effectiveUser);
+        const r2 = filterCreatedByCurrentUser('promo_access', Array.isArray(promoRes?.data) ? promoRes.data : [], effectiveUser);
+        const r3 = filterCreatedByCurrentUser('subscribers', Array.isArray(subRes?.data) ? subRes.data : [], effectiveUser);
+        const total = r1.length + r2.length + r3.length;
         setRegBadgeCount(total);
         localStorage.setItem('registration_requests_count', String(total));
       } catch (e) {}
@@ -206,7 +206,7 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
       window.removeEventListener('registration-count-updated', handleCountChange);
       window.removeEventListener('withdrawals-count-updated', handleWithdrawalsCountChange);
     };
-  }, [isAdminUser]);
+  }, [isAdminUser, effectiveUser?.id, effectiveUser?.email]);
 
   const handleLogout = async () => {
     if (onCloseMobile) onCloseMobile();
