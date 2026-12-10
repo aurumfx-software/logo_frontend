@@ -167,7 +167,10 @@ export default function SellerOrdersPanel({
         fetchMyWalletSummary().catch(() => null),
         fetchSellerReturns().catch(() => []),
       ]);
-      if (Array.isArray(retList)) setSellerReturns(retList);
+      if (Array.isArray(retList)) {
+        const orderIdSet = new Set((sellerOrders || []).map((o) => String(o.id)));
+        setSellerReturns(retList.filter((r) => orderIdSet.has(String(r.order_id))));
+      }
       if (bank) {
         setBankDetails(bank);
         setBankForm({
@@ -186,7 +189,7 @@ export default function SellerOrdersPanel({
     if (isSellerSubscribed) {
       loadBankAndWallet();
     }
-  }, [isSellerSubscribed, mode]);
+  }, [isSellerSubscribed, mode, sellerOrders.length]);
 
   const handleSaveBankDetails = async (e) => {
     e.preventDefault();
