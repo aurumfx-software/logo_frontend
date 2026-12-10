@@ -24,6 +24,9 @@ import {
   saveSellerBankDetails,
   fetchMyWalletSummary,
   requestWalletWithdrawal,
+  fetchSellerReturns,
+  approveReturnRequest,
+  updateReturnStatus,
   formatMediaUrl,
 } from '../../api/productApi';
 
@@ -145,6 +148,8 @@ export default function SellerOrdersPanel({
   const [savingBank, setSavingBank] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [bankModalMsg, setBankModalMsg] = useState({ type: '', text: '' });
+  const [sellerReturns, setSellerReturns] = useState([]);
+  const [returnActionLoadingId, setReturnActionLoadingId] = useState(null);
   const [returnedToSellerIds, setReturnedToSellerIds] = useState(() => {
     try {
       const raw = localStorage.getItem('logo_seller_rto_confirmed_ids');
@@ -156,10 +161,12 @@ export default function SellerOrdersPanel({
 
   const loadBankAndWallet = async () => {
     try {
-      const [bank, wallet] = await Promise.all([
+      const [bank, wallet, retList] = await Promise.all([
         fetchSellerBankDetails().catch(() => null),
         fetchMyWalletSummary().catch(() => null),
+        fetchSellerReturns().catch(() => []),
       ]);
+      if (Array.isArray(retList)) setSellerReturns(retList);
       if (bank) {
         setBankDetails(bank);
         setBankForm({
@@ -233,6 +240,46 @@ export default function SellerOrdersPanel({
       setBankModalMsg({ type: 'error', text: err?.message || 'Withdrawal request failed' });
     } finally {
       setWithdrawing(false);
+    }
+  };
+
+  const returnsByOrderId = useMemo(() => {
+    const map = {};
+    (sellerReturns || []).forEach((r) => {
+      if (r?.order_id) map[String(r.order_id)] = r;
+    });
+    return map;
+  }, [sellerReturns]);
+
+  const handleSellerConfirmReturn = async (ret) => {
+    setReturnActionLoadingId(ret.id);
+    try {
+      const updated = await approveReturnRequest(ret.id, 'Confirmed by seller');
+      setSellerReturns((prev) => prev.map((r) => (r.id === ret.id ? updated : r)));
+      setNoticeMsg(`Return ${ret.return_number} confirmed!`);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('logo-buyer-orders-changed', { detail: { orderId: ret.order_id } }));
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to confirm return');
+    } finally {
+      setReturnActionLoadingId(null);
+    }
+  };
+
+  const handleSellerReturnStep = async (ret, nextStatus) => {
+    setReturnActionLoadingId(ret.id);
+    try {
+      const updated = await updateReturnStatus(ret.id, nextStatus, `Updated to ${nextStatus.replace(/_/g, ' ')}`);
+      setSellerReturns((prev) => prev.map((r) => (r.id === ret.id ? updated : r)));
+      setNoticeMsg(`Return ${ret.return_number} updated to ${nextStatus.replace(/_/g, ' ')}`);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('logo-buyer-orders-changed', { detail: { orderId: ret.order_id } }));
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to update return status');
+    } finally {
+      setReturnActionLoadingId(null);
     }
   };
 
@@ -941,6 +988,122 @@ export default function SellerOrdersPanel({
                         )}
                       </div>
                     )}
+
+                    {/* Buyer Return Request & Return Route Map (for Delivered Orders) */}
+                    {returnsByOrderId[String(ord.id)] && (() => {
+                      const ret = returnsByOrderId[String(ord.id)];
+                      const retStatus = String(ret.return_status || ret.status || 'REQUESTED').toUpperCase();
+                      const retSteps = [
+                        { key: 'REQUESTED', label: 'Requested' },
+                        { key: 'APPROVED', label: 'Confirmed' },
+                        { key: 'PICKUP_SCHEDULED', label: 'Pickup' },
+                        { key: 'RETURN_SHIPPED', label: 'In Transit' },
+                        { key: 'COMPLETED', label: 'Returned' },
+                      ];
+                      const statusIdxMap = {
+                        REQUESTED: 0,
+                        UNDER_REVIEW: 0,
+                        APPROVED: 1,
+                        PICKUP_SCHEDULED: 2,
+                        PICKUP_COMPLETED: 3,
+                        RETURN_SHIPPED: 3,
+                        RECEIVED: 4,
+                        COMPLETED: 4,
+                      };
+                      const activeRetIdx = statusIdxMap[retStatus] ?? 0;
+                      const isBusy = returnActionLoadingId === ret.id;
+                      return (
+                        <div style={{ padding: 12, background: '#faf5ff', border: '1px solid #ddd6fe', borderRadius: 10 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                            <div>
+                              <strong style={{ color: '#6d28d9', fontSize: 12.5 }}>
+                                Return Requested ({ret.return_number})
+                              </strong>
+                              <span style={{ marginLeft: 8, fontSize: 11.5, color: '#475569', fontWeight: 700 }}>
+                                Reason: {String(ret.return_reason || '').replace(/_/g, ' ')}
+                              </span>
+                            </div>
+                            <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 6, background: '#ede9fe', color: '#5b21b6' }}>
+                              {retStatus.replace(/_/g, ' ')}
+                            </span>
+                          </div>
+                          {ret.description && (
+                            <div style={{ fontSize: 12, color: '#475569', marginBottom: 8 }}>{ret.description}</div>
+                          )}
+
+                          {/* Seller Return Route Map */}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                            {retSteps.map((rs, idx) => {
+                              const passed = activeRetIdx >= idx;
+                              return (
+                                <React.Fragment key={rs.key}>
+                                  <span
+                                    style={{
+                                      fontSize: 11,
+                                      fontWeight: 800,
+                                      padding: '3px 8px',
+                                      borderRadius: 999,
+                                      background: passed ? '#7c3aed' : '#fff',
+                                      color: passed ? '#fff' : '#94a3b8',
+                                      border: passed ? 'none' : '1px solid #cbd5e1',
+                                    }}
+                                  >
+                                    {passed ? '✓ ' : ''}{rs.label}
+                                  </span>
+                                  {idx < retSteps.length - 1 && (
+                                    <span style={{ color: activeRetIdx > idx ? '#7c3aed' : '#cbd5e1', fontWeight: 900 }}>→</span>
+                                  )}
+                                </React.Fragment>
+                              );
+                            })}
+                          </div>
+
+                          {/* Seller Return Action Buttons */}
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            {(retStatus === 'REQUESTED' || retStatus === 'UNDER_REVIEW') && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleSellerConfirmReturn(ret)}
+                                style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: '#7c3aed', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                              >
+                                {isBusy ? 'Confirming...' : 'Confirm Return'}
+                              </button>
+                            )}
+                            {retStatus === 'APPROVED' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleSellerReturnStep(ret, 'PICKUP_SCHEDULED')}
+                                style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                              >
+                                Schedule Return Pickup
+                              </button>
+                            )}
+                            {retStatus === 'PICKUP_SCHEDULED' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleSellerReturnStep(ret, 'RETURN_SHIPPED')}
+                                style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: '#059669', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                              >
+                                Mark Return In Transit
+                              </button>
+                            )}
+                            {(retStatus === 'RETURN_SHIPPED' || retStatus === 'PICKUP_COMPLETED') && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleSellerReturnStep(ret, 'COMPLETED')}
+                                style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                              >
+                                Confirm Return Received
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* Action Buttons Strip */}
                     {!isCancelled && (

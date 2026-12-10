@@ -64,7 +64,7 @@ export default function OrderTrackingPage() {
   const [returnData, setReturnData] = useState(null);
   const [returnLoading, setReturnLoading] = useState(false);
   const [showReturnForm, setShowReturnForm] = useState(false);
-  const [returnReason, setReturnReason] = useState('Defective or damaged item');
+  const [returnReason, setReturnReason] = useState('PRODUCT_DAMAGED');
   const [returnNotes, setReturnNotes] = useState('');
   const [submittingReturn, setSubmittingReturn] = useState(false);
   const [submittingReview, setSubmittingReview] = useState(false);
@@ -160,13 +160,18 @@ export default function OrderTrackingPage() {
     try {
       const created = await createReturnRequest({
         order_id: order.id,
-        reason: returnReason,
-        reason_details: returnNotes,
+        quantity: Number(order.quantity || 1),
+        return_reason: returnReason,
+        description: returnNotes,
+        return_type: 'MANUAL_PICKUP',
       });
       setReturnData(created);
       setShowReturnForm(false);
       setReturnNotes('');
-      alert('Return request submitted successfully!');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('logo-seller-orders-changed', { detail: { orderId: order.id } }));
+      }
+      alert('Return request submitted successfully! Seller will confirm pickup soon.');
     } catch (err) {
       alert(err?.message || 'Failed to submit return request');
     } finally {
@@ -663,79 +668,177 @@ export default function OrderTrackingPage() {
 
                 {returnData ? (
                   <div style={{ fontSize: 13 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
-                      <span>
-                        <strong>Return Status:</strong>{' '}
-                        <span style={{ color: '#6d28d9', fontWeight: 800 }}>{returnData.status}</span>
-                      </span>
-                      {returnData.tracking_id && (
-                        <span>
-                          <strong>Tracking ID:</strong> {returnData.tracking_id}
-                        </span>
-                      )}
-                    </div>
-                    {returnData.current_location && (
-                      <p style={{ margin: '0 0 8px', fontSize: 12, color: '#475569' }}>
-                        <strong>Current Location:</strong> {returnData.current_location}
-                      </p>
-                    )}
-                    {Array.isArray(returnData.tracking_history) && returnData.tracking_history.length > 0 && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
-                        {returnData.tracking_history.map((h, i) => (
-                          <div
-                            key={i}
-                            style={{
-                              fontSize: 12,
-                              background: '#faf5ff',
-                              border: '1px solid #ede9fe',
-                              padding: '6px 10px',
-                              borderRadius: 8,
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                            }}
-                          >
+                    {(() => {
+                      const retStatus = String(returnData.return_status || returnData.status || 'REQUESTED').toUpperCase();
+                      const retSteps = [
+                        { key: 'REQUESTED', label: 'Return Requested', desc: '7-day return request submitted by buyer' },
+                        { key: 'APPROVED', label: 'Seller Confirmed', desc: 'Seller confirmed return request' },
+                        { key: 'PICKUP_SCHEDULED', label: 'Pickup Scheduled', desc: 'Courier pickup scheduled from buyer address' },
+                        { key: 'RETURN_SHIPPED', label: 'Return In Transit', desc: 'Parcel returning back to seller' },
+                        { key: 'COMPLETED', label: 'Returned & Completed', desc: 'Received by seller & refund processed' },
+                      ];
+                      const statusOrder = {
+                        REQUESTED: 0,
+                        UNDER_REVIEW: 0,
+                        APPROVED: 1,
+                        PICKUP_SCHEDULED: 2,
+                        PICKUP_COMPLETED: 3,
+                        RETURN_SHIPPED: 3,
+                        RECEIVED: 4,
+                        INSPECTED: 4,
+                        REFUND_PROCESSING: 4,
+                        REFUNDED: 4,
+                        COMPLETED: 4,
+                      };
+                      const activeRetIdx = retStatus === 'REJECTED' ? -1 : (statusOrder[retStatus] ?? 0);
+                      const historyList = Array.isArray(returnData.history) && returnData.history.length > 0
+                        ? returnData.history
+                        : Array.isArray(returnData.tracking_history)
+                        ? returnData.tracking_history
+                        : [];
+
+                      return (
+                        <>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
                             <span>
-                              <strong>{h.status || 'Update'}</strong>
-                              {h.location ? ` (${h.location})` : ''}
-                              {h.description || h.note ? ` — ${h.description || h.note}` : ''}
+                              <strong>Return #{returnData.return_number || returnData.id}:</strong>{' '}
+                              <span style={{ color: retStatus === 'REJECTED' ? '#dc2626' : '#6d28d9', fontWeight: 800 }}>
+                                {retStatus.replace(/_/g, ' ')}
+                              </span>
                             </span>
-                            {h.timestamp && (
-                              <span style={{ fontSize: 11, color: '#94a3b8' }}>
-                                {new Date(h.timestamp).toLocaleString('en-IN', {
-                                  day: '2-digit',
-                                  month: 'short',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
+                            {(returnData.awb_number || returnData.tracking_id) && (
+                              <span>
+                                <strong>AWB / Tracking ID:</strong> {returnData.awb_number || returnData.tracking_id}
                               </span>
                             )}
                           </div>
-                        ))}
-                      </div>
-                    )}
+
+                          {/* Customer Return Route Map / Stepper (Below Delivered) */}
+                          {retStatus !== 'REJECTED' && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 18, padding: '8px 0 8px 26px', position: 'relative', marginBottom: 12 }}>
+                              {retSteps.map((rs, rIdx) => {
+                                const passed = activeRetIdx >= rIdx;
+                                const isCurr = activeRetIdx === rIdx;
+                                return (
+                                  <div key={rs.key} style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                                    {rIdx < retSteps.length - 1 && (
+                                      <div
+                                        style={{
+                                          position: 'absolute',
+                                          left: -17,
+                                          top: 20,
+                                          bottom: -20,
+                                          width: 2,
+                                          background: activeRetIdx > rIdx ? '#7c3aed' : '#e2e8f0',
+                                        }}
+                                      />
+                                    )}
+                                    <div
+                                      style={{
+                                        position: 'absolute',
+                                        left: -25,
+                                        top: 0,
+                                        width: 18,
+                                        height: 18,
+                                        borderRadius: '50%',
+                                        background: passed ? '#7c3aed' : '#fff',
+                                        color: passed ? '#fff' : '#94a3b8',
+                                        border: passed ? 'none' : '2px solid #cbd5e1',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        fontSize: 10,
+                                        fontWeight: 900,
+                                        boxShadow: isCurr ? '0 0 0 4px #ede9fe' : 'none',
+                                      }}
+                                    >
+                                      {passed ? '✓' : rIdx + 1}
+                                    </div>
+                                    <div>
+                                      <div style={{ fontSize: 12.5, fontWeight: 800, color: isCurr ? '#6d28d9' : passed ? '#0f172a' : '#94a3b8' }}>
+                                        {rs.label}
+                                      </div>
+                                      <div style={{ fontSize: 11.5, color: '#64748b' }}>{rs.desc}</div>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {historyList.length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                              {historyList.map((h, i) => (
+                                <div
+                                  key={i}
+                                  style={{
+                                    fontSize: 12,
+                                    background: '#faf5ff',
+                                    border: '1px solid #ede9fe',
+                                    padding: '6px 10px',
+                                    borderRadius: 8,
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                  }}
+                                >
+                                  <span>
+                                    <strong>{String(h.status || 'Update').replace(/_/g, ' ')}</strong>
+                                    {h.location ? ` (${h.location})` : ''}
+                                    {h.remarks || h.description || h.note ? ` — ${h.remarks || h.description || h.note}` : ''}
+                                  </span>
+                                  {(h.created_at || h.timestamp) && (
+                                    <span style={{ fontSize: 11, color: '#94a3b8' }}>
+                                      {new Date(h.created_at || h.timestamp).toLocaleString('en-IN', {
+                                        day: '2-digit',
+                                        month: 'short',
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })}
+                                    </span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 ) : !showReturnForm ? (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                    <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>
-                      Issue with your delivered item? Request a return pickup & refund.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setShowReturnForm(true)}
-                      style={{
-                        padding: '8px 14px',
-                        borderRadius: 8,
-                        border: '1px solid #7c3aed',
-                        background: '#f5f3ff',
-                        color: '#6d28d9',
-                        fontSize: 12.5,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Request Return
-                    </button>
-                  </div>
+                  (() => {
+                    const deliveredRef = order.delivered_at || order.updated_at || order.placed_at || order.created_at;
+                    const daysSinceDelivery = deliveredRef
+                      ? (Date.now() - new Date(deliveredRef).getTime()) / 86400000
+                      : 0;
+                    const within7Days = daysSinceDelivery <= 7;
+                    return (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                        <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>
+                          {within7Days
+                            ? '7-Day Return Policy: Not satisfied? Request a return pickup within 7 days of delivery.'
+                            : '7-day return window for this delivered order has closed.'}
+                        </p>
+                        {within7Days && (
+                          <button
+                            type="button"
+                            onClick={() => setShowReturnForm(true)}
+                            style={{
+                              padding: '8px 14px',
+                              borderRadius: 8,
+                              border: '1px solid #7c3aed',
+                              background: '#f5f3ff',
+                              color: '#6d28d9',
+                              fontSize: 12.5,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Request Return (7 Days)
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()
                 ) : (
                   <form onSubmit={handleSubmitReturn} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <select
@@ -743,10 +846,12 @@ export default function OrderTrackingPage() {
                       onChange={(e) => setReturnReason(e.target.value)}
                       style={{ padding: 8, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
                     >
-                      <option value="Defective or damaged item">Defective or damaged item</option>
-                      <option value="Wrong item delivered">Wrong item delivered</option>
-                      <option value="Size or fit issue">Size or fit issue</option>
-                      <option value="Missing parts or accessories">Missing parts or accessories</option>
+                      <option value="PRODUCT_DAMAGED">Defective or damaged item</option>
+                      <option value="WRONG_PRODUCT">Wrong item delivered</option>
+                      <option value="SIZE_OR_FIT">Size or fit issue</option>
+                      <option value="NOT_AS_DESCRIBED">Not as described</option>
+                      <option value="QUALITY_ISSUE">Quality issue / Do not want item</option>
+                      <option value="MISSING_ACCESSORIES">Missing parts or accessories</option>
                     </select>
                     <textarea
                       rows={2}

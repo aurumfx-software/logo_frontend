@@ -41,6 +41,7 @@ import {
   submitForAdminApproval,
   removeStaffSubmissionByRecord,
   canStaffEditOrDeleteRow,
+  hasPendingStaffSubmission,
 } from '../utils/rbac';
 import {
   STATE_DISTRICT_REGIONS,
@@ -737,7 +738,9 @@ export default function Users() {
     {
       key: 'status',
       label: 'Status',
-      render: (val) => <StatusBadge status={val} />,
+      render: (val, row) => (
+        <StatusBadge status={hasPendingStaffSubmission('users', row) ? 'pending' : val} />
+      ),
     },
     {
       key: 'actions',

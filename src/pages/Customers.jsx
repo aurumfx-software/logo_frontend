@@ -44,6 +44,7 @@ import {
   submitForAdminApproval,
   removeStaffSubmissionByRecord,
   canStaffEditOrDeleteRow,
+  hasPendingStaffSubmission,
 } from '../utils/rbac';
 import { adminAdjustWallet } from '../api/walletApi';
 
@@ -535,6 +536,9 @@ export default function Customers() {
       key: 'is_active',
       label: 'Status',
       render: (val, row) => {
+        if (hasPendingStaffSubmission('customers', row)) {
+          return <StatusBadge status="pending" />;
+        }
         const isActive = val !== false && row.status !== 'INACTIVE' && row.status !== 'suspended';
         return <StatusBadge status={isActive ? 'active' : 'suspended'} />;
       },

@@ -541,3 +541,16 @@ export function canStaffEditOrDeleteRow(moduleKey, item, user) {
   if (!user) return false;
   return getRecordApprovalStatus(moduleKey, item) === 'PENDING';
 }
+
+export function hasPendingStaffSubmission(moduleKey, item) {
+  const candidates = _extractRecordIdCandidates(item);
+  if (candidates.length === 0) return false;
+  const list = getStaffSubmissions();
+  const match = list.find(
+    (s) =>
+      s.moduleKey === moduleKey &&
+      Array.isArray(s.recordIds) &&
+      s.recordIds.some((rid) => candidates.includes(String(rid)))
+  );
+  return Boolean(match && match.status === 'PENDING');
+}

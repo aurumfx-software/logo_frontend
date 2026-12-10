@@ -163,7 +163,7 @@ export default function DeliveryAddressModal({
     navigator.geolocation.getCurrentPosition(
       async (position) => {
         try {
-          const { latitude, longitude } = position.coords;
+          const { latitude, longitude, accuracy } = position.coords;
           let detectedCity = '';
           let detectedDistrict = '';
           let detectedPincode = '';
@@ -171,42 +171,76 @@ export default function DeliveryAddressModal({
           let detectedLandmark = '';
           let detectedState = 'Kerala';
 
-          try {
-            const res = await fetch(
-              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
-              { headers: { 'Accept-Language': 'en' } }
-            );
-            if (res.ok) {
-              const data = await res.json();
-              const a = data.address || {};
-              detectedCity =
-                a.town || a.city || a.suburb || a.village || a.neighbourhood || a.county || '';
-              detectedDistrict = a.state_district || a.district || a.county || '';
-              detectedPincode = (a.postcode || '').replace(/\s+/g, '').slice(0, 6);
-              detectedRoad = [a.house_number, a.road, a.residential, a.suburb]
-                .filter(Boolean)
-                .join(', ');
-              detectedLandmark = a.neighbourhood || a.amenity || a.suburb || '';
-              if (a.state) detectedState = a.state;
-            }
-          } catch (_) {}
+          // 1. Prefer Google Maps Geocoder when loaded for higher Indian street/pincode accuracy
+          if (typeof window !== 'undefined' && window.google?.maps?.Geocoder) {
+            try {
+              const geocoder = new window.google.maps.Geocoder();
+              const geoRes = await new Promise((resolve) => {
+                geocoder.geocode({ location: { lat: latitude, lng: longitude } }, (results, status) => {
+                  if (status === 'OK' && Array.isArray(results) && results.length > 0) resolve(results);
+                  else resolve(null);
+                });
+              });
+              if (geoRes && geoRes[0]) {
+                const comps = geoRes[0].address_components || [];
+                const pick = (type) => comps.find((c) => c.types.includes(type))?.long_name || '';
+                detectedCity =
+                  pick('locality') ||
+                  pick('sublocality_level_1') ||
+                  pick('administrative_area_level_3') ||
+                  '';
+                detectedDistrict = pick('administrative_area_level_2') || '';
+                detectedPincode = (pick('postal_code') || '').replace(/\s+/g, '').slice(0, 6);
+                detectedLandmark = pick('sublocality_level_1') || pick('sublocality_level_2') || '';
+                detectedRoad = [pick('street_number'), pick('route'), pick('sublocality_level_2')]
+                  .filter(Boolean)
+                  .join(', ') || geoRes[0].formatted_address?.split(',').slice(0, 2).join(', ') || '';
+                const stName = pick('administrative_area_level_1');
+                if (stName) detectedState = stName;
+              }
+            } catch (_) {}
+          }
+
+          // 2. Fallback to OpenStreetMap Nominatim
+          if (!detectedCity && !detectedPincode) {
+            try {
+              const res = await fetch(
+                `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
+                { headers: { 'Accept-Language': 'en' } }
+              );
+              if (res.ok) {
+                const data = await res.json();
+                const a = data.address || {};
+                detectedCity =
+                  a.town || a.city || a.suburb || a.village || a.neighbourhood || a.county || '';
+                detectedDistrict = a.state_district || a.district || a.county || '';
+                detectedPincode = (a.postcode || '').replace(/\s+/g, '').slice(0, 6);
+                detectedRoad = [a.house_number, a.road, a.residential, a.suburb]
+                  .filter(Boolean)
+                  .join(', ');
+                detectedLandmark = a.neighbourhood || a.amenity || a.suburb || '';
+                if (a.state) detectedState = a.state;
+              }
+            } catch (_) {}
+          }
 
           const matchedDistrict = matchKeralaDistrict(detectedDistrict, latitude, longitude);
 
           setFormData((prev) => ({
             ...prev,
-            address: prev.address.trim() ? prev.address : detectedRoad || prev.address,
-            landmark: prev.landmark.trim() ? prev.landmark : detectedLandmark || prev.landmark,
+            address: detectedRoad || prev.address,
+            landmark: detectedLandmark || prev.landmark,
             city: detectedCity || matchedDistrict || prev.city,
             district: matchedDistrict || prev.district,
             pincode: detectedPincode || prev.pincode,
             state: detectedState || 'Kerala',
           }));
 
+          const isApprox = Number.isFinite(accuracy) && accuracy > 1500;
           setGpsMessage(
-            `Auto-filled: ${detectedCity || matchedDistrict || 'Location detected'}${
+            `${isApprox ? 'Approx. network location' : 'GPS detected'}: ${detectedCity || matchedDistrict || 'Location detected'}${
               detectedPincode ? ` (${detectedPincode})` : ''
-            }`
+            }${isApprox ? ` · ±${Math.round(accuracy / 1000)}km (verify street/PIN)` : ''}`
           );
         } catch (_) {
           setErrorMsg('Could not auto-fill address details. Please type manually.');
@@ -222,7 +256,7 @@ export default function DeliveryAddressModal({
             : 'Could not detect GPS location. Please enter your address manually.'
         );
       },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   };
 

@@ -830,15 +830,24 @@ export async function cancelBuyerOrder(orderId, reason = 'Buyer cancelled order'
   return updated;
 }
 
-export async function createReturnRequest({ order_id, reason, reason_details = '', images = [] }) {
+export async function createReturnRequest({
+  order_id,
+  quantity = 1,
+  return_reason = 'PRODUCT_DAMAGED',
+  description = '',
+  return_type = 'MANUAL_PICKUP',
+  image_urls = [],
+}) {
   const res = await apiFetch('/api/v1/returns', {
     method: 'POST',
     headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
       order_id: Number(order_id),
-      reason,
-      reason_details: reason_details || undefined,
-      images: Array.isArray(images) ? images : [],
+      quantity: Math.max(1, Number(quantity) || 1),
+      return_reason,
+      description: description || undefined,
+      return_type,
+      image_urls: Array.isArray(image_urls) ? image_urls : [],
     }),
   });
   const data = await res.json().catch(() => ({}));
@@ -856,6 +865,42 @@ export async function fetchMyReturns() {
   if (!res.ok) return [];
   const data = await res.json().catch(() => ({}));
   return data?.data?.items || data?.items || [];
+}
+
+export async function fetchSellerReturns() {
+  if (!_isActorAuthenticated()) return [];
+  const res = await apiFetch('/api/v1/returns/seller-returns', {
+    headers: _getActorHeaders(),
+  });
+  if (!res.ok) return [];
+  const data = await res.json().catch(() => ({}));
+  return data?.data?.items || data?.items || [];
+}
+
+export async function approveReturnRequest(returnId, remarks = 'Confirmed by seller') {
+  const res = await apiFetch(`/api/v1/returns/${returnId}/approve`, {
+    method: 'PUT',
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ remarks }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || data.detail || 'Failed to confirm return');
+  }
+  return data?.data || data;
+}
+
+export async function updateReturnStatus(returnId, return_status, remarks = '') {
+  const res = await apiFetch(`/api/v1/returns/${returnId}/status`, {
+    method: 'PUT',
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ return_status, remarks: remarks || undefined }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || data.detail || 'Failed to update return status');
+  }
+  return data?.data || data;
 }
 
 export async function fetchReturnTracking(returnId, refresh = true) {
