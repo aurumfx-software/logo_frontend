@@ -186,7 +186,7 @@ export default function SellerOrdersPanel({
     if (isSellerSubscribed) {
       loadBankAndWallet();
     }
-  }, [isSellerSubscribed]);
+  }, [isSellerSubscribed, mode]);
 
   const handleSaveBankDetails = async (e) => {
     e.preventDefault();
@@ -668,8 +668,8 @@ export default function SellerOrdersPanel({
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <span style={{ fontSize: 14.5, fontWeight: 900, color: '#5b21b6' }}>{ret.return_number || `RET-${ret.id}`}</span>
-                          {ord.order_code && (
-                            <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>Order #{ord.order_code}</span>
+                          {(ord.order_code || ret.order_code) && (
+                            <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>Order #{ord.order_code || ret.order_code}</span>
                           )}
                           <span style={{ fontSize: 11.5, color: '#64748b' }}>
                             {ret.created_at ? new Date(ret.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}

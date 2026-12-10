@@ -99,8 +99,8 @@ export function normalizeProduct(p) {
     p.stock_quantity !== undefined && p.stock_quantity !== null
       ? Number(p.stock_quantity)
       : p.stockQuantity !== undefined && p.stockQuantity !== null
-      ? Number(p.stockQuantity)
-      : null;
+        ? Number(p.stockQuantity)
+        : null;
 
   const stockStatus = (
     p.stock_status ||
@@ -352,7 +352,7 @@ export async function fetchProductById(id) {
     const list = await fetchPublicProducts({ limit: 100 });
     const found = list.find((p) => String(p.id) === cleanId);
     if (found) return found;
-  } catch (_) {}
+  } catch (_) { }
 
   return null;
 }
@@ -366,7 +366,7 @@ export async function fetchCheckoutRules() {
     if (res.ok) {
       return await res.json();
     }
-  } catch (_) {}
+  } catch (_) { }
   return {
     min_order_value: 150.0,
     free_delivery_above: 499.0,
@@ -388,7 +388,7 @@ export async function fetchProductReviews(productId) {
     if (res.ok) {
       return await res.json();
     }
-  } catch (_) {}
+  } catch (_) { }
   return { reviews: [], total: 0, rating_average: 0, rating_count: 0 };
 }
 
@@ -476,7 +476,7 @@ export async function getMarketCart() {
       const raw = window.localStorage.getItem(CART_STORAGE_KEY);
       if (raw) return JSON.parse(raw);
     }
-  } catch (_) {}
+  } catch (_) { }
   return [];
 }
 
@@ -488,7 +488,7 @@ export async function saveMarketCart(cartItems) {
       window.localStorage.setItem(CART_STORAGE_KEY, str);
       window.dispatchEvent(new CustomEvent('logo-cart-changed', { detail: list }));
     }
-  } catch (_) {}
+  } catch (_) { }
   return cartItems;
 }
 
@@ -579,7 +579,7 @@ export async function getSavedDeliveryAddress() {
         };
       }
     }
-  } catch (_) {}
+  } catch (_) { }
   return null;
 }
 
@@ -605,7 +605,7 @@ export async function saveDeliveryAddress(addressData) {
       pincode: addressData.pincode,
       is_default: true,
     }).catch(() => null);
-  } catch (_) {}
+  } catch (_) { }
   return addressData;
 }
 
@@ -632,7 +632,7 @@ function _getBuyerOrdersKey() {
         if (aid) return `@logo_buyer_orders_a_${String(aid).toLowerCase()}`;
       }
     }
-  } catch (_) {}
+  } catch (_) { }
   return '@logo_buyer_orders_anon';
 }
 
@@ -745,7 +745,7 @@ export async function getBuyerOrders() {
       tracking_url: ord.tracking_url,
       whatsapp_url: ord.whatsapp_url,
     }));
-  } catch (_) {}
+  } catch (_) { }
 
   let localList = [];
   try {
@@ -753,7 +753,7 @@ export async function getBuyerOrders() {
       const raw = window.localStorage.getItem(_getBuyerOrdersKey());
       if (raw) localList = JSON.parse(raw);
     }
-  } catch (_) {}
+  } catch (_) { }
 
   if (serverOrders.length === 0) return localList;
 
@@ -797,7 +797,7 @@ export async function saveBuyerOrderReceipt(orderData) {
       window.localStorage.setItem(_getBuyerOrdersKey(), JSON.stringify(sliced));
       window.dispatchEvent(new CustomEvent('logo-buyer-orders-changed', { detail: sliced }));
     }
-  } catch (_) {}
+  } catch (_) { }
   return sliced;
 }
 
@@ -826,7 +826,7 @@ export async function cancelBuyerOrder(orderId, reason = 'Buyer cancelled order'
       window.dispatchEvent(new CustomEvent('logo-buyer-orders-changed', { detail: updated }));
       window.dispatchEvent(new CustomEvent('logo-seller-orders-changed', { detail: { orderId, status: 'CANCELLED' } }));
     }
-  } catch (_) {}
+  } catch (_) { }
   return updated;
 }
 
@@ -864,7 +864,10 @@ export async function fetchMyReturns() {
   });
   if (!res.ok) return [];
   const data = await res.json().catch(() => ({}));
-  return data?.data?.items || data?.items || [];
+  if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data?.data?.items)) return data.data.items;
+  if (Array.isArray(data?.items)) return data.items;
+  return Array.isArray(data) ? data : [];
 }
 
 export async function fetchSellerReturns() {
@@ -874,7 +877,10 @@ export async function fetchSellerReturns() {
   });
   if (!res.ok) return [];
   const data = await res.json().catch(() => ({}));
-  return data?.data?.items || data?.items || [];
+  if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data?.data?.items)) return data.data.items;
+  if (Array.isArray(data?.items)) return data.items;
+  return Array.isArray(data) ? data : [];
 }
 
 export async function approveReturnRequest(returnId, remarks = 'Confirmed by seller') {
@@ -931,8 +937,8 @@ export async function getBuyerOrderById(id) {
         delivery_status: tracking?.delivery_status || tracking?.status || detail?.delivery_status || detail?.status || 'PLACED',
         is_cancelled: Boolean(
           tracking?.is_cancelled ||
-            detail?.is_cancelled ||
-            String(tracking?.status || detail?.status || '').toUpperCase() === 'CANCELLED'
+          detail?.is_cancelled ||
+          String(tracking?.status || detail?.status || '').toUpperCase() === 'CANCELLED'
         ),
         cancellation_reason: tracking?.cancellation_reason || detail?.cancellation_reason,
         cancelled_at: tracking?.cancelled_at || detail?.cancelled_at,
@@ -976,7 +982,7 @@ export async function getBuyerOrderById(id) {
         whatsapp_url: detail?.whatsapp_url,
       };
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // Fallback to local storage list
   const list = await getBuyerOrders();
@@ -997,7 +1003,7 @@ export async function getMarketplaceWishlist() {
       headers: getCustomerHeaders(),
     });
     if (res.ok) return await res.json();
-  } catch (_) {}
+  } catch (_) { }
   return { items: [], total: 0 };
 }
 
