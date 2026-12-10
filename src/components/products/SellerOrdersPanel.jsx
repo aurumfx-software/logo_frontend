@@ -27,6 +27,7 @@ import {
   fetchSellerReturns,
   approveReturnRequest,
   updateReturnStatus,
+  fetchReturnTracking,
   formatMediaUrl,
 } from '../../api/productApi';
 
@@ -582,10 +583,243 @@ export default function SellerOrdersPanel({
           >
             My Placed Purchases ({buyerOrders.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setOrdersSubTab('returns')}
+            style={{
+              padding: '8px 16px',
+              borderRadius: 10,
+              border: 'none',
+              background: ordersSubTab === 'returns' ? '#7c3aed' : '#f5f3ff',
+              color: ordersSubTab === 'returns' ? '#fff' : '#6d28d9',
+              fontSize: 12.5,
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            Returns ({sellerReturns.length})
+          </button>
         </div>
       )}
 
-      {mode === 'orders' && ordersSubTab === 'buyer' ? (
+      {(mode === 'returns' || (mode === 'orders' && ordersSubTab === 'returns')) ? (
+        !isSellerSubscribed ? (
+          renderPlanLockCard('Customer Returns')
+        ) : (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: 19, fontWeight: 900, color: '#0f172a' }}>
+                  Customer Returns &amp; Return Route Map ({sellerReturns.length})
+                </h2>
+                <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#64748b' }}>
+                  Confirm buyer return requests and track each returning parcel back to your store
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={loadBankAndWallet}
+                style={{ padding: '7px 13px', borderRadius: 8, border: '1px solid #ddd6fe', background: '#f5f3ff', color: '#6d28d9', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Refresh Returns
+              </button>
+            </div>
+
+            {sellerReturns.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '40px 20px', background: '#f8fafc', borderRadius: 14, border: '1px dashed #cbd5e1' }}>
+                <p style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 700, color: '#334155' }}>No Return Requests Yet</p>
+                <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>When a buyer requests a 7-day return on a delivered order, it appears here with its live route map.</p>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {sellerReturns.map((ret) => {
+                  const ord = (sellerOrders || []).find((o) => String(o.id) === String(ret.order_id)) || {};
+                  const retStatus = String(ret.return_status || ret.status || 'REQUESTED').toUpperCase();
+                  const isBusy = returnActionLoadingId === ret.id;
+                  const retSteps = [
+                    { key: 'REQUESTED', label: 'Return Requested', desc: 'Buyer requested 7-day return' },
+                    { key: 'APPROVED', label: 'Seller Confirmed', desc: 'Seller confirmed return request' },
+                    { key: 'PICKUP_SCHEDULED', label: 'Pickup Scheduled', desc: 'Courier pickup arranged from buyer' },
+                    { key: 'RETURN_SHIPPED', label: 'Return In Transit', desc: 'Parcel is on the way back to seller' },
+                    { key: 'COMPLETED', label: 'Returned & Received', desc: 'Parcel received back by seller' },
+                  ];
+                  const statusIdxMap = {
+                    REQUESTED: 0,
+                    UNDER_REVIEW: 0,
+                    APPROVED: 1,
+                    PICKUP_SCHEDULED: 2,
+                    PICKUP_COMPLETED: 3,
+                    RETURN_SHIPPED: 3,
+                    RECEIVED: 4,
+                    INSPECTED: 4,
+                    REFUND_PROCESSING: 4,
+                    REFUNDED: 4,
+                    COMPLETED: 4,
+                  };
+                  const activeRetIdx = retStatus === 'REJECTED' ? -1 : (statusIdxMap[retStatus] ?? 0);
+                  const historyList = Array.isArray(ret.history) && ret.history.length > 0
+                    ? ret.history
+                    : Array.isArray(ret.tracking_history)
+                    ? ret.tracking_history
+                    : [];
+
+                  return (
+                    <div key={ret.id} style={{ padding: 16, background: '#fff', borderRadius: 14, border: '1px solid #ddd6fe', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <span style={{ fontSize: 14.5, fontWeight: 900, color: '#5b21b6' }}>{ret.return_number || `RET-${ret.id}`}</span>
+                          {ord.order_code && (
+                            <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>Order #{ord.order_code}</span>
+                          )}
+                          <span style={{ fontSize: 11.5, color: '#64748b' }}>
+                            {ret.created_at ? new Date(ret.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
+                          </span>
+                        </div>
+                        <span style={{ fontSize: 11.5, fontWeight: 800, padding: '4px 10px', borderRadius: 999, background: '#f5f3ff', color: '#6d28d9', border: '1px solid #ddd6fe' }}>
+                          {retStatus.replace(/_/g, ' ')}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                        {ord.product_image && (
+                          <img src={formatMediaUrl(ord.product_image)} alt={ord.product_name || 'Product'} style={{ width: 52, height: 52, borderRadius: 10, objectFit: 'cover', border: '1px solid #e2e8f0' }} />
+                        )}
+                        <div style={{ flex: 1, minWidth: 200 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>{ord.product_name || `Order #${ret.order_id}`}</div>
+                          <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                            Reason: <strong>{String(ret.return_reason || '').replace(/_/g, ' ')}</strong>
+                            {ret.description ? ` — ${ret.description}` : ''}
+                          </div>
+                          {(ord.buyer_name || ord.buyer_phone) && (
+                            <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                              Buyer: {ord.buyer_name || 'Customer'} {ord.buyer_phone ? `(${ord.buyer_phone})` : ''}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Seller Return Route Map */}
+                      {retStatus !== 'REJECTED' && (
+                        <div style={{ background: '#faf5ff', borderRadius: 12, padding: '12px 14px 12px 34px', border: '1px solid #ede9fe', position: 'relative', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                          {retSteps.map((rs, rIdx) => {
+                            const passed = activeRetIdx >= rIdx;
+                            const isCurr = activeRetIdx === rIdx;
+                            return (
+                              <div key={rs.key} style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                                {rIdx < retSteps.length - 1 && (
+                                  <div style={{ position: 'absolute', left: -17, top: 18, bottom: -16, width: 2, background: activeRetIdx > rIdx ? '#7c3aed' : '#e2e8f0' }} />
+                                )}
+                                <div
+                                  style={{
+                                    position: 'absolute',
+                                    left: -25,
+                                    top: 0,
+                                    width: 18,
+                                    height: 18,
+                                    borderRadius: '50%',
+                                    background: passed ? '#7c3aed' : '#fff',
+                                    color: passed ? '#fff' : '#94a3b8',
+                                    border: passed ? 'none' : '2px solid #cbd5e1',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    fontSize: 10,
+                                    fontWeight: 900,
+                                    boxShadow: isCurr ? '0 0 0 4px #ede9fe' : 'none',
+                                  }}
+                                >
+                                  {passed ? '✓' : rIdx + 1}
+                                </div>
+                                <div>
+                                  <div style={{ fontSize: 12.5, fontWeight: 800, color: isCurr ? '#6d28d9' : passed ? '#0f172a' : '#94a3b8' }}>{rs.label}</div>
+                                  <div style={{ fontSize: 11.5, color: '#64748b' }}>{rs.desc}</div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {historyList.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          {historyList.map((h, i) => (
+                            <div key={i} style={{ fontSize: 11.5, color: '#475569', background: '#f8fafc', padding: '5px 10px', borderRadius: 6, display: 'flex', justifyContent: 'space-between' }}>
+                              <span>
+                                <strong>{String(h.status || 'Update').replace(/_/g, ' ')}</strong>
+                                {h.remarks || h.description || h.note ? ` — ${h.remarks || h.description || h.note}` : ''}
+                              </span>
+                              {(h.created_at || h.timestamp) && (
+                                <span style={{ color: '#94a3b8' }}>
+                                  {new Date(h.created_at || h.timestamp).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const fresh = await fetchReturnTracking(ret.id, true);
+                              if (fresh) setSellerReturns((prev) => prev.map((r) => (r.id === ret.id ? fresh : r)));
+                            } catch (_) {}
+                          }}
+                          style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Refresh Route
+                        </button>
+                        {(retStatus === 'REQUESTED' || retStatus === 'UNDER_REVIEW') && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleSellerConfirmReturn(ret)}
+                            style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#7c3aed', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                          >
+                            {isBusy ? 'Confirming...' : 'Confirm Return'}
+                          </button>
+                        )}
+                        {retStatus === 'APPROVED' && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleSellerReturnStep(ret, 'PICKUP_SCHEDULED')}
+                            style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                          >
+                            Schedule Return Pickup
+                          </button>
+                        )}
+                        {retStatus === 'PICKUP_SCHEDULED' && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleSellerReturnStep(ret, 'RETURN_SHIPPED')}
+                            style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#059669', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                          >
+                            Mark Return In Transit
+                          </button>
+                        )}
+                        {(retStatus === 'RETURN_SHIPPED' || retStatus === 'PICKUP_COMPLETED') && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleSellerReturnStep(ret, 'COMPLETED')}
+                            style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                          >
+                            Confirm Return Received
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )
+      ) : mode === 'orders' && ordersSubTab === 'buyer' ? (
         buyerOrders.length === 0 ? (
           <p style={{ fontSize: 13, color: '#64748b' }}>You have not placed any marketplace orders yet.</p>
         ) : (

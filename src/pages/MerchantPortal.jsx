@@ -1886,6 +1886,7 @@ export default function MerchantPortal() {
                     { key: 'add', label: '+ Add Product' },
                     { key: 'orders', label: `Orders (${shopSellOrders.length})` },
                     { key: 'dispatched', label: 'Dispatched' },
+                    { key: 'returns', label: 'Returns' },
                   ].map((st) => (
                     <button
                       key={st.key}
@@ -1895,7 +1896,7 @@ export default function MerchantPortal() {
                         padding: '8px 14px',
                         borderRadius: 10,
                         border: shopSellSubTab === st.key ? 'none' : '1px solid #cbd5e1',
-                        background: shopSellSubTab === st.key ? '#2563eb' : '#f8fafc',
+                        background: shopSellSubTab === st.key ? (st.key === 'returns' ? '#7c3aed' : '#2563eb') : '#f8fafc',
                         color: shopSellSubTab === st.key ? '#fff' : '#334155',
                         fontSize: 12.5,
                         fontWeight: 800,
@@ -1921,9 +1922,9 @@ export default function MerchantPortal() {
                     setShopSellSubTab('products');
                   }}
                 />
-              ) : shopSellSubTab === 'orders' || shopSellSubTab === 'dispatched' ? (
+              ) : shopSellSubTab === 'orders' || shopSellSubTab === 'dispatched' || shopSellSubTab === 'returns' ? (
                 <SellerOrdersPanel
-                  mode={shopSellSubTab === 'dispatched' ? 'dispatched' : 'orders'}
+                  mode={shopSellSubTab === 'dispatched' ? 'dispatched' : shopSellSubTab === 'returns' ? 'returns' : 'orders'}
                   ecommerceMode={true}
                   sellerOrders={shopSellOrders}
                   setSellerOrders={setShopSellOrders}
