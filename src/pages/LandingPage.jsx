@@ -2365,12 +2365,12 @@ export default function LandingPage({ defaultTab = 'home' }) {
         onSelectOffer={(offer) => setSelectedPromoModal(offer)}
       />
 
-      {/* 6. 📢 LOGO BUSINESS NETWORK News & Updates (Auto-sliding 5s carousel) */}
-      <ZeashellBusinessNetworkSlider
+      {/* 6. 📢 LOGO BUSINESS NETWORK News & Updates (Auto-sliding 5s carousel) - temporarily commented out */}
+      {/* <ZeashellBusinessNetworkSlider
         onOpenOnboard={() => setOnboardModalOpen(true)}
         promotions={livePromotions}
         onSelectPromo={(p) => setSelectedPromoModal(p)}
-      />
+      /> */}
 
       {/* 6.5. Subscriber Products Marketplace (Direct WhatsApp Order) */}
       <LandingProductsSection

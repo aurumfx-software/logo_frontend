@@ -210,13 +210,13 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
 
   const handleLogout = async () => {
     if (onCloseMobile) onCloseMobile();
-    const shouldGoHome = !isAdminUser || isCustomerUser || isMerchantUser || isSellerUser;
+    const shouldGoHome = onMerchantRoute || !isAdminUser || isCustomerUser || isMerchantUser || isSellerUser;
+    navigate(shouldGoHome ? '/' : '/login', { replace: true });
     await Promise.all([
       logoutCustomerSession().catch(() => {}),
       logoutMerchantSession().catch(() => {}),
     ]);
     logout();
-    navigate(shouldGoHome ? '/' : '/login', { replace: true });
   };
 
   // If Customer (FIELD_STAFF) user: Exact Mobile App Customer Account menu in Sidebar.
