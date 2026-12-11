@@ -173,7 +173,16 @@ export default function OrderTrackingPage() {
         }
         const uploaded = await uploadReturnProofMedia(file);
         if (uploaded?.url) {
-          setReturnProofMedia((prev) => [...prev, { ...uploaded, name: file.name }]);
+          const localPreviewUrl = typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(file) : '';
+          setReturnProofMedia((prev) => [
+            ...prev,
+            {
+              ...uploaded,
+              media_type: isVideo ? 'video' : uploaded.media_type,
+              name: file.name,
+              localPreviewUrl,
+            },
+          ]);
         }
       }
     } catch (err) {
@@ -824,13 +833,15 @@ export default function OrderTrackingPage() {
                                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                                   {proofItems.map((pm, idx) => {
                                     const fullUrl = formatMediaUrl(pm.url);
-                                    const isVid = pm.media_type === 'video' || /\.(mp4|mov|m4v|webm)$/i.test(pm.url || '');
+                                    const isVid = String(pm.media_type || '').toLowerCase() === 'video' || /\.(mp4|mov|m4v|webm)(\?|$)/i.test(pm.url || '');
                                     return isVid ? (
                                       <video
                                         key={idx}
                                         src={fullUrl}
                                         controls
-                                        style={{ width: 140, height: 90, borderRadius: 8, background: '#0f172a', border: '1px solid #cbd5e1' }}
+                                        playsInline
+                                        preload="metadata"
+                                        style={{ width: 150, height: 96, borderRadius: 8, background: '#0f172a', border: '1px solid #cbd5e1', objectFit: 'cover' }}
                                       />
                                     ) : (
                                       <a key={idx} href={fullUrl} target="_blank" rel="noreferrer">
@@ -982,20 +993,23 @@ export default function OrderTrackingPage() {
                       {returnProofMedia.length > 0 && (
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
                           {returnProofMedia.map((pm, idx) => {
-                            const fullUrl = formatMediaUrl(pm.url);
-                            const isVid = pm.media_type === 'video';
+                            const previewSrc = pm.localPreviewUrl || formatMediaUrl(pm.url);
+                            const isVid = String(pm.media_type || '').toLowerCase() === 'video' || /\.(mp4|mov|m4v|webm)(\?|$)/i.test(pm.url || pm.name || '');
                             return (
                               <div key={idx} style={{ position: 'relative' }}>
                                 {isVid ? (
                                   <video
-                                    src={fullUrl}
-                                    style={{ width: 96, height: 68, borderRadius: 8, objectFit: 'cover', background: '#0f172a', border: '1px solid #cbd5e1' }}
+                                    src={previewSrc}
+                                    controls
+                                    playsInline
+                                    preload="metadata"
+                                    style={{ width: 120, height: 76, borderRadius: 8, objectFit: 'cover', background: '#0f172a', border: '1px solid #cbd5e1' }}
                                   />
                                 ) : (
                                   <img
-                                    src={fullUrl}
+                                    src={previewSrc}
                                     alt={pm.name || `Proof ${idx + 1}`}
-                                    style={{ width: 68, height: 68, borderRadius: 8, objectFit: 'cover', border: '1px solid #cbd5e1' }}
+                                    style={{ width: 76, height: 76, borderRadius: 8, objectFit: 'cover', border: '1px solid #cbd5e1' }}
                                   />
                                 )}
                                 <button

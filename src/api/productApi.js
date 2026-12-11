@@ -1,4 +1,5 @@
 import { apiFetch, getAccessToken } from './apiClient';
+import { API_BASE_URL } from '../config/apiConfig';
 import {
   isCustomerAuthenticated,
   getCustomerHeaders,
@@ -63,7 +64,7 @@ export const formatMediaUrl = (url) => {
     }
     return cleanUrl;
   }
-  const baseUrl = (window.__LOGO_API_BASE__ || '').replace(/\/$/, '');
+  const baseUrl = (window.__LOGO_API_BASE__ || API_BASE_URL || '').replace(/\/$/, '');
   return `${baseUrl}${cleanUrl.startsWith('/') ? cleanUrl : `/${cleanUrl}`}`;
 };
 
@@ -845,9 +846,15 @@ export async function uploadReturnProofMedia(file) {
     throw new Error(data.message || data.detail || 'Failed to upload proof photo/video');
   }
   const payload = data?.data || data;
+  const rawType = String(payload?.media_type || '').toLowerCase();
+  const isVideo =
+    rawType === 'video' ||
+    rawType.startsWith('video/') ||
+    String(file?.type || '').startsWith('video/') ||
+    /\.(mp4|mov|m4v|webm)(\?|$)/i.test(String(payload?.url || file?.name || ''));
   return {
     url: payload?.url || '',
-    media_type: payload?.media_type || (String(file?.type || '').startsWith('video/') ? 'video' : 'image'),
+    media_type: isVideo ? 'video' : 'image',
   };
 }
 

@@ -722,13 +722,15 @@ export default function SellerOrdersPanel({
                             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                               {proofItems.map((pm, pIdx) => {
                                 const fullUrl = formatMediaUrl(pm.url);
-                                const isVid = pm.media_type === 'video' || /\.(mp4|mov|m4v|webm)$/i.test(pm.url || '');
+                                const isVid = String(pm.media_type || '').toLowerCase() === 'video' || /\.(mp4|mov|m4v|webm)(\?|$)/i.test(pm.url || '');
                                 return isVid ? (
                                   <video
                                     key={pIdx}
                                     src={fullUrl}
                                     controls
-                                    style={{ width: 150, height: 96, borderRadius: 8, background: '#0f172a', border: '1px solid #cbd5e1' }}
+                                    playsInline
+                                    preload="metadata"
+                                    style={{ width: 150, height: 96, borderRadius: 8, background: '#0f172a', border: '1px solid #cbd5e1', objectFit: 'cover' }}
                                   />
                                 ) : (
                                   <a key={pIdx} href={fullUrl} target="_blank" rel="noreferrer">
