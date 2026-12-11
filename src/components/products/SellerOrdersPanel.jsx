@@ -300,6 +300,7 @@ export default function SellerOrdersPanel({
       setSellerReturns((prev) => prev.map((r) => (r.id === ret.id ? updated : r)));
       setNoticeMsg(`Return ${ret.return_number} received! Customer refund eligible within 7 days.`);
       loadAnalytics(analyticsPeriod);
+      loadBankAndWallet();
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('logo-buyer-orders-changed', { detail: { orderId: ret.order_id } }));
       }
@@ -317,8 +318,9 @@ export default function SellerOrdersPanel({
       setSellerOrders((prev) =>
         prev.map((o) => (o.id === ord.id ? { ...o, ...(updated || {}), payment_status: 'PAID' } : o))
       );
-      setNoticeMsg(`COD payment marked PAID for Order #${ord.order_code || ord.id}.`);
+      setNoticeMsg(`COD payment marked PAID for Order #${ord.order_code || ord.id}. Wallet updated!`);
       loadAnalytics(analyticsPeriod);
+      loadBankAndWallet();
     } catch (err) {
       setErrorMsg(err?.message || 'Failed to mark COD payment received');
     }
