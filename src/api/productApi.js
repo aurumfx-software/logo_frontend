@@ -967,6 +967,44 @@ export async function receiveReturnRequest(returnId, remarks = 'Return parcel re
   return data?.data || data;
 }
 
+export async function refundReturnToCustomer(
+  returnId,
+  refundAmount,
+  refundMethod = 'STORE_WALLET',
+  remarks = '7-day return refund by seller'
+) {
+  const createRes = await apiFetch(`/api/v1/returns/${returnId}/refund`, {
+    method: 'POST',
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({
+      refund_amount: Number(refundAmount),
+      refund_method: refundMethod,
+      admin_remarks: remarks,
+    }),
+  });
+  const createData = await createRes.json().catch(() => ({}));
+  if (!createRes.ok) {
+    throw new Error(createData.message || createData.detail || 'Failed to record refund');
+  }
+  const refundObj = createData?.data || createData;
+  const refundId = refundObj?.id;
+  if (!refundId) return refundObj;
+
+  const confirmRes = await apiFetch(`/api/v1/refunds/${refundId}/status`, {
+    method: 'PUT',
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({
+      refund_status: 'SUCCESS',
+      admin_remarks: remarks,
+    }),
+  });
+  const confirmData = await confirmRes.json().catch(() => ({}));
+  if (!confirmRes.ok) {
+    throw new Error(confirmData.message || confirmData.detail || 'Failed to complete refund');
+  }
+  return confirmData?.data || confirmData;
+}
+
 export async function sellerInitiateReturn({
   order_id,
   quantity = 1,

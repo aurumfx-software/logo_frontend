@@ -30,6 +30,7 @@ import {
   updateReturnStatus,
   rejectReturnRequest,
   receiveReturnRequest,
+  refundReturnToCustomer,
   sellerInitiateReturn,
   markCodPaymentReceived,
   fetchReturnTracking,
@@ -142,6 +143,7 @@ export default function SellerOrdersPanel({
   const [walletSummary, setWalletSummary] = useState(null);
   const [walletTransactions, setWalletTransactions] = useState([]);
   const [walletFilter, setWalletFilter] = useState('ALL');
+  const [selectedWalletTxn, setSelectedWalletTxn] = useState(null);
   const [showBankModal, setShowBankModal] = useState(false);
   const [bankModalTab, setBankModalTab] = useState('bank'); // 'bank' | 'withdraw'
   const [bankForm, setBankForm] = useState({
@@ -311,6 +313,32 @@ export default function SellerOrdersPanel({
       }
     } catch (err) {
       setErrorMsg(err?.message || 'Failed to confirm return receipt');
+    } finally {
+      setReturnActionLoadingId(null);
+    }
+  };
+
+  const handleSellerRefundCustomer = async (ret, ord) => {
+    const amt = Number(ret.refund_amount ?? ord?.total_price ?? ord?.total_amount ?? 0);
+    if (!amt || amt <= 0) {
+      setErrorMsg('No refundable amount found for this order.');
+      return;
+    }
+    if (!window.confirm(`Refund ₹${amt.toFixed(2)} to customer (${ord?.buyer_name || ret.customer_name || 'Buyer'}) wallet? This will debit ₹${amt.toFixed(2)} from your seller wallet.`)) {
+      return;
+    }
+    setReturnActionLoadingId(ret.id);
+    setErrorMsg('');
+    try {
+      await refundReturnToCustomer(ret.id, amt, 'STORE_WALLET', `7-day return refund for ${ret.return_number}`);
+      setNoticeMsg(`₹${amt.toFixed(2)} refunded to customer wallet for ${ret.return_number}!`);
+      await loadBankAndWallet();
+      if (onReload) onReload();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('logo-buyer-orders-changed', { detail: { orderId: ret.order_id } }));
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to refund customer');
     } finally {
       setReturnActionLoadingId(null);
     }
@@ -749,16 +777,17 @@ export default function SellerOrdersPanel({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: '#0f172a' }}>
-                  Wallet Transactions (COD &amp; Online Payments)
+                  All Wallet &amp; Order Payment Transactions (Online + COD)
                 </h3>
                 <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
-                  All credited order payments (Online + COD), return refunds, and bank withdrawals
+                  Online Paid: ₹{analytics.onlinePaid.toFixed(2)} ({analytics.onlineCount} orders) · COD: ₹{analytics.codPending.toFixed(2)} ({analytics.codCount} orders)
                 </p>
               </div>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {[
-                  { key: 'ALL', label: `All (${walletTransactions.length})` },
-                  { key: 'CREDIT', label: 'Payments Received (+)' },
+                  { key: 'ALL', label: 'All Transactions' },
+                  { key: 'CREDIT', label: 'Online / Paid (+)' },
+                  { key: 'COD', label: 'COD Orders' },
                   { key: 'DEBIT', label: 'Refunds & Withdrawals (-)' },
                 ].map((f) => (
                   <button
@@ -783,46 +812,115 @@ export default function SellerOrdersPanel({
             </div>
 
             {(() => {
-              const filteredTxns = (walletTransactions || []).filter((t) => {
-                const dir = String(t.direction || t.entry_direction || '').toUpperCase();
-                if (walletFilter === 'CREDIT') return dir === 'CREDIT';
-                if (walletFilter === 'DEBIT') return dir === 'DEBIT';
+              const ledgerEntries = (walletTransactions || []).map((t, idx) => {
+                const refId = String(t.reference_id || '');
+                const orderIdMatch = refId.startsWith('PRODUCT_ORDER:') ? refId.split(':')[1] : null;
+                const matchedOrd = orderIdMatch
+                  ? (sellerOrders || []).find((o) => String(o.id) === String(orderIdMatch))
+                  : null;
+                const dir = String(t.direction || t.entry_direction || 'CREDIT').toUpperCase();
+                return {
+                  key: `txn-${t.id || idx}`,
+                  direction: dir,
+                  badge: String(t.transaction_type || dir).replace(/_/g, ' '),
+                  title: t.description || t.note || String(t.transaction_type || '').replace(/_/g, ' '),
+                  amount: Number(t.amount || 0),
+                  referenceId: refId,
+                  createdAt: t.created_at,
+                  paymentMethod: matchedOrd ? (getPaymentMeta(matchedOrd).isOnline ? 'ONLINE' : 'COD') : 'WALLET',
+                  paymentStatus: matchedOrd ? String(matchedOrd.payment_status || 'PAID').toUpperCase() : 'SETTLED',
+                  order: matchedOrd,
+                  rawTxn: t,
+                };
+              });
+
+              const ledgerOrderRefs = new Set(
+                ledgerEntries.map((e) => (e.order ? String(e.order.id) : '')).filter(Boolean)
+              );
+
+              const orderEntries = (sellerOrders || [])
+                .filter((o) => String(o.status || '').toUpperCase() !== 'CANCELLED' && !ledgerOrderRefs.has(String(o.id)))
+                .map((ord) => {
+                  const pm = getPaymentMeta(ord);
+                  const pSt = String(ord.payment_status || (pm.isOnline ? 'PAID' : 'PENDING')).toUpperCase();
+                  return {
+                    key: `ord-${ord.id}`,
+                    direction: pm.isOnline || pSt === 'PAID' ? 'CREDIT' : 'PENDING_COD',
+                    badge: pm.isOnline ? 'ONLINE PAYMENT' : pSt === 'PAID' ? 'COD PAID' : 'COD TO COLLECT',
+                    title: `${ord.product_name || 'Order'} (#${ord.order_code || ord.id})`,
+                    amount: Number(ord.total_price ?? ord.total_amount ?? 0),
+                    referenceId: `PRODUCT_ORDER:${ord.id}`,
+                    createdAt: ord.placed_at || ord.created_at,
+                    paymentMethod: pm.isOnline ? 'ONLINE' : 'COD',
+                    paymentStatus: pSt,
+                    order: ord,
+                    rawTxn: null,
+                  };
+                });
+
+              const allEntries = [...ledgerEntries, ...orderEntries].sort(
+                (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+              );
+
+              const filteredTxns = allEntries.filter((e) => {
+                if (walletFilter === 'CREDIT') return e.direction === 'CREDIT';
+                if (walletFilter === 'COD') return e.paymentMethod === 'COD';
+                if (walletFilter === 'DEBIT') return e.direction === 'DEBIT';
                 return true;
               });
+
               if (filteredTxns.length === 0) {
                 return (
                   <div style={{ textAlign: 'center', padding: '36px 20px', background: '#f8fafc', borderRadius: 14, border: '1px dashed #cbd5e1' }}>
-                    <p style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 700, color: '#334155' }}>No Wallet Transactions Yet</p>
+                    <p style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 700, color: '#334155' }}>No Transactions Found</p>
                     <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>
-                      Online order payments and seller-confirmed COD payments appear here as they credit your wallet.
+                      Online order payments and COD orders appear here.
                     </p>
                   </div>
                 );
               }
+
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {filteredTxns.map((txn, idx) => {
-                    const dir = String(txn.direction || txn.entry_direction || 'CREDIT').toUpperCase();
-                    const isCredit = dir === 'CREDIT';
-                    const tType = String(txn.transaction_type || '').toUpperCase();
-                    const desc = txn.description || txn.note || tType.replace(/_/g, ' ');
-                    const amt = Number(txn.amount || 0);
+                  {filteredTxns.map((entry) => {
+                    const isCredit = entry.direction === 'CREDIT';
+                    const isDebit = entry.direction === 'DEBIT';
+                    const isPendingCod = entry.direction === 'PENDING_COD';
                     return (
-                      <div key={txn.id || idx} style={{ padding: '12px 14px', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                        <div>
+                      <div key={entry.key} style={{ padding: '12px 14px', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                        <div style={{ flex: 1, minWidth: 220 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: isCredit ? '#ecfdf5' : '#fef2f2', color: isCredit ? '#047857' : '#dc2626' }}>
-                              {tType ? tType.replace(/_/g, ' ') : (isCredit ? 'CREDIT' : 'DEBIT')}
+                            <span
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: 800,
+                                padding: '2px 8px',
+                                borderRadius: 999,
+                                background: isDebit ? '#fef2f2' : isPendingCod ? '#fffbeb' : '#ecfdf5',
+                                color: isDebit ? '#dc2626' : isPendingCod ? '#b45309' : '#047857',
+                              }}
+                            >
+                              {entry.badge}
                             </span>
-                            <span style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>{desc}</span>
+                            <span style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>{entry.title}</span>
                           </div>
                           <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
-                            {txn.reference_id ? `Ref: ${txn.reference_id} · ` : ''}
-                            {txn.created_at ? new Date(txn.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
+                            {entry.order?.buyer_name ? `${entry.order.buyer_name} · ` : ''}
+                            {entry.referenceId ? `Ref: ${entry.referenceId} · ` : ''}
+                            {entry.createdAt ? new Date(entry.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
                           </div>
                         </div>
-                        <div style={{ fontSize: 16, fontWeight: 900, color: isCredit ? '#059669' : '#dc2626' }}>
-                          {isCredit ? '+' : '-'}₹{amt.toFixed(2)}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <div style={{ fontSize: 16, fontWeight: 900, color: isDebit ? '#dc2626' : isPendingCod ? '#b45309' : '#059669' }}>
+                            {isDebit ? '-' : isCredit ? '+' : ''}₹{entry.amount.toFixed(2)}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedWalletTxn(entry)}
+                            style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#0f172a', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                          >
+                            Details
+                          </button>
                         </div>
                       </div>
                     );
@@ -1104,6 +1202,17 @@ export default function SellerOrdersPanel({
                             style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
                           >
                             Confirm Return Received
+                          </button>
+                        )}
+                        {['APPROVED', 'PICKUP_SCHEDULED', 'PICKUP_COMPLETED', 'RETURN_SHIPPED', 'RECEIVED', 'COMPLETED'].includes(retStatus) &&
+                          String(ret.refund_status || '').toUpperCase() !== 'SUCCESS' && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleSellerRefundCustomer(ret, ord)}
+                            style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#059669', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                          >
+                            {isBusy ? 'Refunding...' : `Refund Customer (₹${Number(ret.refund_amount ?? ord.total_price ?? ord.total_amount ?? 0).toFixed(2)})`}
                           </button>
                         )}
                       </div>
@@ -1804,6 +1913,54 @@ export default function SellerOrdersPanel({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Transaction Details Modal */}
+      {selectedWalletTxn && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 460, padding: 22, boxShadow: '0 20px 50px rgba(0,0,0,0.2)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 900, color: '#0f172a' }}>Transaction Details</h3>
+              <button type="button" onClick={() => setSelectedWalletTxn(null)} style={{ border: 'none', background: 'transparent', fontSize: 18, fontWeight: 800, cursor: 'pointer', color: '#64748b' }}>✕</button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+              <div style={{ padding: 12, borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontWeight: 700, color: '#475569' }}>Amount</span>
+                <strong style={{ fontSize: 18, color: selectedWalletTxn.direction === 'DEBIT' ? '#dc2626' : '#059669' }}>
+                  ₹{Number(selectedWalletTxn.amount || 0).toFixed(2)}
+                </strong>
+              </div>
+              <div><strong>Type:</strong> {selectedWalletTxn.badge}</div>
+              <div><strong>Payment Method:</strong> {selectedWalletTxn.paymentMethod} ({selectedWalletTxn.paymentStatus})</div>
+              {selectedWalletTxn.referenceId && <div><strong>Reference:</strong> {selectedWalletTxn.referenceId}</div>}
+              {selectedWalletTxn.createdAt && (
+                <div><strong>Date:</strong> {new Date(selectedWalletTxn.createdAt).toLocaleString('en-IN')}</div>
+              )}
+              {selectedWalletTxn.order && (
+                <div style={{ padding: 12, borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div><strong>Order:</strong> #{selectedWalletTxn.order.order_code || selectedWalletTxn.order.id}</div>
+                  <div><strong>Product:</strong> {selectedWalletTxn.order.product_name} (Qty: {selectedWalletTxn.order.quantity || 1})</div>
+                  <div><strong>Customer:</strong> {selectedWalletTxn.order.buyer_name || 'Customer'} {selectedWalletTxn.order.buyer_phone ? `(${selectedWalletTxn.order.buyer_phone})` : ''}</div>
+                  {selectedWalletTxn.order.buyer_address && (
+                    <div><strong>Address:</strong> {[selectedWalletTxn.order.buyer_address, selectedWalletTxn.order.buyer_city, selectedWalletTxn.order.buyer_district].filter(Boolean).join(', ')}</div>
+                  )}
+                </div>
+              )}
+              {selectedWalletTxn.direction === 'PENDING_COD' && selectedWalletTxn.order && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleMarkCodPaid(selectedWalletTxn.order);
+                    setSelectedWalletTxn(null);
+                  }}
+                  style={{ marginTop: 4, padding: 10, borderRadius: 8, border: 'none', background: '#b45309', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
+                >
+                  Mark COD Paid &amp; Credit Wallet
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
