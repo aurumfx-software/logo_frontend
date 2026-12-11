@@ -1865,6 +1865,19 @@ export async function fetchMyWalletSummary() {
   return data?.wallet || data?.data || data;
 }
 
+export async function fetchMyWalletTransactions(page = 1, pageSize = 50) {
+  if (!_isActorAuthenticated()) return [];
+  const res = await apiFetch(`/api/v1/wallet/transactions?page=${page}&page_size=${pageSize}`, {
+    method: 'GET',
+    headers: _getActorHeaders(),
+  });
+  if (!res.ok) return [];
+  const data = await res.json().catch(() => ({}));
+  if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data?.transactions)) return data.transactions;
+  return Array.isArray(data) ? data : [];
+}
+
 export async function requestWalletWithdrawal(payload) {
   if (!_isActorAuthenticated()) throw new Error('Please sign in to withdraw');
   const res = await apiFetch('/api/v1/wallet/withdrawals', {

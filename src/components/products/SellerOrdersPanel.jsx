@@ -23,6 +23,7 @@ import {
   fetchSellerBankDetails,
   saveSellerBankDetails,
   fetchMyWalletSummary,
+  fetchMyWalletTransactions,
   requestWalletWithdrawal,
   fetchSellerReturns,
   approveReturnRequest,
@@ -139,6 +140,8 @@ export default function SellerOrdersPanel({
   // Seller Bank Account & Wallet Withdrawal State
   const [bankDetails, setBankDetails] = useState(null);
   const [walletSummary, setWalletSummary] = useState(null);
+  const [walletTransactions, setWalletTransactions] = useState([]);
+  const [walletFilter, setWalletFilter] = useState('ALL');
   const [showBankModal, setShowBankModal] = useState(false);
   const [bankModalTab, setBankModalTab] = useState('bank'); // 'bank' | 'withdraw'
   const [bankForm, setBankForm] = useState({
@@ -166,11 +169,13 @@ export default function SellerOrdersPanel({
 
   const loadBankAndWallet = async () => {
     try {
-      const [bank, wallet, retList] = await Promise.all([
+      const [bank, wallet, retList, txns] = await Promise.all([
         fetchSellerBankDetails().catch(() => null),
         fetchMyWalletSummary().catch(() => null),
         fetchSellerReturns().catch(() => []),
+        fetchMyWalletTransactions(1, 50).catch(() => []),
       ]);
+      if (Array.isArray(txns)) setWalletTransactions(txns);
       if (Array.isArray(retList)) {
         const orderIdSet = new Set((sellerOrders || []).map((o) => String(o.id)));
         setSellerReturns(retList.filter((r) => orderIdSet.has(String(r.order_id))));
@@ -689,7 +694,145 @@ export default function SellerOrdersPanel({
         </div>
       )}
 
-      {(mode === 'returns' || (mode === 'orders' && ordersSubTab === 'returns')) ? (
+      {(mode === 'wallet') ? (
+        !isSellerSubscribed ? (
+          renderPlanLockCard('Seller Wallet & Payouts')
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, padding: 18, borderRadius: 16, background: 'linear-gradient(135deg, #065f46 0%, #059669 100%)', color: '#fff' }}>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.9, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  Total Seller Wallet Balance (Online + COD)
+                </div>
+                <div style={{ fontSize: 30, fontWeight: 900, marginTop: 4 }}>
+                  ₹{Number(walletSummary?.balance ?? 0).toFixed(2)}
+                </div>
+                <div style={{ fontSize: 12, opacity: 0.9, marginTop: 4 }}>
+                  {bankDetails
+                    ? `Connected Bank: ${bankDetails.bank_name} ••••${String(bankDetails.account_number || '').slice(-4)}`
+                    : 'Connect your bank account to withdraw your wallet balance'}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBankModalMsg({ type: '', text: '' });
+                    setBankModalTab('bank');
+                    setShowBankModal(true);
+                  }}
+                  style={{ padding: '9px 14px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.45)', background: 'rgba(255,255,255,0.14)', color: '#fff', fontSize: 12.5, fontWeight: 800, cursor: 'pointer' }}
+                >
+                  {bankDetails ? 'Edit Bank Account' : 'Connect Bank Account'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBankModalMsg({ type: '', text: '' });
+                    setBankModalTab(bankDetails ? 'withdraw' : 'bank');
+                    setShowBankModal(true);
+                  }}
+                  style={{ padding: '9px 16px', borderRadius: 10, border: 'none', background: '#fff', color: '#065f46', fontSize: 12.5, fontWeight: 900, cursor: 'pointer' }}
+                >
+                  Withdraw to Bank
+                </button>
+                <button
+                  type="button"
+                  onClick={loadBankAndWallet}
+                  style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.35)', background: 'transparent', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Refresh
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: '#0f172a' }}>
+                  Wallet Transactions (COD &amp; Online Payments)
+                </h3>
+                <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
+                  All credited order payments (Online + COD), return refunds, and bank withdrawals
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {[
+                  { key: 'ALL', label: `All (${walletTransactions.length})` },
+                  { key: 'CREDIT', label: 'Payments Received (+)' },
+                  { key: 'DEBIT', label: 'Refunds & Withdrawals (-)' },
+                ].map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setWalletFilter(f.key)}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 999,
+                      border: 'none',
+                      background: walletFilter === f.key ? '#059669' : '#f1f5f9',
+                      color: walletFilter === f.key ? '#fff' : '#475569',
+                      fontSize: 12,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {(() => {
+              const filteredTxns = (walletTransactions || []).filter((t) => {
+                const dir = String(t.direction || t.entry_direction || '').toUpperCase();
+                if (walletFilter === 'CREDIT') return dir === 'CREDIT';
+                if (walletFilter === 'DEBIT') return dir === 'DEBIT';
+                return true;
+              });
+              if (filteredTxns.length === 0) {
+                return (
+                  <div style={{ textAlign: 'center', padding: '36px 20px', background: '#f8fafc', borderRadius: 14, border: '1px dashed #cbd5e1' }}>
+                    <p style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 700, color: '#334155' }}>No Wallet Transactions Yet</p>
+                    <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>
+                      Online order payments and seller-confirmed COD payments appear here as they credit your wallet.
+                    </p>
+                  </div>
+                );
+              }
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {filteredTxns.map((txn, idx) => {
+                    const dir = String(txn.direction || txn.entry_direction || 'CREDIT').toUpperCase();
+                    const isCredit = dir === 'CREDIT';
+                    const tType = String(txn.transaction_type || '').toUpperCase();
+                    const desc = txn.description || txn.note || tType.replace(/_/g, ' ');
+                    const amt = Number(txn.amount || 0);
+                    return (
+                      <div key={txn.id || idx} style={{ padding: '12px 14px', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: isCredit ? '#ecfdf5' : '#fef2f2', color: isCredit ? '#047857' : '#dc2626' }}>
+                              {tType ? tType.replace(/_/g, ' ') : (isCredit ? 'CREDIT' : 'DEBIT')}
+                            </span>
+                            <span style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>{desc}</span>
+                          </div>
+                          <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
+                            {txn.reference_id ? `Ref: ${txn.reference_id} · ` : ''}
+                            {txn.created_at ? new Date(txn.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
+                          </div>
+                        </div>
+                        <div style={{ fontSize: 16, fontWeight: 900, color: isCredit ? '#059669' : '#dc2626' }}>
+                          {isCredit ? '+' : '-'}₹{amt.toFixed(2)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </div>
+        )
+      ) : (mode === 'returns' || (mode === 'orders' && ordersSubTab === 'returns')) ? (
         !isSellerSubscribed ? (
           renderPlanLockCard('Customer Returns')
         ) : (
@@ -1013,33 +1156,6 @@ export default function SellerOrdersPanel({
 
             {mode === 'orders' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBankModalMsg({ type: '', text: '' });
-                    setBankModalTab(bankDetails ? 'withdraw' : 'bank');
-                    setShowBankModal(true);
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '6px 12px',
-                    borderRadius: 999,
-                    border: '1px solid #059669',
-                    background: '#ecfdf5',
-                    color: '#047857',
-                    fontSize: 11.5,
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <HiOutlineCreditCard size={14} />
-                  <span>
-                    Wallet: ₹{Number(walletSummary?.balance ?? 0).toFixed(2)} •{' '}
-                    {bankDetails ? 'Withdraw to Bank' : 'Connect Bank'}
-                  </span>
-                </button>
                 {[
                   { key: 'all', label: 'All Time' },
                   { key: 'this_month', label: 'This Month' },
