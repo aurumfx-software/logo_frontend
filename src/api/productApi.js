@@ -983,12 +983,22 @@ export async function refundReturnToCustomer(
     }),
   });
   const createData = await createRes.json().catch(() => ({}));
+  let refundId = (createData?.data || createData)?.id;
   if (!createRes.ok) {
-    throw new Error(createData.message || createData.detail || 'Failed to record refund');
+    if (createRes.status === 409) {
+      const listRes = await apiFetch(`/api/v1/returns/${returnId}/refunds`, {
+        headers: _getActorHeaders(),
+      });
+      const listData = await listRes.json().catch(() => ({}));
+      const items = Array.isArray(listData?.data) ? listData.data : (listData?.items || []);
+      const pending = items.find((r) => ['PENDING', 'PROCESSING'].includes(String(r.refund_status || '').toUpperCase()));
+      refundId = pending?.id;
+    }
+    if (!refundId) {
+      throw new Error(createData.message || createData.detail || 'Failed to record refund');
+    }
   }
-  const refundObj = createData?.data || createData;
-  const refundId = refundObj?.id;
-  if (!refundId) return refundObj;
+  if (!refundId) return createData?.data || createData;
 
   const confirmRes = await apiFetch(`/api/v1/refunds/${refundId}/status`, {
     method: 'PUT',
