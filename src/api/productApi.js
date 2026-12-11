@@ -830,6 +830,27 @@ export async function cancelBuyerOrder(orderId, reason = 'Buyer cancelled order'
   return updated;
 }
 
+export async function uploadReturnProofMedia(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  const headers = _getActorHeaders();
+  delete headers['Content-Type'];
+  const res = await apiFetch('/api/v1/returns/proof-media', {
+    method: 'POST',
+    headers,
+    body: formData,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || data.detail || 'Failed to upload proof photo/video');
+  }
+  const payload = data?.data || data;
+  return {
+    url: payload?.url || '',
+    media_type: payload?.media_type || (String(file?.type || '').startsWith('video/') ? 'video' : 'image'),
+  };
+}
+
 export async function createReturnRequest({
   order_id,
   quantity = 1,
@@ -837,7 +858,10 @@ export async function createReturnRequest({
   description = '',
   return_type = 'MANUAL_PICKUP',
   image_urls = [],
+  proof_media_urls = [],
 }) {
+  const cleanProofUrls = Array.isArray(proof_media_urls) ? proof_media_urls.filter(Boolean) : [];
+  const cleanImageUrls = Array.isArray(image_urls) ? image_urls.filter(Boolean) : [];
   const res = await apiFetch('/api/v1/returns', {
     method: 'POST',
     headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
@@ -847,7 +871,8 @@ export async function createReturnRequest({
       return_reason,
       description: description || undefined,
       return_type,
-      image_urls: Array.isArray(image_urls) ? image_urls : [],
+      proof_media_urls: cleanProofUrls,
+      image_urls: cleanImageUrls.length > 0 ? cleanImageUrls : cleanProofUrls,
     }),
   });
   const data = await res.json().catch(() => ({}));

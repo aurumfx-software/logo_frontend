@@ -701,6 +701,50 @@ export default function SellerOrdersPanel({
                         </div>
                       </div>
 
+                      {(() => {
+                        const proofItems = [];
+                        (Array.isArray(ret.items) ? ret.items : []).forEach((it) => {
+                          (Array.isArray(it.proof_media) ? it.proof_media : []).forEach((pm) => {
+                            if (pm?.url) proofItems.push(pm);
+                          });
+                          (Array.isArray(it.image_urls) ? it.image_urls : []).forEach((u) => {
+                            if (u && !proofItems.some((p) => p.url === u)) {
+                              proofItems.push({ url: u, media_type: /\.(mp4|mov|m4v|webm)$/i.test(u) ? 'video' : 'image' });
+                            }
+                          });
+                        });
+                        if (proofItems.length === 0) return null;
+                        return (
+                          <div style={{ background: '#f8fafc', borderRadius: 10, padding: 10, border: '1px solid #e2e8f0' }}>
+                            <div style={{ fontSize: 11.5, fontWeight: 800, color: '#334155', marginBottom: 6 }}>
+                              Buyer Damage Proof (Photos &amp; Videos):
+                            </div>
+                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                              {proofItems.map((pm, pIdx) => {
+                                const fullUrl = formatMediaUrl(pm.url);
+                                const isVid = pm.media_type === 'video' || /\.(mp4|mov|m4v|webm)$/i.test(pm.url || '');
+                                return isVid ? (
+                                  <video
+                                    key={pIdx}
+                                    src={fullUrl}
+                                    controls
+                                    style={{ width: 150, height: 96, borderRadius: 8, background: '#0f172a', border: '1px solid #cbd5e1' }}
+                                  />
+                                ) : (
+                                  <a key={pIdx} href={fullUrl} target="_blank" rel="noreferrer">
+                                    <img
+                                      src={fullUrl}
+                                      alt={`Return proof ${pIdx + 1}`}
+                                      style={{ width: 68, height: 68, borderRadius: 8, objectFit: 'cover', border: '1px solid #cbd5e1' }}
+                                    />
+                                  </a>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
                       {/* Seller Return Route Map */}
                       {retStatus !== 'REJECTED' && (
                         <div style={{ background: '#faf5ff', borderRadius: 12, padding: '12px 14px 12px 34px', border: '1px solid #ede9fe', position: 'relative', display: 'flex', flexDirection: 'column', gap: 14 }}>

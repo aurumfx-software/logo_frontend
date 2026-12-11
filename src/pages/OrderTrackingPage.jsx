@@ -23,6 +23,8 @@ import {
   createReturnRequest,
   fetchMyReturns,
   fetchReturnTracking,
+  uploadReturnProofMedia,
+  formatMediaUrl,
 } from '../api/productApi';
 import ProductCard from '../components/market/ProductCard';
 import '../components/market/market-web.css';
@@ -66,6 +68,9 @@ export default function OrderTrackingPage() {
   const [showReturnForm, setShowReturnForm] = useState(false);
   const [returnReason, setReturnReason] = useState('PRODUCT_DAMAGED');
   const [returnNotes, setReturnNotes] = useState('');
+  const [returnProofMedia, setReturnProofMedia] = useState([]);
+  const [uploadingProof, setUploadingProof] = useState(false);
+  const [proofUploadError, setProofUploadError] = useState('');
   const [submittingReturn, setSubmittingReturn] = useState(false);
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
@@ -153,21 +158,51 @@ export default function OrderTrackingPage() {
     }
   };
 
+  const handleReturnProofUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    setProofUploadError('');
+    setUploadingProof(true);
+    try {
+      for (const file of files) {
+        const isVideo = String(file.type || '').startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(file.name || '');
+        const maxBytes = isVideo ? 50 * 1024 * 1024 : 5 * 1024 * 1024;
+        if (file.size > maxBytes) {
+          throw new Error(`${file.name} exceeds ${isVideo ? '50 MB video' : '5 MB photo'} limit.`);
+        }
+        const uploaded = await uploadReturnProofMedia(file);
+        if (uploaded?.url) {
+          setReturnProofMedia((prev) => [...prev, { ...uploaded, name: file.name }]);
+        }
+      }
+    } catch (err) {
+      setProofUploadError(err?.message || 'Failed to upload proof file');
+    } finally {
+      setUploadingProof(false);
+    }
+  };
+
   const handleSubmitReturn = async (e) => {
     e.preventDefault();
     if (!order?.id) return;
     setSubmittingReturn(true);
     try {
+      const proofUrls = returnProofMedia.map((m) => m.url).filter(Boolean);
       const created = await createReturnRequest({
         order_id: order.id,
         quantity: Number(order.quantity || 1),
         return_reason: returnReason,
         description: returnNotes,
         return_type: 'MANUAL_PICKUP',
+        proof_media_urls: proofUrls,
+        image_urls: returnProofMedia.filter((m) => m.media_type !== 'video').map((m) => m.url),
       });
       setReturnData(created);
       setShowReturnForm(false);
       setReturnNotes('');
+      setReturnProofMedia([]);
+      setProofUploadError('');
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('logo-seller-orders-changed', { detail: { orderId: order.id } }));
       }
@@ -352,12 +387,14 @@ export default function OrderTrackingPage() {
                 padding: '5px 12px',
                 borderRadius: '9999px',
                 textTransform: 'uppercase',
-                background: isCancelled ? '#fee2e2' : isDelivered ? '#d1fae5' : '#dbeafe',
-                color: isCancelled ? '#dc2626' : isDelivered ? '#059669' : '#2563eb',
+                background: returnData ? '#f5f3ff' : isCancelled ? '#fee2e2' : isDelivered ? '#d1fae5' : '#dbeafe',
+                color: returnData ? '#6d28d9' : isCancelled ? '#dc2626' : isDelivered ? '#059669' : '#2563eb',
                 letterSpacing: '0.04em',
               }}
             >
-              {status}
+              {returnData
+                ? `RETURN: ${String(returnData.return_status || returnData.status || 'REQUESTED').replace(/_/g, ' ')}`
+                : status}
             </span>
           </div>
         </div>
@@ -766,6 +803,50 @@ export default function OrderTrackingPage() {
                             </div>
                           )}
 
+                          {(() => {
+                            const proofItems = [];
+                            (Array.isArray(returnData.items) ? returnData.items : []).forEach((it) => {
+                              (Array.isArray(it.proof_media) ? it.proof_media : []).forEach((pm) => {
+                                if (pm?.url) proofItems.push(pm);
+                              });
+                              (Array.isArray(it.image_urls) ? it.image_urls : []).forEach((u) => {
+                                if (u && !proofItems.some((p) => p.url === u)) {
+                                  proofItems.push({ url: u, media_type: /\.(mp4|mov|m4v|webm)$/i.test(u) ? 'video' : 'image' });
+                                }
+                              });
+                            });
+                            if (proofItems.length === 0) return null;
+                            return (
+                              <div style={{ marginBottom: 12 }}>
+                                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 6 }}>
+                                  Uploaded Proof (Photos &amp; Videos):
+                                </div>
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                  {proofItems.map((pm, idx) => {
+                                    const fullUrl = formatMediaUrl(pm.url);
+                                    const isVid = pm.media_type === 'video' || /\.(mp4|mov|m4v|webm)$/i.test(pm.url || '');
+                                    return isVid ? (
+                                      <video
+                                        key={idx}
+                                        src={fullUrl}
+                                        controls
+                                        style={{ width: 140, height: 90, borderRadius: 8, background: '#0f172a', border: '1px solid #cbd5e1' }}
+                                      />
+                                    ) : (
+                                      <a key={idx} href={fullUrl} target="_blank" rel="noreferrer">
+                                        <img
+                                          src={fullUrl}
+                                          alt={`Return proof ${idx + 1}`}
+                                          style={{ width: 72, height: 72, borderRadius: 8, objectFit: 'cover', border: '1px solid #cbd5e1' }}
+                                        />
+                                      </a>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })()}
+
                           {historyList.length > 0 && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
                               {historyList.map((h, i) => (
@@ -860,6 +941,90 @@ export default function OrderTrackingPage() {
                       onChange={(e) => setReturnNotes(e.target.value)}
                       style={{ padding: 8, borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
                     />
+                    <div style={{ background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: 10, padding: 10 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <div>
+                          <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>
+                            Upload Damage Photo / Video Proof
+                          </div>
+                          <div style={{ fontSize: 11, color: '#64748b' }}>
+                            JPG/PNG/WEBP (max 5 MB) · MP4/MOV/M4V/WEBM (max 50 MB)
+                          </div>
+                        </div>
+                        <label
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: 8,
+                            background: '#ede9fe',
+                            color: '#6d28d9',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: uploadingProof ? 'wait' : 'pointer',
+                            border: '1px solid #ddd6fe',
+                          }}
+                        >
+                          {uploadingProof ? 'Uploading...' : '+ Add Photo / Video'}
+                          <input
+                            type="file"
+                            multiple
+                            accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/x-m4v,video/webm"
+                            onChange={handleReturnProofUpload}
+                            disabled={uploadingProof}
+                            style={{ display: 'none' }}
+                          />
+                        </label>
+                      </div>
+                      {proofUploadError && (
+                        <div style={{ marginTop: 6, fontSize: 11.5, color: '#dc2626', fontWeight: 700 }}>
+                          {proofUploadError}
+                        </div>
+                      )}
+                      {returnProofMedia.length > 0 && (
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                          {returnProofMedia.map((pm, idx) => {
+                            const fullUrl = formatMediaUrl(pm.url);
+                            const isVid = pm.media_type === 'video';
+                            return (
+                              <div key={idx} style={{ position: 'relative' }}>
+                                {isVid ? (
+                                  <video
+                                    src={fullUrl}
+                                    style={{ width: 96, height: 68, borderRadius: 8, objectFit: 'cover', background: '#0f172a', border: '1px solid #cbd5e1' }}
+                                  />
+                                ) : (
+                                  <img
+                                    src={fullUrl}
+                                    alt={pm.name || `Proof ${idx + 1}`}
+                                    style={{ width: 68, height: 68, borderRadius: 8, objectFit: 'cover', border: '1px solid #cbd5e1' }}
+                                  />
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setReturnProofMedia((prev) => prev.filter((_, i) => i !== idx))}
+                                  style={{
+                                    position: 'absolute',
+                                    top: -6,
+                                    right: -6,
+                                    width: 18,
+                                    height: 18,
+                                    borderRadius: '50%',
+                                    border: 'none',
+                                    background: '#dc2626',
+                                    color: '#fff',
+                                    fontSize: 11,
+                                    fontWeight: 900,
+                                    cursor: 'pointer',
+                                  }}
+                                  title="Remove"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                     <div style={{ display: 'flex', gap: 8 }}>
                       <button
                         type="submit"

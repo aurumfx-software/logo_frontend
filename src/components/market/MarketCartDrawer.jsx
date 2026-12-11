@@ -23,6 +23,7 @@ import {
   cancelBuyerOrder,
   getMarketplaceWishlist,
   removeFromMarketplaceWishlist,
+  fetchMyReturns,
 } from '../../api/productApi';
 import { isCustomerAuthenticated } from '../../api/customerApi';
 import './market-web.css';
@@ -38,6 +39,7 @@ export default function MarketCartDrawer({
   const [activeTab, setActiveTab] = useState(initialTab);
   const [cartItems, setCartItems] = useState([]);
   const [buyerOrders, setBuyerOrders] = useState([]);
+  const [myReturns, setMyReturns] = useState([]);
   const [wishlistItems, setWishlistItems] = useState([]);
   const [deliveryAddress, setDeliveryAddress] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -47,16 +49,18 @@ export default function MarketCartDrawer({
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [items, addr, orders, wish] = await Promise.all([
+      const [items, addr, orders, wish, rets] = await Promise.all([
         getMarketCart(),
         getSavedDeliveryAddress(),
         getBuyerOrders(),
         getMarketplaceWishlist().catch(() => null),
+        fetchMyReturns().catch(() => []),
       ]);
       setCartItems(items || []);
       setDeliveryAddress(addr || null);
       setBuyerOrders(orders || []);
       setWishlistItems(wish?.items || []);
+      setMyReturns(Array.isArray(rets) ? rets : []);
     } catch (err) {
       console.warn('Failed to load cart/orders:', err);
     } finally {
@@ -472,6 +476,8 @@ export default function MarketCartDrawer({
               ) : (
                 buyerOrders.map((ord, idx) => {
                   const status = (ord.delivery_status || ord.status || 'ORDERED').toUpperCase();
+                  const orderReturn = (myReturns || []).find((r) => String(r.order_id) === String(ord.id));
+                  const retStatus = orderReturn ? String(orderReturn.return_status || orderReturn.status || 'REQUESTED').toUpperCase() : '';
                   const isCancelled = ord.is_cancelled || status === 'CANCELLED';
                   const isDelivered = status === 'DELIVERED';
                   const isDispatched =
@@ -495,11 +501,11 @@ export default function MarketCartDrawer({
                             padding: '2px 6px',
                             borderRadius: '4px',
                             textTransform: 'uppercase',
-                            background: isCancelled ? '#fee2e2' : isDelivered ? '#d1fae5' : '#dbeafe',
-                            color: isCancelled ? '#dc2626' : isDelivered ? '#059669' : '#2563eb',
+                            background: orderReturn ? '#f5f3ff' : isCancelled ? '#fee2e2' : isDelivered ? '#d1fae5' : '#dbeafe',
+                            color: orderReturn ? '#6d28d9' : isCancelled ? '#dc2626' : isDelivered ? '#059669' : '#2563eb',
                           }}
                         >
-                          {status}
+                          {orderReturn ? `RETURN: ${retStatus.replace(/_/g, ' ')}` : status}
                         </span>
                       </div>
 
