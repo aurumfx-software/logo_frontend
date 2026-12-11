@@ -50,9 +50,21 @@ export function setTokens({ accessToken, refreshToken }) {
     localStorage.setItem(LEGACY_TOKEN_KEY, tokenStr);
     localStorage.setItem('token', tokenStr);
     localStorage.setItem('access_token', tokenStr);
+    if (localStorage.getItem('logo_merchant_token')) {
+      localStorage.setItem('logo_merchant_token', tokenStr);
+    }
+    if (localStorage.getItem('logo_customer_token')) {
+      localStorage.setItem('logo_customer_token', tokenStr);
+    }
   }
   if (refreshToken) {
     localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+    if (localStorage.getItem('logo_merchant_refresh_token')) {
+      localStorage.setItem('logo_merchant_refresh_token', refreshToken);
+    }
+    if (localStorage.getItem('logo_customer_refresh_token')) {
+      localStorage.setItem('logo_customer_refresh_token', refreshToken);
+    }
   }
 }
 
@@ -101,54 +113,86 @@ export function clearTokens() {
   sessionStorage.clear();
 }
 
+let _inFlightRefreshPromise = null;
+
+function _isTokenExpired(token) {
+  if (!token || typeof token !== 'string') return false;
+  const clean = token.replace(/^Bearer\s+/i, '').trim();
+  const parts = clean.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = base64.length % 4 ? '='.repeat(4 - (base64.length % 4)) : '';
+    const payload = JSON.parse(atob(base64 + pad));
+    if (typeof payload?.exp === 'number') {
+      return Date.now() >= (payload.exp - 30) * 1000;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 /**
- * Attempt to refresh access token using refresh token
+ * Attempt to refresh access token using refresh token (deduplicated across parallel requests)
  */
 export async function refreshAccessToken() {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) {
-    throw new Error('No refresh token available');
+  if (_inFlightRefreshPromise) {
+    return _inFlightRefreshPromise;
   }
 
-  const baseUrl = API_BASE_URL.replace(/\/$/, '');
-  const refreshEndpoints = [
-    `${baseUrl}/api/v1/auth/refresh`,
-    `${baseUrl}/api/v1/auth/refresh-token`,
-    `${baseUrl}/api/v1/auth/token/refresh`,
-  ];
-
-  let lastError = null;
-
-  for (const endpoint of refreshEndpoints) {
-    try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${refreshToken}`,
-        },
-        body: JSON.stringify({ refresh_token: refreshToken, refreshToken }),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        const newAccessToken =
-          data.access_token || data.accessToken || data.token || data.data?.access_token || data.data?.token;
-        const newRefreshToken =
-          data.refresh_token || data.refreshToken || data.data?.refresh_token || refreshToken;
-
-        if (newAccessToken) {
-          setTokens({ accessToken: newAccessToken, refreshToken: newRefreshToken });
-          return newAccessToken;
-        }
-      }
-    } catch (err) {
-      lastError = err;
+  _inFlightRefreshPromise = (async () => {
+    const refreshToken = getRefreshToken();
+    if (!refreshToken) {
+      throw new Error('No refresh token available');
     }
-  }
 
-  clearTokens();
-  throw lastError || new Error('Failed to refresh authentication token');
+    const baseUrl = API_BASE_URL.replace(/\/$/, '');
+    const refreshEndpoints = [
+      `${baseUrl}/api/v1/auth/refresh`,
+      `${baseUrl}/api/v1/auth/refresh-token`,
+      `${baseUrl}/api/v1/auth/token/refresh`,
+    ];
+
+    let lastError = null;
+
+    for (const endpoint of refreshEndpoints) {
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${refreshToken}`,
+          },
+          body: JSON.stringify({ refresh_token: refreshToken, refreshToken }),
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          const newAccessToken =
+            data.access_token || data.accessToken || data.token || data.data?.access_token || data.data?.token;
+          const newRefreshToken =
+            data.refresh_token || data.refreshToken || data.data?.refresh_token || refreshToken;
+
+          if (newAccessToken) {
+            setTokens({ accessToken: newAccessToken, refreshToken: newRefreshToken });
+            return newAccessToken;
+          }
+        }
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    clearTokens();
+    throw lastError || new Error('Failed to refresh authentication token');
+  })();
+
+  try {
+    return await _inFlightRefreshPromise;
+  } finally {
+    _inFlightRefreshPromise = null;
+  }
 }
 
 /**
@@ -179,6 +223,17 @@ export async function apiFetch(endpoint, options = {}) {
     const rawToken = accessToken.trim();
     const bearer = rawToken.startsWith('Bearer ') ? rawToken : `Bearer ${rawToken}`;
     headers['Authorization'] = bearer;
+  }
+
+  // Proactively refresh expired JWT before firing request to prevent 401 bursts
+  const activeAuth = headers['Authorization'] || headers['authorization'];
+  if (activeAuth && _isTokenExpired(activeAuth) && getRefreshToken() && !url.includes('/auth/refresh')) {
+    try {
+      const freshToken = await refreshAccessToken();
+      if (freshToken) {
+        headers['Authorization'] = `Bearer ${freshToken}`;
+      }
+    } catch (_) {}
   }
 
   // 30-second timeout to avoid indefinite hang when backend is unreachable
