@@ -941,6 +941,70 @@ export async function updateReturnStatus(returnId, return_status, remarks = '') 
   return data?.data || data;
 }
 
+export async function rejectReturnRequest(returnId, reason = 'Rejected by seller') {
+  const res = await apiFetch(`/api/v1/returns/${returnId}/reject`, {
+    method: 'PUT',
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ reason }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || data.detail || 'Failed to reject return');
+  }
+  return data?.data || data;
+}
+
+export async function receiveReturnRequest(returnId, remarks = 'Return parcel received by seller') {
+  const res = await apiFetch(`/api/v1/returns/${returnId}/receive`, {
+    method: 'POST',
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ remarks }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || data.detail || 'Failed to confirm return receipt');
+  }
+  return data?.data || data;
+}
+
+export async function sellerInitiateReturn({
+  order_id,
+  quantity = 1,
+  return_reason = 'PRODUCT_DAMAGED',
+  return_type = 'MANUAL_PICKUP',
+  description = 'Initiated by seller',
+}) {
+  const res = await apiFetch('/api/v1/returns/seller-initiate', {
+    method: 'POST',
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({
+      order_id: Number(order_id),
+      quantity: Math.max(1, Number(quantity) || 1),
+      return_reason,
+      return_type,
+      description: description || undefined,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || data.detail || 'Failed to initiate return');
+  }
+  return data?.data || data;
+}
+
+export async function markCodPaymentReceived(orderId, ecommerceMode = false) {
+  const basePath = ecommerceMode ? '/api/v1/ecommerce/orders' : '/api/v1/customer/products/orders';
+  const res = await apiFetch(`${basePath}/${orderId}/payment-received`, {
+    method: 'POST',
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || data.detail || 'Failed to mark COD payment received');
+  }
+  return data?.data || data;
+}
+
 export async function fetchReturnTracking(returnId, refresh = true) {
   if (!_isActorAuthenticated()) return null;
   const res = await apiFetch(`/api/v1/returns/${returnId}/tracking?refresh=${refresh ? 'true' : 'false'}`, {

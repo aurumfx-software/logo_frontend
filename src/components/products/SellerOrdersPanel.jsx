@@ -27,6 +27,10 @@ import {
   fetchSellerReturns,
   approveReturnRequest,
   updateReturnStatus,
+  rejectReturnRequest,
+  receiveReturnRequest,
+  sellerInitiateReturn,
+  markCodPaymentReceived,
   fetchReturnTracking,
   formatMediaUrl,
 } from '../../api/productApi';
@@ -271,6 +275,82 @@ export default function SellerOrdersPanel({
     }
   };
 
+  const handleSellerRejectReturn = async (ret) => {
+    const reason = window.prompt('Enter reason for rejecting this return:', 'Item not eligible for return');
+    if (reason === null) return;
+    setReturnActionLoadingId(ret.id);
+    try {
+      const updated = await rejectReturnRequest(ret.id, reason.trim() || 'Rejected by seller');
+      setSellerReturns((prev) => prev.map((r) => (r.id === ret.id ? updated : r)));
+      setNoticeMsg(`Return ${ret.return_number} rejected.`);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('logo-buyer-orders-changed', { detail: { orderId: ret.order_id } }));
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to reject return');
+    } finally {
+      setReturnActionLoadingId(null);
+    }
+  };
+
+  const handleSellerReceiveReturn = async (ret) => {
+    setReturnActionLoadingId(ret.id);
+    try {
+      const updated = await receiveReturnRequest(ret.id, 'Return parcel received by seller — 7-day refund eligible');
+      setSellerReturns((prev) => prev.map((r) => (r.id === ret.id ? updated : r)));
+      setNoticeMsg(`Return ${ret.return_number} received! Customer refund eligible within 7 days.`);
+      loadAnalytics(analyticsPeriod);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('logo-buyer-orders-changed', { detail: { orderId: ret.order_id } }));
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to confirm return receipt');
+    } finally {
+      setReturnActionLoadingId(null);
+    }
+  };
+
+  const handleMarkCodPaid = async (ord) => {
+    setErrorMsg('');
+    try {
+      const updated = await markCodPaymentReceived(ord.id, ecommerceMode);
+      setSellerOrders((prev) =>
+        prev.map((o) => (o.id === ord.id ? { ...o, ...(updated || {}), payment_status: 'PAID' } : o))
+      );
+      setNoticeMsg(`COD payment marked PAID for Order #${ord.order_code || ord.id}.`);
+      loadAnalytics(analyticsPeriod);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to mark COD payment received');
+    }
+  };
+
+  const handleSellerInitiateReturn = async (ord) => {
+    const desc = window.prompt(
+      `Initiate 7-day return for Order #${ord.order_code || ord.id}? Enter reason/notes:`,
+      'Customer requested return'
+    );
+    if (desc === null) return;
+    setErrorMsg('');
+    try {
+      const created = await sellerInitiateReturn({
+        order_id: ord.id,
+        quantity: Number(ord.quantity || 1),
+        return_reason: 'PRODUCT_DAMAGED',
+        return_type: 'MANUAL_PICKUP',
+        description: desc.trim() || 'Initiated by seller',
+      });
+      if (created) {
+        setSellerReturns((prev) => [created, ...(prev || []).filter((r) => r.id !== created.id)]);
+      }
+      setNoticeMsg(`Return initiated for Order #${ord.order_code || ord.id}.`);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('logo-buyer-orders-changed', { detail: { orderId: ord.id } }));
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to initiate return');
+    }
+  };
+
   const handleSellerReturnStep = async (ret, nextStatus) => {
     setReturnActionLoadingId(ret.id);
     try {
@@ -342,6 +422,7 @@ export default function SellerOrdersPanel({
 
     (sellerOrders || []).forEach((o) => {
       const st = String(o.status || o.delivery_status || 'PLACED').toUpperCase();
+      const pSt = String(o.payment_status || '').toUpperCase();
       const amt = Number(o.total_price ?? o.total_amount ?? 0);
       const pm = getPaymentMeta(o);
 
@@ -355,29 +436,30 @@ export default function SellerOrdersPanel({
 
       if (st !== 'CANCELLED') {
         totalSales += amt;
-        if (pm.isOnline) {
+        if (pm.isOnline || pSt === 'PAID') {
           onlineCount += 1;
           onlinePaid += amt;
         } else {
           codCount += 1;
-          if (st !== 'DELIVERED') codPending += amt;
+          codPending += amt;
         }
       }
     });
 
     if (serverAnalytics) {
+      const sPipeline = serverAnalytics.pipeline || {};
       return {
-        totalSales: Number(serverAnalytics.total_sales ?? totalSales),
-        onlinePaid: Number(serverAnalytics.online_paid ?? onlinePaid),
-        codPending: Number(serverAnalytics.cod_to_collect ?? codPending),
-        totalOrders: Number(serverAnalytics.total_orders ?? sellerOrders.length),
-        onlineCount: Number(serverAnalytics.online_orders_count ?? onlineCount),
-        codCount: Number(serverAnalytics.cod_orders_count ?? codCount),
-        newO: Number(serverAnalytics.pipeline?.new_orders ?? newO),
-        contactedO: Number(serverAnalytics.pipeline?.contacted_orders ?? contactedO),
-        shippedO: Number(serverAnalytics.pipeline?.shipped_orders ?? shippedO),
-        deliveredO: Number(serverAnalytics.pipeline?.delivered_orders ?? deliveredO),
-        cancelledO: Number(serverAnalytics.pipeline?.cancelled_orders ?? cancelledO),
+        totalSales,
+        onlinePaid,
+        codPending,
+        totalOrders: sellerOrders.length,
+        onlineCount,
+        codCount,
+        newO: Number(sPipeline.new_orders ?? newO),
+        contactedO: Number(sPipeline.contacted_orders ?? contactedO),
+        shippedO: Number(sPipeline.shipped_orders ?? shippedO),
+        deliveredO: Number(sPipeline.delivered_orders ?? deliveredO),
+        cancelledO: Number(sPipeline.cancelled_orders ?? cancelledO),
         cancelledAmt,
       };
     }
@@ -807,6 +889,15 @@ export default function SellerOrdersPanel({
                         </div>
                       )}
 
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 12px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, fontSize: 12 }}>
+                        <span style={{ color: '#166534', fontWeight: 700 }}>
+                          7-Day Customer Refund: ₹{Number(ret.refund_amount ?? ord.total_price ?? ord.total_amount ?? 0).toFixed(2)}
+                        </span>
+                        <span style={{ fontSize: 11, fontWeight: 800, color: '#15803d' }}>
+                          {ret.refund_status ? `Refund ${String(ret.refund_status).replace(/_/g, ' ')}` : 'Eligible within 7 days'}
+                        </span>
+                      </div>
+
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         <button
                           type="button"
@@ -821,14 +912,24 @@ export default function SellerOrdersPanel({
                           Refresh Route
                         </button>
                         {(retStatus === 'REQUESTED' || retStatus === 'UNDER_REVIEW') && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleSellerConfirmReturn(ret)}
-                            style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#7c3aed', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
-                          >
-                            {isBusy ? 'Confirming...' : 'Confirm Return'}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleSellerConfirmReturn(ret)}
+                              style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#7c3aed', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                            >
+                              {isBusy ? 'Confirming...' : 'Confirm Return'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleSellerRejectReturn(ret)}
+                              style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                            >
+                              Reject Return
+                            </button>
+                          </>
                         )}
                         {retStatus === 'APPROVED' && (
                           <button
@@ -854,7 +955,7 @@ export default function SellerOrdersPanel({
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => handleSellerReturnStep(ret, 'COMPLETED')}
+                            onClick={() => handleSellerReceiveReturn(ret)}
                             style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
                           >
                             Confirm Return Received
@@ -1417,6 +1518,24 @@ export default function SellerOrdersPanel({
                             style={{ padding: '7px 13px', borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                           >
                             <HiCheckCircle size={14} /> Mark Delivered
+                          </button>
+                        )}
+                        {!getPaymentMeta(ord).isOnline && String(ord.payment_status || '').toUpperCase() !== 'PAID' && (
+                          <button
+                            type="button"
+                            onClick={() => handleMarkCodPaid(ord)}
+                            style={{ padding: '7px 13px', borderRadius: 8, border: '1px solid #fde68a', background: '#fffbeb', color: '#b45309', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                          >
+                            <HiCash size={14} /> Mark COD Paid
+                          </button>
+                        )}
+                        {isDelivered && !returnsByOrderId[String(ord.id)] && (
+                          <button
+                            type="button"
+                            onClick={() => handleSellerInitiateReturn(ord)}
+                            style={{ padding: '7px 13px', borderRadius: 8, border: '1px solid #ddd6fe', background: '#f5f3ff', color: '#6d28d9', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                          >
+                            Initiate Return
                           </button>
                         )}
                         {mode === 'dispatched' && (
