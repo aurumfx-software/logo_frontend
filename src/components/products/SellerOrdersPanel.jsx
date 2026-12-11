@@ -730,10 +730,13 @@ export default function SellerOrdersPanel({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, padding: 18, borderRadius: 16, background: 'linear-gradient(135deg, #065f46 0%, #059669 100%)', color: '#fff' }}>
               <div>
                 <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.9, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  Total Seller Wallet Balance (Online + COD)
+                  Total Seller Wallet Balance (Withdrawable: Online + Paid COD)
                 </div>
                 <div style={{ fontSize: 30, fontWeight: 900, marginTop: 4 }}>
                   ₹{Number(walletSummary?.balance ?? 0).toFixed(2)}
+                </div>
+                <div style={{ fontSize: 11.5, opacity: 0.95, marginTop: 4 }}>
+                  Online/Paid: ₹{analytics.onlinePaid.toFixed(2)} · COD Pending Collection: ₹{analytics.codPending.toFixed(2)} · Total Sales: ₹{analytics.totalSales.toFixed(2)}
                 </div>
                 <div style={{ fontSize: 12, opacity: 0.9, marginTop: 4 }}>
                   {bankDetails
