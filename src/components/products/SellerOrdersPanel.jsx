@@ -34,6 +34,7 @@ import {
   sellerInitiateReturn,
   markCodPaymentReceived,
   fetchReturnTracking,
+  fetchProductById,
   formatMediaUrl,
 } from '../../api/productApi';
 
@@ -144,6 +145,7 @@ export default function SellerOrdersPanel({
   const [walletTransactions, setWalletTransactions] = useState([]);
   const [walletFilter, setWalletFilter] = useState('ALL');
   const [selectedWalletTxn, setSelectedWalletTxn] = useState(null);
+  const [productDetailModal, setProductDetailModal] = useState(null);
   const [showBankModal, setShowBankModal] = useState(false);
   const [bankModalTab, setBankModalTab] = useState('bank'); // 'bank' | 'withdraw'
   const [bankForm, setBankForm] = useState({
@@ -195,6 +197,23 @@ export default function SellerOrdersPanel({
       }
       if (wallet) setWalletSummary(wallet);
     } catch (_) {}
+  };
+
+  const openProductDetails = async (ord) => {
+    if (!ord) return;
+    const pid = ord.product_id || ord.productId;
+    setProductDetailModal({ order: ord, product: null, loading: Boolean(pid), activeImgIdx: 0 });
+    if (!pid) return;
+    try {
+      const prod = await fetchProductById(pid);
+      setProductDetailModal((prev) =>
+        prev && prev.order?.id === ord.id ? { ...prev, product: prod, loading: false } : prev
+      );
+    } catch {
+      setProductDetailModal((prev) =>
+        prev && prev.order?.id === ord.id ? { ...prev, loading: false } : prev
+      );
+    }
   };
 
   const handleRefreshWallet = async () => {
@@ -1577,22 +1596,41 @@ export default function SellerOrdersPanel({
 
                     {/* Product Thumbnail + Details + Buyer */}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
-                      <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 10, background: '#f8fafc', borderRadius: 10 }}>
-                        <img
-                          src={ord.product_image ? formatMediaUrl(ord.product_image) : 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=120'}
-                          alt={ord.product_name}
-                          style={{ width: 60, height: 60, borderRadius: 8, objectFit: 'cover', flexShrink: 0, background: '#e2e8f0' }}
-                        />
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>{ord.product_name || 'Product'}</div>
-                          <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                            {ord.selected_size ? `Size: ${ord.selected_size} · ` : ''}
-                            Qty: {ord.quantity || 1}
-                          </div>
-                          <div style={{ fontSize: 14, fontWeight: 900, color: '#2563eb', marginTop: 2 }}>
-                            ₹{totalAmt.toFixed(2)}
+                      <div
+                        onClick={() => openProductDetails(ord)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProductDetails(ord); } }}
+                        title="Click to view product details"
+                        style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', padding: 10, background: '#f8fafc', borderRadius: 10, cursor: 'pointer', border: '1px solid #e2e8f0' }}
+                      >
+                        <div style={{ display: 'flex', gap: 12, alignItems: 'center', minWidth: 0 }}>
+                          <img
+                            src={ord.product_image ? formatMediaUrl(ord.product_image) : 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=120'}
+                            alt={ord.product_name}
+                            style={{ width: 60, height: 60, borderRadius: 8, objectFit: 'cover', flexShrink: 0, background: '#e2e8f0' }}
+                          />
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>{ord.product_name || 'Product'}</div>
+                            <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                              {ord.selected_size ? `Size: ${ord.selected_size} · ` : ''}
+                              Qty: {ord.quantity || 1}
+                            </div>
+                            <div style={{ fontSize: 14, fontWeight: 900, color: '#2563eb', marginTop: 2 }}>
+                              ₹{totalAmt.toFixed(2)}
+                            </div>
                           </div>
                         </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openProductDetails(ord);
+                          }}
+                          style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', fontSize: 11.5, fontWeight: 800, cursor: 'pointer', flexShrink: 0 }}
+                        >
+                          Details
+                        </button>
                       </div>
 
                       <div style={{ padding: 10, background: '#f8fafc', borderRadius: 10, fontSize: 12.5 }}>
@@ -1999,6 +2037,150 @@ export default function SellerOrdersPanel({
           </form>
         </div>
       )}
+
+      {/* Product Details Modal */}
+      {productDetailModal && (() => {
+        const { order: ord, product: prod, loading, activeImgIdx = 0 } = productDetailModal;
+        const rawImages = Array.isArray(prod?.images) && prod.images.length > 0
+          ? prod.images
+          : ord?.product_image
+          ? [ord.product_image]
+          : [];
+        const activeImg = rawImages[activeImgIdx] || rawImages[0];
+        const unitPrice = Number(prod?.price ?? ord?.unit_price ?? (Number(ord?.total_price ?? ord?.total_amount ?? 0) / Math.max(1, Number(ord?.quantity || 1))));
+        const mrpPrice = Number(prod?.mrp ?? prod?.original_price ?? 0);
+        const sizes = Array.isArray(prod?.sizes) ? prod.sizes : [];
+        const pid = prod?.id || ord?.product_id;
+
+        return (
+          <div
+            onClick={() => setProductDetailModal(null)}
+            style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', zIndex: 1050, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 540, maxHeight: '90vh', overflowY: 'auto', padding: 22, boxShadow: '0 20px 50px rgba(0,0,0,0.22)' }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 900, color: '#0f172a' }}>
+                  Product Details
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setProductDetailModal(null)}
+                  style={{ border: 'none', background: 'transparent', fontSize: 18, fontWeight: 800, cursor: 'pointer', color: '#64748b' }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 14 }}>
+                <div style={{ width: 120, flexShrink: 0 }}>
+                  <img
+                    src={activeImg ? formatMediaUrl(activeImg) : 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=240'}
+                    alt={prod?.name || ord?.product_name || 'Product'}
+                    style={{ width: 120, height: 120, borderRadius: 12, objectFit: 'cover', background: '#f1f5f9', border: '1px solid #e2e8f0' }}
+                  />
+                  {rawImages.length > 1 && (
+                    <div style={{ display: 'flex', gap: 4, marginTop: 6, flexWrap: 'wrap' }}>
+                      {rawImages.slice(0, 4).map((imgUrl, i) => (
+                        <img
+                          key={i}
+                          src={formatMediaUrl(imgUrl)}
+                          alt=""
+                          onClick={() => setProductDetailModal((prev) => (prev ? { ...prev, activeImgIdx: i } : prev))}
+                          style={{
+                            width: 26,
+                            height: 26,
+                            borderRadius: 6,
+                            objectFit: 'cover',
+                            cursor: 'pointer',
+                            border: i === activeImgIdx ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ flex: 1, minWidth: 220 }}>
+                  <div style={{ fontSize: 16, fontWeight: 900, color: '#0f172a' }}>
+                    {prod?.name || ord?.product_name || 'Product'}
+                  </div>
+                  {(prod?.category || prod?.brand) && (
+                    <div style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
+                      {[prod?.category, prod?.brand].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 8 }}>
+                    <span style={{ fontSize: 18, fontWeight: 900, color: '#2563eb' }}>₹{unitPrice.toFixed(2)}</span>
+                    {mrpPrice > unitPrice && (
+                      <span style={{ fontSize: 12.5, color: '#94a3b8', textDecoration: 'line-through' }}>₹{mrpPrice.toFixed(2)}</span>
+                    )}
+                  </div>
+                  {loading ? (
+                    <div style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>Loading full product info...</div>
+                  ) : (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                      {prod?.stock_quantity !== undefined && prod?.stock_quantity !== null && (
+                        <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 999, background: Number(prod.stock_quantity) > 0 ? '#dcfce7' : '#fee2e2', color: Number(prod.stock_quantity) > 0 ? '#15803d' : '#b91c1c' }}>
+                          Stock: {prod.stock_quantity}
+                        </span>
+                      )}
+                      {prod?.sku && (
+                        <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 999, background: '#f1f5f9', color: '#475569' }}>
+                          SKU: {prod.sku}
+                        </span>
+                      )}
+                      {sizes.length > 0 && (
+                        <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 999, background: '#eff6ff', color: '#1d4ed8' }}>
+                          Sizes: {sizes.join(', ')}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {prod?.description && (
+                <div style={{ padding: 12, borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 12.5, color: '#334155', lineHeight: 1.55, marginBottom: 14 }}>
+                  <strong style={{ display: 'block', marginBottom: 4, color: '#0f172a' }}>Description</strong>
+                  {prod.description}
+                </div>
+              )}
+
+              <div style={{ padding: 12, borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0', fontSize: 12.5, color: '#065f46', display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 16 }}>
+                <div><strong>Order:</strong> #{ord?.order_code || ord?.id}</div>
+                <div><strong>Ordered Qty:</strong> {ord?.quantity || 1}{ord?.selected_size ? ` · Size: ${ord.selected_size}` : ''}</div>
+                <div><strong>Order Total:</strong> ₹{Number(ord?.total_price ?? ord?.total_amount ?? 0).toFixed(2)}</div>
+                <div><strong>Payment:</strong> {getPaymentMeta(ord).label}</div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+                {pid && typeof navigate === 'function' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProductDetailModal(null);
+                      navigate(`/product/${pid}`);
+                    }}
+                    style={{ padding: '9px 14px', borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontSize: 12.5, fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    Open Product Page
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setProductDetailModal(null)}
+                  style={{ padding: '9px 16px', borderRadius: 10, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontSize: 12.5, fontWeight: 800, cursor: 'pointer' }}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Transaction Details Modal */}
       {selectedWalletTxn && (
