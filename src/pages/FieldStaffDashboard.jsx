@@ -152,6 +152,8 @@ export default function FieldStaffDashboard() {
   // Wallet State (exact mobile CustomerWalletModal.js parity)
   const [walletBalance, setWalletBalance] = useState('0.00');
   const [walletTxns, setWalletTxns] = useState([]);
+  const [walletTxnFilter, setWalletTxnFilter] = useState('ALL');
+  const [selectedWalletTxn, setSelectedWalletTxn] = useState(null);
   const [pendingRewards, setPendingRewards] = useState([]);
   const [walletView, setWalletView] = useState('DASHBOARD'); // 'DASHBOARD' | 'TOPUP' | 'SEND' | 'WITHDRAW'
   const [topupAmount, setTopupAmount] = useState('');
@@ -249,7 +251,7 @@ export default function FieldStaffDashboard() {
     const headers = buildWalletHeaders();
     const [meRes, txRes, rewRes] = await Promise.all([
       apiFetch('/api/v1/wallet/me', { method: 'GET', headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      apiFetch('/api/v1/wallet/transactions?page=1&page_size=20', { method: 'GET', headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      apiFetch('/api/v1/wallet/transactions?page=1&page_size=50', { method: 'GET', headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
       apiFetch('/api/v1/wallet/rewards/pending', { method: 'GET', headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]);
 
@@ -1236,26 +1238,112 @@ export default function FieldStaffDashboard() {
               )}
 
               <div>
-                <h3 style={{ margin: '0 0 10px', fontSize: 15, fontWeight: 800, color: '#0f172a' }}>Wallet &amp; Cashback Transactions</h3>
-                {walletTxns.length === 0 ? (
-                  <p style={{ fontSize: 13, color: '#64748b' }}>No wallet transactions recorded yet.</p>
-                ) : (
-                  <div style={{ display: 'grid', gap: 8 }}>
-                    {walletTxns.map((tx, idx) => {
-                      const amt = Number(tx.amount || 0);
-                      const isCredit = amt > 0 || ['CREDIT', 'WALLET_TOPUP', 'CASHBACK', 'REWARD'].some((k) => String(tx.transaction_type || tx.type || '').toUpperCase().includes(k));
-                      return (
-                        <div key={tx.id || idx} style={{ padding: '11px 14px', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <div>
-                            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>{tx.description || formatTxnType(tx.transaction_type || tx.type, tx.direction)}</div>
-                            <div style={{ fontSize: 11.5, color: '#64748b' }}>{tx.created_at ? new Date(tx.created_at).toLocaleString() : ''}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                  <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
+                    Wallet &amp; Cashback Transactions ({walletTxns.length})
+                  </h3>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {[
+                      { key: 'ALL', label: 'All' },
+                      { key: 'CREDIT', label: 'Credits (+)' },
+                      { key: 'DEBIT', label: 'Debits & Withdrawals (-)' },
+                    ].map((f) => (
+                      <button
+                        key={f.key}
+                        type="button"
+                        onClick={() => setWalletTxnFilter(f.key)}
+                        style={{
+                          padding: '5px 11px',
+                          borderRadius: 999,
+                          border: 'none',
+                          background: walletTxnFilter === f.key ? '#2563eb' : '#f1f5f9',
+                          color: walletTxnFilter === f.key ? '#fff' : '#475569',
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {(() => {
+                  const filtered = (walletTxns || []).filter((tx) => {
+                    const dir = String(tx.direction || '').toUpperCase();
+                    const amt = Number(tx.amount || 0);
+                    const isCredit = dir
+                      ? dir === 'CREDIT'
+                      : amt > 0 || ['CREDIT', 'WALLET_TOPUP', 'CASHBACK', 'REWARD', 'REFUND'].some((k) => String(tx.transaction_type || tx.type || '').toUpperCase().includes(k));
+                    if (walletTxnFilter === 'CREDIT') return isCredit;
+                    if (walletTxnFilter === 'DEBIT') return !isCredit;
+                    return true;
+                  });
+                  if (filtered.length === 0) {
+                    return <p style={{ fontSize: 13, color: '#64748b' }}>No wallet transactions recorded yet.</p>;
+                  }
+                  return (
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {filtered.map((tx, idx) => {
+                        const amt = Number(tx.amount || 0);
+                        const dir = String(tx.direction || '').toUpperCase();
+                        const isCredit = dir
+                          ? dir === 'CREDIT'
+                          : amt > 0 || ['CREDIT', 'WALLET_TOPUP', 'CASHBACK', 'REWARD', 'REFUND'].some((k) => String(tx.transaction_type || tx.type || '').toUpperCase().includes(k));
+                        return (
+                          <div key={tx.id || idx} style={{ padding: '11px 14px', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                            <div style={{ flex: 1, minWidth: 200 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 7px', borderRadius: 999, background: isCredit ? '#dcfce7' : '#fee2e2', color: isCredit ? '#15803d' : '#dc2626' }}>
+                                  {formatTxnType(tx.transaction_type || tx.type, tx.direction)}
+                                </span>
+                                <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>{tx.description || tx.note || formatTxnType(tx.transaction_type || tx.type, tx.direction)}</span>
+                              </div>
+                              <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 3 }}>
+                                {tx.reference_id ? `Ref: ${tx.reference_id} · ` : ''}
+                                {tx.created_at ? new Date(tx.created_at).toLocaleString('en-IN') : ''}
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <div style={{ fontSize: 14.5, fontWeight: 900, color: isCredit ? '#16a34a' : '#dc2626' }}>
+                                {isCredit ? '+' : '-'}₹{Math.abs(amt).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedWalletTxn(tx)}
+                                style={{ padding: '5px 11px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#0f172a', fontSize: 11.5, fontWeight: 800, cursor: 'pointer' }}
+                              >
+                                Details
+                              </button>
+                            </div>
                           </div>
-                          <div style={{ fontSize: 14.5, fontWeight: 900, color: isCredit ? '#16a34a' : '#dc2626' }}>
-                            {isCredit ? '+' : '-'}₹{Math.abs(amt).toLocaleString('en-IN')}
-                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+
+                {selectedWalletTxn && (
+                  <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+                    <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 440, padding: 22, boxShadow: '0 20px 50px rgba(0,0,0,0.2)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                        <h3 style={{ margin: 0, fontSize: 17, fontWeight: 900, color: '#0f172a' }}>Transaction Details</h3>
+                        <button type="button" onClick={() => setSelectedWalletTxn(null)} style={{ border: 'none', background: 'transparent', fontSize: 18, fontWeight: 800, cursor: 'pointer', color: '#64748b' }}>✕</button>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 9, fontSize: 13 }}>
+                        <div style={{ padding: 12, borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ fontWeight: 700, color: '#475569' }}>Amount</span>
+                          <strong style={{ fontSize: 18, color: String(selectedWalletTxn.direction || '').toUpperCase() === 'DEBIT' ? '#dc2626' : '#16a34a' }}>
+                            ₹{Math.abs(Number(selectedWalletTxn.amount || 0)).toFixed(2)}
+                          </strong>
                         </div>
-                      );
-                    })}
+                        <div><strong>Type:</strong> {formatTxnType(selectedWalletTxn.transaction_type || selectedWalletTxn.type, selectedWalletTxn.direction)}</div>
+                        <div><strong>Direction:</strong> {String(selectedWalletTxn.direction || 'CREDIT').toUpperCase()}</div>
+                        <div><strong>Description:</strong> {selectedWalletTxn.description || selectedWalletTxn.note || '—'}</div>
+                        {selectedWalletTxn.reference_id && <div><strong>Reference ID:</strong> {selectedWalletTxn.reference_id}</div>}
+                        {selectedWalletTxn.created_at && <div><strong>Date:</strong> {new Date(selectedWalletTxn.created_at).toLocaleString('en-IN')}</div>}
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1383,6 +1471,8 @@ export default function FieldStaffDashboard() {
                     { key: 'add', label: '+ Add Product' },
                     { key: 'orders', label: `Orders (${mySellOrders.length})` },
                     { key: 'dispatched', label: 'Dispatched' },
+                    { key: 'returns', label: 'Returns' },
+                    { key: 'wallet', label: 'Wallet' },
                   ].map((st) => (
                     <button
                       key={st.key}
@@ -1392,7 +1482,14 @@ export default function FieldStaffDashboard() {
                         padding: '8px 14px',
                         borderRadius: 10,
                         border: mySellSubTab === st.key ? 'none' : '1px solid #cbd5e1',
-                        background: mySellSubTab === st.key ? '#2563eb' : '#f8fafc',
+                        background:
+                          mySellSubTab === st.key
+                            ? st.key === 'returns'
+                              ? '#7c3aed'
+                              : st.key === 'wallet'
+                              ? '#059669'
+                              : '#2563eb'
+                            : '#f8fafc',
                         color: mySellSubTab === st.key ? '#fff' : '#334155',
                         fontSize: 12.5,
                         fontWeight: 800,
@@ -1418,9 +1515,17 @@ export default function FieldStaffDashboard() {
                     setMySellSubTab('products');
                   }}
                 />
-              ) : mySellSubTab === 'orders' || mySellSubTab === 'dispatched' ? (
+              ) : mySellSubTab === 'orders' || mySellSubTab === 'dispatched' || mySellSubTab === 'returns' || mySellSubTab === 'wallet' ? (
                 <SellerOrdersPanel
-                  mode={mySellSubTab === 'dispatched' ? 'dispatched' : 'orders'}
+                  mode={
+                    mySellSubTab === 'dispatched'
+                      ? 'dispatched'
+                      : mySellSubTab === 'returns'
+                      ? 'returns'
+                      : mySellSubTab === 'wallet'
+                      ? 'wallet'
+                      : 'orders'
+                  }
                   ecommerceMode={true}
                   sellerOrders={mySellOrders}
                   setSellerOrders={setMySellOrders}

@@ -719,10 +719,26 @@ export default function SellerOrdersPanel({
           >
             Returns ({sellerReturns.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setOrdersSubTab('wallet')}
+            style={{
+              padding: '8px 16px',
+              borderRadius: 10,
+              border: 'none',
+              background: ordersSubTab === 'wallet' ? '#059669' : '#ecfdf5',
+              color: ordersSubTab === 'wallet' ? '#fff' : '#047857',
+              fontSize: 12.5,
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            Wallet (₹{Number(walletSummary?.balance ?? 0).toFixed(2)})
+          </button>
         </div>
       )}
 
-      {(mode === 'wallet') ? (
+      {(mode === 'wallet' || (mode === 'orders' && ordersSubTab === 'wallet')) ? (
         !isSellerSubscribed ? (
           renderPlanLockCard('Seller Wallet & Payouts')
         ) : (
