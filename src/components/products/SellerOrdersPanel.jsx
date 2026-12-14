@@ -2149,6 +2149,41 @@ export default function SellerOrdersPanel({
                 </div>
               )}
 
+              {Array.isArray(prod?.highlights) && prod.highlights.length > 0 && (
+                <div style={{ padding: 12, borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: 14 }}>
+                  <strong style={{ display: 'block', marginBottom: 8, fontSize: 13, color: '#0f172a' }}>Product Highlights</strong>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px 16px' }}>
+                    {prod.highlights.map((hl, idx) => (
+                      <div key={idx}>
+                        {hl?.label && (
+                          <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>{hl.label}</div>
+                        )}
+                        {hl?.value && (
+                          <div style={{ fontSize: 12.5, color: '#0f172a', fontWeight: 700 }}>{hl.value}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {Array.isArray(prod?.additional_details) && prod.additional_details.length > 0 && (
+                <div style={{ padding: 12, borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: 14 }}>
+                  <strong style={{ display: 'block', marginBottom: 8, fontSize: 13, color: '#0f172a' }}>Additional Details</strong>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {prod.additional_details.map((det, idx) => (
+                      <div
+                        key={idx}
+                        style={{ display: 'grid', gridTemplateColumns: 'minmax(110px, 40%) 1fr', gap: 10, alignItems: 'baseline', fontSize: 12.5 }}
+                      >
+                        <span style={{ fontWeight: 700, color: '#475569' }}>{det?.label}</span>
+                        <span style={{ fontWeight: 500, color: '#0f172a' }}>{det?.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div style={{ padding: 12, borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0', fontSize: 12.5, color: '#065f46', display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 16 }}>
                 <div><strong>Order:</strong> #{ord?.order_code || ord?.id}</div>
                 <div><strong>Ordered Qty:</strong> {ord?.quantity || 1}{ord?.selected_size ? ` · Size: ${ord.selected_size}` : ''}</div>
