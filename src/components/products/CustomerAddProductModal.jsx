@@ -105,6 +105,7 @@ export default function CustomerAddProductModal({
   const [price, setPrice] = useState('');
   const [originalPrice, setOriginalPrice] = useState('');
   const [stockQuantity, setStockQuantity] = useState('10');
+  const [returnDays, setReturnDays] = useState('7');
 
   const [uploadedPhotos, setUploadedPhotos] = useState([]);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
@@ -150,6 +151,8 @@ export default function CustomerAddProductModal({
       const stkVal = initialProduct.stock_quantity ?? initialProduct.stockQuantity;
       const defaultSzStk = stkVal !== undefined && stkVal !== null ? Math.max(0, Number(stkVal)) : 10;
       setStockQuantity(stkVal !== undefined && stkVal !== null ? String(stkVal) : '10');
+      const retVal = initialProduct.return_days ?? initialProduct.returnDays;
+      setReturnDays(retVal !== undefined && retVal !== null ? String(retVal) : '7');
       const rawSzStocks = initialProduct.size_stocks ?? initialProduct.sizeStocks ?? {};
       const nextSzStocks = {};
       initSizes.forEach((sz) => {
@@ -606,6 +609,7 @@ export default function CustomerAddProductModal({
         original_price: originalPrice ? Number(originalPrice) : null,
         stock_quantity: totalSizeStock,
         stock_status: totalSizeStock === 0 ? 'OUT_OF_STOCK' : 'IN_STOCK',
+        return_days: Math.max(0, Math.min(90, parseInt(returnDays || '0', 10) || 0)),
         sizes: resolvedSizes,
         size_stocks: cleanSizeStocks,
         images: uploadedPhotos,
@@ -963,6 +967,18 @@ export default function CustomerAddProductModal({
                         placeholder="10"
                         value={stockQuantity}
                         onChange={(e) => setStockQuantity(e.target.value)}
+                        style={inputStyle}
+                      />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>Return Days (0 = No Return)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="90"
+                        placeholder="7"
+                        value={returnDays}
+                        onChange={(e) => setReturnDays(e.target.value)}
                         style={inputStyle}
                       />
                     </div>

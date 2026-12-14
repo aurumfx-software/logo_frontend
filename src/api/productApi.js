@@ -255,6 +255,8 @@ export function normalizeProduct(p) {
     highlights: normHighlights,
     additional_details: normDetails,
     additionalDetails: normDetails,
+    return_days: p.return_days !== undefined && p.return_days !== null ? Number(p.return_days) : 7,
+    returnDays: p.return_days !== undefined && p.return_days !== null ? Number(p.return_days) : 7,
   };
 }
 
@@ -1936,6 +1938,31 @@ export async function requestWalletWithdrawal(payload) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.detail || data.message || 'Failed to submit withdrawal request');
+  }
+  return data?.data || data;
+}
+
+export async function fetchOrderMessages(orderId) {
+  if (!_isActorAuthenticated()) return [];
+  const res = await apiFetch(`/api/v1/orders/${orderId}/messages`, {
+    method: 'GET',
+    headers: _getActorHeaders(),
+  });
+  if (!res.ok) return [];
+  const data = await res.json().catch(() => []);
+  return Array.isArray(data) ? data : Array.isArray(data?.messages) ? data.messages : [];
+}
+
+export async function sendOrderMessage(orderId, message) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in to send a message.');
+  const res = await apiFetch(`/api/v1/orders/${orderId}/messages`, {
+    method: 'POST',
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ message }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || data.message || 'Failed to send message');
   }
   return data?.data || data;
 }

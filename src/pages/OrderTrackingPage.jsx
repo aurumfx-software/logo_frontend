@@ -11,6 +11,7 @@ import {
   HiOutlineCreditCard,
   HiOutlineShoppingBag,
   HiOutlineRefresh,
+  HiChatAlt2,
 } from 'react-icons/hi';
 import { FaWhatsapp } from 'react-icons/fa';
 import {
@@ -24,6 +25,8 @@ import {
   fetchMyReturns,
   fetchReturnTracking,
   uploadReturnProofMedia,
+  fetchOrderMessages,
+  sendOrderMessage,
   formatMediaUrl,
 } from '../api/productApi';
 import ProductCard from '../components/market/ProductCard';
@@ -72,6 +75,45 @@ export default function OrderTrackingPage() {
   const [uploadingProof, setUploadingProof] = useState(false);
   const [proofUploadError, setProofUploadError] = useState('');
   const [submittingReturn, setSubmittingReturn] = useState(false);
+
+  // Customer <-> Seller Order Chat (Help / Grievance)
+  const [showOrderChat, setShowOrderChat] = useState(false);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatInput, setChatInput] = useState('');
+  const [chatSending, setChatSending] = useState(false);
+  const [chatError, setChatError] = useState('');
+
+  const openOrderChatModal = async () => {
+    setShowOrderChat(true);
+    setChatError('');
+    setChatLoading(true);
+    try {
+      const msgs = await fetchOrderMessages(order?.id || id);
+      setChatMessages(Array.isArray(msgs) ? msgs : []);
+    } catch {
+      setChatMessages([]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
+
+  const handleSendOrderChat = async (e) => {
+    e.preventDefault();
+    const txt = chatInput.trim();
+    if (!txt) return;
+    setChatSending(true);
+    setChatError('');
+    try {
+      const created = await sendOrderMessage(order?.id || id, txt);
+      setChatMessages((prev) => [...prev, created]);
+      setChatInput('');
+    } catch (err) {
+      setChatError(err?.message || 'Failed to send message');
+    } finally {
+      setChatSending(false);
+    }
+  };
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
 
@@ -898,19 +940,27 @@ export default function OrderTrackingPage() {
                   </div>
                 ) : !showReturnForm ? (
                   (() => {
+                    const retDays = order?.return_days !== undefined && order?.return_days !== null ? Number(order.return_days) : 7;
+                    if (retDays <= 0) {
+                      return (
+                        <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>
+                          Returns are not enabled by the seller for this product.
+                        </p>
+                      );
+                    }
                     const deliveredRef = order.delivered_at || order.updated_at || order.placed_at || order.created_at;
                     const daysSinceDelivery = deliveredRef
                       ? (Date.now() - new Date(deliveredRef).getTime()) / 86400000
                       : 0;
-                    const within7Days = daysSinceDelivery <= 7;
+                    const withinWindow = daysSinceDelivery <= retDays;
                     return (
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                         <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>
-                          {within7Days
-                            ? '7-Day Return Policy: Not satisfied? Request a return pickup within 7 days of delivery.'
-                            : '7-day return window for this delivered order has closed.'}
+                          {withinWindow
+                            ? `${retDays}-Day Return Policy: Not satisfied? Request a return pickup within ${retDays} days of delivery.`
+                            : `${retDays}-day return window for this delivered order has closed.`}
                         </p>
-                        {within7Days && (
+                        {withinWindow && (
                           <button
                             type="button"
                             onClick={() => setShowReturnForm(true)}
@@ -925,7 +975,7 @@ export default function OrderTrackingPage() {
                               cursor: 'pointer',
                             }}
                           >
-                            Request Return (7 Days)
+                            Request Return ({retDays} Days)
                           </button>
                         )}
                       </div>
@@ -1383,10 +1433,124 @@ export default function OrderTrackingPage() {
                     <span>WhatsApp Seller</span>
                   </a>
                 )}
+                <button
+                  type="button"
+                  onClick={openOrderChatModal}
+                  style={{
+                    marginTop: 8,
+                    width: '100%',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    border: '1px solid #bfdbfe',
+                    background: '#eff6ff',
+                    color: '#1d4ed8',
+                    fontSize: 13.5,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <HiChatAlt2 size={17} />
+                  <span>Chat with Seller (Help / Grievance)</span>
+                </button>
               </div>
             </div>
           </div>
         </div>
+
+        {showOrderChat && (
+          <div
+            onClick={() => setShowOrderChat(false)}
+            style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 480, height: 520, maxHeight: '88vh', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 50px rgba(0,0,0,0.25)', overflow: 'hidden' }}
+            >
+              <div style={{ padding: '14px 18px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc' }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 900, color: '#0f172a' }}>
+                    Order Help &amp; Seller Chat
+                  </h3>
+                  <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                    #{order.order_code || id} · {order.seller_name || 'Seller'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowOrderChat(false)}
+                  style={{ border: 'none', background: 'transparent', fontSize: 18, fontWeight: 800, cursor: 'pointer', color: '#64748b' }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div style={{ flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 10, background: '#f1f5f9' }}>
+                {chatLoading ? (
+                  <div style={{ textAlign: 'center', color: '#64748b', fontSize: 13, marginTop: 24 }}>Loading messages...</div>
+                ) : chatMessages.length === 0 ? (
+                  <div style={{ textAlign: 'center', color: '#64748b', fontSize: 13, marginTop: 24 }}>
+                    No messages yet. Ask the seller about this order or raise a grievance here.
+                  </div>
+                ) : (
+                  chatMessages.map((m) => {
+                    const isBuyer = String(m.sender_role || '').toUpperCase() === 'BUYER';
+                    return (
+                      <div key={m.id} style={{ alignSelf: isBuyer ? 'flex-end' : 'flex-start', maxWidth: '82%' }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', marginBottom: 2, textAlign: isBuyer ? 'right' : 'left' }}>
+                          {isBuyer ? 'You' : (m.sender_name || 'Seller')}
+                        </div>
+                        <div
+                          style={{
+                            padding: '9px 12px',
+                            borderRadius: 12,
+                            background: isBuyer ? '#2563eb' : '#fff',
+                            color: isBuyer ? '#fff' : '#0f172a',
+                            border: isBuyer ? 'none' : '1px solid #e2e8f0',
+                            fontSize: 13,
+                            lineHeight: 1.45,
+                            whiteSpace: 'pre-wrap',
+                          }}
+                        >
+                          {m.message}
+                        </div>
+                        <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2, textAlign: isBuyer ? 'right' : 'left' }}>
+                          {m.created_at ? new Date(m.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {chatError && (
+                <div style={{ padding: '6px 16px', background: '#fef2f2', color: '#b91c1c', fontSize: 12, fontWeight: 600 }}>
+                  {chatError}
+                </div>
+              )}
+
+              <form onSubmit={handleSendOrderChat} style={{ padding: 12, borderTop: '1px solid #e2e8f0', display: 'flex', gap: 8, background: '#fff' }}>
+                <input
+                  type="text"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder="Type your message to the seller..."
+                  style={{ flex: 1, padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13 }}
+                />
+                <button
+                  type="submit"
+                  disabled={chatSending || !chatInput.trim()}
+                  style={{ padding: '9px 16px', borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', opacity: chatSending || !chatInput.trim() ? 0.6 : 1 }}
+                >
+                  {chatSending ? '...' : 'Send'}
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
 
         {/* ── You May Also Like Products Grid ── */}
         {recommendedProducts.length > 0 && (

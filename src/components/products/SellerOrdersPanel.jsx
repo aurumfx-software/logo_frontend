@@ -11,6 +11,7 @@ import {
   HiClipboardCopy,
   HiXCircle,
   HiOutlineCreditCard,
+  HiChatAlt2,
 } from 'react-icons/hi';
 import { FaWhatsapp } from 'react-icons/fa';
 import {
@@ -35,6 +36,8 @@ import {
   markCodPaymentReceived,
   fetchReturnTracking,
   fetchProductById,
+  fetchOrderMessages,
+  sendOrderMessage,
   formatMediaUrl,
 } from '../../api/productApi';
 
@@ -47,6 +50,7 @@ const COURIER_PARTNERS = [
   { name: 'Blue Dart', defaultUrl: 'https://www.bluedart.com/tracking' },
   { name: 'Trackon Couriers', defaultUrl: 'https://trackon.in' },
   { name: 'Self / Local Handover', defaultUrl: '' },
+  { name: 'Others', defaultUrl: '' },
 ];
 
 const CANCELLATION_REASONS = [
@@ -127,11 +131,13 @@ export default function SellerOrdersPanel({
   const [dispatchModalOrder, setDispatchModalOrder] = useState(null);
   const [dispatchForm, setDispatchForm] = useState({
     courier_partner: COURIER_PARTNERS[0].name,
+    custom_courier: '',
     tracking_number: '',
     tracking_url: COURIER_PARTNERS[0].defaultUrl,
     note: '',
   });
   const [dispatching, setDispatching] = useState(false);
+  const [orderChatModal, setOrderChatModal] = useState(null); // { order, messages, loading, input, sending, error }
 
   // Cancel Reason Modal
   const [cancelModalOrder, setCancelModalOrder] = useState(null);
@@ -733,28 +739,72 @@ export default function SellerOrdersPanel({
   const openDispatchModal = (ord) => {
     const partner = ord.courier_partner || COURIER_PARTNERS[0].name;
     const matched = COURIER_PARTNERS.find((c) => c.name === partner);
+    const isCustom = Boolean(ord.courier_partner && !matched);
     setDispatchModalOrder(ord);
     setDispatchForm({
-      courier_partner: partner,
+      courier_partner: isCustom ? 'Others' : partner,
+      custom_courier: isCustom ? partner : '',
       tracking_number: ord.tracking_number || '',
       tracking_url: ord.tracking_url || matched?.defaultUrl || COURIER_PARTNERS[0].defaultUrl,
       note: '',
     });
   };
 
+  const openSellerOrderChat = async (ord) => {
+    setOrderChatModal({ order: ord, messages: [], loading: true, input: '', sending: false, error: '' });
+    try {
+      const msgs = await fetchOrderMessages(ord.id);
+      setOrderChatModal((prev) =>
+        prev && prev.order?.id === ord.id ? { ...prev, messages: Array.isArray(msgs) ? msgs : [], loading: false } : prev
+      );
+    } catch {
+      setOrderChatModal((prev) =>
+        prev && prev.order?.id === ord.id ? { ...prev, loading: false } : prev
+      );
+    }
+  };
+
+  const handleSendSellerOrderChat = async (e) => {
+    e.preventDefault();
+    if (!orderChatModal?.order) return;
+    const txt = (orderChatModal.input || '').trim();
+    if (!txt) return;
+    setOrderChatModal((prev) => (prev ? { ...prev, sending: true, error: '' } : prev));
+    try {
+      const created = await sendOrderMessage(orderChatModal.order.id, txt);
+      setOrderChatModal((prev) =>
+        prev
+          ? { ...prev, sending: false, input: '', messages: [...(prev.messages || []), created] }
+          : prev
+      );
+    } catch (err) {
+      setOrderChatModal((prev) =>
+        prev ? { ...prev, sending: false, error: err?.message || 'Failed to send reply' } : prev
+      );
+    }
+  };
+
   const handleDispatchSubmit = async (e) => {
     e.preventDefault();
     if (!dispatchModalOrder) return;
+    const resolvedPartner =
+      dispatchForm.courier_partner === 'Others'
+        ? dispatchForm.custom_courier.trim()
+        : dispatchForm.courier_partner.trim();
+    if (!resolvedPartner) {
+      setErrorMsg('Please enter the courier partner name.');
+      return;
+    }
     setDispatching(true);
     setErrorMsg('');
     try {
       const fn = ecommerceMode ? dispatchEcommerceOrder : dispatchSellerOrder;
       const updated = await fn(dispatchModalOrder.id, {
-        courier_partner: dispatchForm.courier_partner.trim() || COURIER_PARTNERS[0].name,
+        courier_partner: resolvedPartner || COURIER_PARTNERS[0].name,
         tracking_number: dispatchForm.tracking_number.trim(),
         tracking_url: dispatchForm.tracking_url.trim() || undefined,
         event: 'IN_TRANSIT',
-        note: dispatchForm.note.trim() || `Dispatched via ${dispatchForm.courier_partner}`,
+        note: dispatchForm.note.trim() || `Dispatched via ${resolvedPartner}`,
       });
       setSellerOrders((prev) =>
         prev.map((o) =>
@@ -1841,6 +1891,14 @@ export default function SellerOrdersPanel({
                     {/* Action Buttons Strip */}
                     {!isCancelled && (
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 }}>
+                        <button
+                          type="button"
+                          onClick={() => openSellerOrderChat(ord)}
+                          title="Customer Messages / Grievance Chat"
+                          style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                        >
+                          <HiChatAlt2 size={15} /> Messages
+                        </button>
                         {normStatus === 'PLACED' && (
                           <button
                             type="button"
@@ -1946,6 +2004,20 @@ export default function SellerOrdersPanel({
               ))}
             </select>
 
+            {dispatchForm.courier_partner === 'Others' && (
+              <>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Custom Courier Partner Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Enter courier partner name..."
+                  value={dispatchForm.custom_courier}
+                  onChange={(e) => setDispatchForm({ ...dispatchForm, custom_courier: e.target.value })}
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 8, border: '1px solid #cbd5e1', marginBottom: 10 }}
+                />
+              </>
+            )}
+
             <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Tracking Number / AWB *</label>
             <input
               type="text"
@@ -2035,6 +2107,98 @@ export default function SellerOrdersPanel({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Order Grievance / Customer Chat Modal */}
+      {orderChatModal && (
+        <div
+          onClick={() => setOrderChatModal(null)}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 480, height: 520, maxHeight: '88vh', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 50px rgba(0,0,0,0.25)', overflow: 'hidden' }}
+          >
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 900, color: '#0f172a' }}>
+                  Customer Order Messages
+                </h3>
+                <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                  #{orderChatModal.order?.order_code || orderChatModal.order?.id} · {orderChatModal.order?.buyer_name || 'Customer'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOrderChatModal(null)}
+                style={{ border: 'none', background: 'transparent', fontSize: 18, fontWeight: 800, cursor: 'pointer', color: '#64748b' }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 10, background: '#f1f5f9' }}>
+              {orderChatModal.loading ? (
+                <div style={{ textAlign: 'center', color: '#64748b', fontSize: 13, marginTop: 24 }}>Loading messages...</div>
+              ) : (orderChatModal.messages || []).length === 0 ? (
+                <div style={{ textAlign: 'center', color: '#64748b', fontSize: 13, marginTop: 24 }}>
+                  No customer messages for this order yet.
+                </div>
+              ) : (
+                orderChatModal.messages.map((m) => {
+                  const isSeller = String(m.sender_role || '').toUpperCase() === 'SELLER';
+                  return (
+                    <div key={m.id} style={{ alignSelf: isSeller ? 'flex-end' : 'flex-start', maxWidth: '82%' }}>
+                      <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', marginBottom: 2, textAlign: isSeller ? 'right' : 'left' }}>
+                        {isSeller ? 'You (Seller)' : (m.sender_name || 'Customer')}
+                      </div>
+                      <div
+                        style={{
+                          padding: '9px 12px',
+                          borderRadius: 12,
+                          background: isSeller ? '#059669' : '#fff',
+                          color: isSeller ? '#fff' : '#0f172a',
+                          border: isSeller ? 'none' : '1px solid #e2e8f0',
+                          fontSize: 13,
+                          lineHeight: 1.45,
+                          whiteSpace: 'pre-wrap',
+                        }}
+                      >
+                        {m.message}
+                      </div>
+                      <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2, textAlign: isSeller ? 'right' : 'left' }}>
+                        {m.created_at ? new Date(m.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {orderChatModal.error && (
+              <div style={{ padding: '6px 16px', background: '#fef2f2', color: '#b91c1c', fontSize: 12, fontWeight: 600 }}>
+                {orderChatModal.error}
+              </div>
+            )}
+
+            <form onSubmit={handleSendSellerOrderChat} style={{ padding: 12, borderTop: '1px solid #e2e8f0', display: 'flex', gap: 8, background: '#fff' }}>
+              <input
+                type="text"
+                value={orderChatModal.input}
+                onChange={(e) => setOrderChatModal((prev) => (prev ? { ...prev, input: e.target.value } : prev))}
+                placeholder="Reply to customer..."
+                style={{ flex: 1, padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13 }}
+              />
+              <button
+                type="submit"
+                disabled={orderChatModal.sending || !orderChatModal.input.trim()}
+                style={{ padding: '9px 16px', borderRadius: 10, border: 'none', background: '#059669', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', opacity: orderChatModal.sending || !orderChatModal.input.trim() ? 0.6 : 1 }}
+              >
+                {orderChatModal.sending ? '...' : 'Reply'}
+              </button>
+            </form>
+          </div>
         </div>
       )}
 
