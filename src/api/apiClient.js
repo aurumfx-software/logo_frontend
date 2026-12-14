@@ -30,8 +30,39 @@ export function getAccessToken() {
  * Get current Refresh Token from localStorage or sessionStorage
  */
 export function getRefreshToken() {
+  const isMerchantCtx =
+    typeof window !== 'undefined' && window.location?.pathname?.startsWith('/merchant');
+  const isCustomerCtx =
+    typeof window !== 'undefined' &&
+    (window.location?.pathname?.startsWith('/dashboard') ||
+      window.location?.search?.includes('view=customer'));
+
+  if (isMerchantCtx) {
+    return (
+      localStorage.getItem('logo_merchant_refresh_token') ||
+      localStorage.getItem(REFRESH_TOKEN_KEY) ||
+      localStorage.getItem('refresh_token') ||
+      localStorage.getItem('logo_customer_refresh_token') ||
+      sessionStorage.getItem(REFRESH_TOKEN_KEY) ||
+      sessionStorage.getItem('refresh_token') ||
+      ''
+    );
+  }
+  if (isCustomerCtx) {
+    return (
+      localStorage.getItem('logo_customer_refresh_token') ||
+      localStorage.getItem(REFRESH_TOKEN_KEY) ||
+      localStorage.getItem('refresh_token') ||
+      localStorage.getItem('logo_merchant_refresh_token') ||
+      sessionStorage.getItem(REFRESH_TOKEN_KEY) ||
+      sessionStorage.getItem('refresh_token') ||
+      ''
+    );
+  }
   return (
     localStorage.getItem(REFRESH_TOKEN_KEY) ||
+    localStorage.getItem('logo_customer_refresh_token') ||
+    localStorage.getItem('logo_merchant_refresh_token') ||
     localStorage.getItem('refresh_token') ||
     sessionStorage.getItem(REFRESH_TOKEN_KEY) ||
     sessionStorage.getItem('refresh_token') ||
