@@ -831,27 +831,59 @@ export default function SellerOrdersPanel({
             </div>
 
             {(() => {
-              const ledgerEntries = (walletTransactions || []).map((t, idx) => {
-                const refId = String(t.reference_id || '');
-                const orderIdMatch = refId.startsWith('PRODUCT_ORDER:') ? refId.split(':')[1] : null;
-                const matchedOrd = orderIdMatch
-                  ? (sellerOrders || []).find((o) => String(o.id) === String(orderIdMatch))
-                  : null;
-                const dir = String(t.direction || t.entry_direction || 'CREDIT').toUpperCase();
-                return {
-                  key: `txn-${t.id || idx}`,
-                  direction: dir,
-                  badge: String(t.transaction_type || dir).replace(/_/g, ' '),
-                  title: t.description || t.note || String(t.transaction_type || '').replace(/_/g, ' '),
-                  amount: Number(t.amount || 0),
-                  referenceId: refId,
-                  createdAt: t.created_at,
-                  paymentMethod: matchedOrd ? (getPaymentMeta(matchedOrd).isOnline ? 'ONLINE' : 'COD') : 'WALLET',
-                  paymentStatus: matchedOrd ? String(matchedOrd.payment_status || 'PAID').toUpperCase() : 'SETTLED',
-                  order: matchedOrd,
-                  rawTxn: t,
-                };
-              });
+              const SELLER_TXN_TYPES = new Set([
+                'ORDER_SALE_CREDIT',
+                'SELLER_ORDER_CREDIT',
+                'COD_ORDER_CREDIT',
+                'ONLINE_ORDER_CREDIT',
+                'WITHDRAWAL',
+                'BANK_WITHDRAWAL',
+                'SELLER_WITHDRAWAL',
+                'SELLER_RETURN_REFUND',
+              ]);
+
+              const ledgerEntries = (walletTransactions || [])
+                .map((t, idx) => {
+                  const refId = String(t.reference_id || '');
+                  const refParts = refId.split(':');
+                  const orderIdMatch =
+                    refParts.length >= 2 && /^\d+$/.test(refParts[1]) ? refParts[1] : null;
+                  const descText = String(t.description || t.note || '');
+                  const matchedOrd = orderIdMatch
+                    ? (sellerOrders || []).find((o) => String(o.id) === String(orderIdMatch))
+                    : (sellerOrders || []).find(
+                        (o) =>
+                          o.order_code &&
+                          (descText.includes(String(o.order_code)) || refId.includes(String(o.order_code)))
+                      ) || null;
+                  const dir = String(t.direction || t.entry_direction || 'CREDIT').toUpperCase();
+                  const txnType = String(t.transaction_type || '').toUpperCase();
+                  const isSellerRefundDebit =
+                    (txnType === 'ORDER_RETURN_REFUND' || txnType === 'RETURN_REFUND') && dir === 'DEBIT';
+                  const isSellerRelevant =
+                    Boolean(matchedOrd) ||
+                    SELLER_TXN_TYPES.has(txnType) ||
+                    isSellerRefundDebit ||
+                    refId.startsWith('PRODUCT_ORDER:') ||
+                    refId.startsWith('ECOM_ORDER:');
+
+                  if (!isSellerRelevant) return null;
+
+                  return {
+                    key: `txn-${t.id || idx}`,
+                    direction: dir,
+                    badge: String(t.transaction_type || dir).replace(/_/g, ' '),
+                    title: t.description || t.note || String(t.transaction_type || '').replace(/_/g, ' '),
+                    amount: Number(t.amount || 0),
+                    referenceId: refId,
+                    createdAt: t.created_at,
+                    paymentMethod: matchedOrd ? (getPaymentMeta(matchedOrd).isOnline ? 'ONLINE' : 'COD') : 'WALLET',
+                    paymentStatus: matchedOrd ? String(matchedOrd.payment_status || 'PAID').toUpperCase() : 'SETTLED',
+                    order: matchedOrd,
+                    rawTxn: t,
+                  };
+                })
+                .filter(Boolean);
 
               const ledgerOrderRefs = new Set(
                 ledgerEntries.map((e) => (e.order ? String(e.order.id) : '')).filter(Boolean)
