@@ -159,6 +159,7 @@ export default function SellerOrdersPanel({
   const [withdrawing, setWithdrawing] = useState(false);
   const [bankModalMsg, setBankModalMsg] = useState({ type: '', text: '' });
   const [sellerReturns, setSellerReturns] = useState([]);
+  const [refreshingWallet, setRefreshingWallet] = useState(false);
   const [returnActionLoadingId, setReturnActionLoadingId] = useState(null);
   const [returnedToSellerIds, setReturnedToSellerIds] = useState(() => {
     try {
@@ -195,6 +196,119 @@ export default function SellerOrdersPanel({
       if (wallet) setWalletSummary(wallet);
     } catch (_) {}
   };
+
+  const handleRefreshWallet = async () => {
+    setRefreshingWallet(true);
+    try {
+      await Promise.all([
+        loadBankAndWallet(),
+        loadAnalytics(analyticsPeriod),
+        typeof onReload === 'function' ? Promise.resolve(onReload()) : Promise.resolve(),
+      ]);
+      setNoticeMsg?.('Wallet & order transactions refreshed!');
+    } finally {
+      setRefreshingWallet(false);
+    }
+  };
+
+  const isMerchantPortal =
+    typeof window !== 'undefined' && Boolean(window.location?.pathname?.startsWith('/merchant'));
+
+  const sellerWalletEntries = useMemo(() => {
+    const SELLER_TXN_TYPES = new Set([
+      'ORDER_SALE_CREDIT',
+      'SELLER_ORDER_CREDIT',
+      'COD_ORDER_CREDIT',
+      'ONLINE_ORDER_CREDIT',
+      'SELLER_RETURN_REFUND',
+      'SELLER_WITHDRAWAL',
+      ...(isMerchantPortal ? ['WITHDRAWAL', 'BANK_WITHDRAWAL'] : []),
+    ]);
+
+    const ledgerEntries = (walletTransactions || [])
+      .map((t, idx) => {
+        const refId = String(t.reference_id || '');
+        const refParts = refId.split(':');
+        const orderIdMatch =
+          refParts.length >= 2 && /^\d+$/.test(refParts[1]) ? refParts[1] : null;
+        const descText = String(t.description || t.note || '');
+        const matchedOrd = orderIdMatch
+          ? (sellerOrders || []).find((o) => String(o.id) === String(orderIdMatch))
+          : (sellerOrders || []).find(
+              (o) =>
+                o.order_code &&
+                (descText.includes(String(o.order_code)) || refId.includes(String(o.order_code)))
+            ) || null;
+        const dir = String(t.direction || t.entry_direction || 'CREDIT').toUpperCase();
+        const txnType = String(t.transaction_type || '').toUpperCase();
+        const isSellerRefundDebit =
+          (txnType === 'ORDER_RETURN_REFUND' || txnType === 'RETURN_REFUND') && dir === 'DEBIT';
+        const isSellerRelevant =
+          Boolean(matchedOrd) ||
+          SELLER_TXN_TYPES.has(txnType) ||
+          isSellerRefundDebit ||
+          refId.startsWith('PRODUCT_ORDER:') ||
+          refId.startsWith('ECOM_ORDER:') ||
+          refId.startsWith('SELLER_WITHDRAWAL:');
+
+        if (!isSellerRelevant) return null;
+
+        return {
+          key: `txn-${t.id || idx}`,
+          direction: dir,
+          badge: String(t.transaction_type || dir).replace(/_/g, ' '),
+          title: t.description || t.note || String(t.transaction_type || '').replace(/_/g, ' '),
+          amount: Number(t.amount || 0),
+          referenceId: refId,
+          createdAt: t.created_at,
+          paymentMethod: matchedOrd ? (getPaymentMeta(matchedOrd).isOnline ? 'ONLINE' : 'COD') : 'WALLET',
+          paymentStatus: matchedOrd ? String(matchedOrd.payment_status || 'PAID').toUpperCase() : 'SETTLED',
+          order: matchedOrd,
+          rawTxn: t,
+        };
+      })
+      .filter(Boolean);
+
+    const ledgerOrderRefs = new Set(
+      ledgerEntries.map((e) => (e.order ? String(e.order.id) : '')).filter(Boolean)
+    );
+
+    const orderEntries = (sellerOrders || [])
+      .filter((o) => String(o.status || '').toUpperCase() !== 'CANCELLED' && !ledgerOrderRefs.has(String(o.id)))
+      .map((ord) => {
+        const pm = getPaymentMeta(ord);
+        const pSt = String(ord.payment_status || (pm.isOnline ? 'PAID' : 'PENDING')).toUpperCase();
+        return {
+          key: `ord-${ord.id}`,
+          direction: pm.isOnline || pSt === 'PAID' ? 'CREDIT' : 'PENDING_COD',
+          badge: pm.isOnline ? 'ONLINE PAYMENT' : pSt === 'PAID' ? 'COD PAID' : 'COD TO COLLECT',
+          title: `${ord.product_name || 'Order'} (#${ord.order_code || ord.id})`,
+          amount: Number(ord.total_price ?? ord.total_amount ?? 0),
+          referenceId: `PRODUCT_ORDER:${ord.id}`,
+          createdAt: ord.placed_at || ord.created_at,
+          paymentMethod: pm.isOnline ? 'ONLINE' : 'COD',
+          paymentStatus: pSt,
+          order: ord,
+          rawTxn: null,
+        };
+      });
+
+    return [...ledgerEntries, ...orderEntries].sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
+  }, [walletTransactions, sellerOrders, isMerchantPortal]);
+
+  const displayedSellerBalance = useMemo(() => {
+    if (isMerchantPortal) {
+      return Number(walletSummary?.balance ?? 0);
+    }
+    const net = sellerWalletEntries.reduce((sum, entry) => {
+      if (entry.direction === 'CREDIT') return sum + Number(entry.amount || 0);
+      if (entry.direction === 'DEBIT') return sum - Number(entry.amount || 0);
+      return sum;
+    }, 0);
+    return Math.max(0, net);
+  }, [isMerchantPortal, walletSummary, sellerWalletEntries]);
 
   useEffect(() => {
     if (isSellerSubscribed) {
@@ -733,7 +847,7 @@ export default function SellerOrdersPanel({
               cursor: 'pointer',
             }}
           >
-            Wallet (₹{Number(walletSummary?.balance ?? 0).toFixed(2)})
+            Wallet (₹{displayedSellerBalance.toFixed(2)})
           </button>
         </div>
       )}
@@ -749,7 +863,7 @@ export default function SellerOrdersPanel({
                   Total Seller Wallet Balance (Withdrawable: Online + Paid COD)
                 </div>
                 <div style={{ fontSize: 30, fontWeight: 900, marginTop: 4 }}>
-                  ₹{Number(walletSummary?.balance ?? 0).toFixed(2)}
+                  ₹{displayedSellerBalance.toFixed(2)}
                 </div>
                 <div style={{ fontSize: 11.5, opacity: 0.95, marginTop: 4 }}>
                   Online/Paid: ₹{analytics.onlinePaid.toFixed(2)} · COD Pending Collection: ₹{analytics.codPending.toFixed(2)} · Total Sales: ₹{analytics.totalSales.toFixed(2)}
@@ -785,10 +899,11 @@ export default function SellerOrdersPanel({
                 </button>
                 <button
                   type="button"
-                  onClick={loadBankAndWallet}
-                  style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.35)', background: 'transparent', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                  disabled={refreshingWallet}
+                  onClick={handleRefreshWallet}
+                  style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.35)', background: 'transparent', color: '#fff', fontSize: 12, fontWeight: 700, cursor: refreshingWallet ? 'wait' : 'pointer', opacity: refreshingWallet ? 0.7 : 1 }}
                 >
-                  Refresh
+                  {refreshingWallet ? 'Refreshing...' : 'Refresh'}
                 </button>
               </div>
             </div>
@@ -831,89 +946,7 @@ export default function SellerOrdersPanel({
             </div>
 
             {(() => {
-              const SELLER_TXN_TYPES = new Set([
-                'ORDER_SALE_CREDIT',
-                'SELLER_ORDER_CREDIT',
-                'COD_ORDER_CREDIT',
-                'ONLINE_ORDER_CREDIT',
-                'WITHDRAWAL',
-                'BANK_WITHDRAWAL',
-                'SELLER_WITHDRAWAL',
-                'SELLER_RETURN_REFUND',
-              ]);
-
-              const ledgerEntries = (walletTransactions || [])
-                .map((t, idx) => {
-                  const refId = String(t.reference_id || '');
-                  const refParts = refId.split(':');
-                  const orderIdMatch =
-                    refParts.length >= 2 && /^\d+$/.test(refParts[1]) ? refParts[1] : null;
-                  const descText = String(t.description || t.note || '');
-                  const matchedOrd = orderIdMatch
-                    ? (sellerOrders || []).find((o) => String(o.id) === String(orderIdMatch))
-                    : (sellerOrders || []).find(
-                        (o) =>
-                          o.order_code &&
-                          (descText.includes(String(o.order_code)) || refId.includes(String(o.order_code)))
-                      ) || null;
-                  const dir = String(t.direction || t.entry_direction || 'CREDIT').toUpperCase();
-                  const txnType = String(t.transaction_type || '').toUpperCase();
-                  const isSellerRefundDebit =
-                    (txnType === 'ORDER_RETURN_REFUND' || txnType === 'RETURN_REFUND') && dir === 'DEBIT';
-                  const isSellerRelevant =
-                    Boolean(matchedOrd) ||
-                    SELLER_TXN_TYPES.has(txnType) ||
-                    isSellerRefundDebit ||
-                    refId.startsWith('PRODUCT_ORDER:') ||
-                    refId.startsWith('ECOM_ORDER:');
-
-                  if (!isSellerRelevant) return null;
-
-                  return {
-                    key: `txn-${t.id || idx}`,
-                    direction: dir,
-                    badge: String(t.transaction_type || dir).replace(/_/g, ' '),
-                    title: t.description || t.note || String(t.transaction_type || '').replace(/_/g, ' '),
-                    amount: Number(t.amount || 0),
-                    referenceId: refId,
-                    createdAt: t.created_at,
-                    paymentMethod: matchedOrd ? (getPaymentMeta(matchedOrd).isOnline ? 'ONLINE' : 'COD') : 'WALLET',
-                    paymentStatus: matchedOrd ? String(matchedOrd.payment_status || 'PAID').toUpperCase() : 'SETTLED',
-                    order: matchedOrd,
-                    rawTxn: t,
-                  };
-                })
-                .filter(Boolean);
-
-              const ledgerOrderRefs = new Set(
-                ledgerEntries.map((e) => (e.order ? String(e.order.id) : '')).filter(Boolean)
-              );
-
-              const orderEntries = (sellerOrders || [])
-                .filter((o) => String(o.status || '').toUpperCase() !== 'CANCELLED' && !ledgerOrderRefs.has(String(o.id)))
-                .map((ord) => {
-                  const pm = getPaymentMeta(ord);
-                  const pSt = String(ord.payment_status || (pm.isOnline ? 'PAID' : 'PENDING')).toUpperCase();
-                  return {
-                    key: `ord-${ord.id}`,
-                    direction: pm.isOnline || pSt === 'PAID' ? 'CREDIT' : 'PENDING_COD',
-                    badge: pm.isOnline ? 'ONLINE PAYMENT' : pSt === 'PAID' ? 'COD PAID' : 'COD TO COLLECT',
-                    title: `${ord.product_name || 'Order'} (#${ord.order_code || ord.id})`,
-                    amount: Number(ord.total_price ?? ord.total_amount ?? 0),
-                    referenceId: `PRODUCT_ORDER:${ord.id}`,
-                    createdAt: ord.placed_at || ord.created_at,
-                    paymentMethod: pm.isOnline ? 'ONLINE' : 'COD',
-                    paymentStatus: pSt,
-                    order: ord,
-                    rawTxn: null,
-                  };
-                });
-
-              const allEntries = [...ledgerEntries, ...orderEntries].sort(
-                (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
-              );
-
-              const filteredTxns = allEntries.filter((e) => {
+              const filteredTxns = sellerWalletEntries.filter((e) => {
                 if (walletFilter === 'CREDIT') return e.direction === 'CREDIT';
                 if (walletFilter === 'COD') return e.paymentMethod === 'COD';
                 if (walletFilter === 'DEBIT') return e.direction === 'DEBIT';
