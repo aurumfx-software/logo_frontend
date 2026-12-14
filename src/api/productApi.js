@@ -1101,6 +1101,8 @@ export async function getBuyerOrderById(id) {
         product_id: detail?.product_id,
         product_name: detail?.product_name,
         product_image: detail?.product_image,
+        return_days: detail?.return_days ?? tracking?.return_days ?? 7,
+        delivered_at: detail?.delivered_at || tracking?.delivered_at || detail?.updated_at,
         selected_size: detail?.selected_size,
         quantity: detail?.quantity,
         unit_price: Number(detail?.unit_price ?? detail?.price ?? 0),
