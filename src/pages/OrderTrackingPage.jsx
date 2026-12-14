@@ -12,6 +12,7 @@ import {
   HiOutlineShoppingBag,
   HiOutlineRefresh,
   HiChatAlt2,
+  HiPhotograph,
 } from 'react-icons/hi';
 import { FaWhatsapp } from 'react-icons/fa';
 import {
@@ -27,6 +28,8 @@ import {
   uploadReturnProofMedia,
   fetchOrderMessages,
   sendOrderMessage,
+  uploadOrderChatMedia,
+  fetchOrderUnreadCounts,
   formatMediaUrl,
 } from '../api/productApi';
 import ProductCard from '../components/market/ProductCard';
@@ -81,8 +84,43 @@ export default function OrderTrackingPage() {
   const [chatMessages, setChatMessages] = useState([]);
   const [chatLoading, setChatLoading] = useState(false);
   const [chatInput, setChatInput] = useState('');
+  const [chatMedia, setChatMedia] = useState([]);
+  const [chatUploading, setChatUploading] = useState(false);
   const [chatSending, setChatSending] = useState(false);
   const [chatError, setChatError] = useState('');
+  const [orderUnreadCount, setOrderUnreadCount] = useState(0);
+
+  useEffect(() => {
+    const oid = order?.id || id;
+    if (!oid) return;
+    let cancelled = false;
+    const checkUnread = async () => {
+      const res = await fetchOrderUnreadCounts().catch(() => ({ counts: {} }));
+      if (!cancelled) {
+        setOrderUnreadCount(Number(res?.counts?.[String(oid)] || 0));
+      }
+    };
+    checkUnread();
+    const timer = setInterval(checkUnread, 12000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [order?.id, id]);
+
+  useEffect(() => {
+    if (!showOrderChat) return;
+    const oid = order?.id || id;
+    if (!oid) return;
+    const timer = setInterval(async () => {
+      const msgs = await fetchOrderMessages(oid).catch(() => null);
+      if (Array.isArray(msgs)) {
+        setChatMessages(msgs);
+        setOrderUnreadCount(0);
+      }
+    }, 6000);
+    return () => clearInterval(timer);
+  }, [showOrderChat, order?.id, id]);
 
   const openOrderChatModal = async () => {
     setShowOrderChat(true);
@@ -91,6 +129,7 @@ export default function OrderTrackingPage() {
     try {
       const msgs = await fetchOrderMessages(order?.id || id);
       setChatMessages(Array.isArray(msgs) ? msgs : []);
+      setOrderUnreadCount(0);
     } catch {
       setChatMessages([]);
     } finally {
@@ -98,16 +137,38 @@ export default function OrderTrackingPage() {
     }
   };
 
+  const handleChatMediaSelect = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length) return;
+    setChatUploading(true);
+    setChatError('');
+    try {
+      const uploaded = await Promise.all(
+        files.map((file) => uploadOrderChatMedia(order?.id || id, file))
+      );
+      setChatMedia((prev) => [
+        ...prev,
+        ...uploaded.map((u) => ({ url: u.url, media_type: u.media_type || 'IMAGE' })),
+      ]);
+    } catch (err) {
+      setChatError(err?.message || 'Failed to upload image/video');
+    } finally {
+      setChatUploading(false);
+    }
+  };
+
   const handleSendOrderChat = async (e) => {
     e.preventDefault();
     const txt = chatInput.trim();
-    if (!txt) return;
+    if (!txt && chatMedia.length === 0) return;
     setChatSending(true);
     setChatError('');
     try {
-      const created = await sendOrderMessage(order?.id || id, txt);
+      const created = await sendOrderMessage(order?.id || id, txt, chatMedia);
       setChatMessages((prev) => [...prev, created]);
       setChatInput('');
+      setChatMedia([]);
     } catch (err) {
       setChatError(err?.message || 'Failed to send message');
     } finally {
@@ -1455,6 +1516,11 @@ export default function OrderTrackingPage() {
                 >
                   <HiChatAlt2 size={17} />
                   <span>Chat with Seller (Help / Grievance)</span>
+                  {orderUnreadCount > 0 && (
+                    <span style={{ background: '#dc2626', color: '#fff', fontSize: 11, fontWeight: 900, padding: '2px 7px', borderRadius: 999 }}>
+                      {orderUnreadCount} new
+                    </span>
+                  )}
                 </button>
               </div>
             </div>
@@ -1515,7 +1581,22 @@ export default function OrderTrackingPage() {
                             whiteSpace: 'pre-wrap',
                           }}
                         >
-                          {m.message}
+                          {m.message && <div>{m.message}</div>}
+                          {Array.isArray(m.media_urls) && m.media_urls.length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: m.message ? 6 : 0 }}>
+                              {m.media_urls.map((att, aIdx) => {
+                                const mUrl = formatMediaUrl(typeof att === 'string' ? att : att?.url);
+                                const isVid = String(typeof att === 'object' ? att?.media_type : '').toUpperCase() === 'VIDEO' || /\.(mp4|mov|webm|m4v)(\?|$)/i.test(mUrl);
+                                return isVid ? (
+                                  <video key={aIdx} src={mUrl} controls style={{ maxWidth: 220, borderRadius: 8 }} />
+                                ) : (
+                                  <a key={aIdx} href={mUrl} target="_blank" rel="noreferrer">
+                                    <img src={mUrl} alt="attachment" style={{ maxWidth: 220, maxHeight: 180, borderRadius: 8, objectFit: 'cover', display: 'block' }} />
+                                  </a>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                         <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2, textAlign: isBuyer ? 'right' : 'left' }}>
                           {m.created_at ? new Date(m.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
@@ -1532,18 +1613,55 @@ export default function OrderTrackingPage() {
                 </div>
               )}
 
-              <form onSubmit={handleSendOrderChat} style={{ padding: 12, borderTop: '1px solid #e2e8f0', display: 'flex', gap: 8, background: '#fff' }}>
+              {chatMedia.length > 0 && (
+                <div style={{ padding: '8px 12px', borderTop: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {chatMedia.map((att, idx) => (
+                    <div key={idx} style={{ position: 'relative' }}>
+                      {att.media_type === 'VIDEO' ? (
+                        <div style={{ width: 52, height: 52, borderRadius: 8, background: '#0f172a', color: '#fff', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          VIDEO
+                        </div>
+                      ) : (
+                        <img src={formatMediaUrl(att.url)} alt="" style={{ width: 52, height: 52, borderRadius: 8, objectFit: 'cover', border: '1px solid #cbd5e1' }} />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setChatMedia((prev) => prev.filter((_, i) => i !== idx))}
+                        style={{ position: 'absolute', top: -6, right: -6, width: 18, height: 18, borderRadius: 999, border: 'none', background: '#ef4444', color: '#fff', fontSize: 10, fontWeight: 900, cursor: 'pointer' }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <form onSubmit={handleSendOrderChat} style={{ padding: 12, borderTop: '1px solid #e2e8f0', display: 'flex', gap: 8, alignItems: 'center', background: '#fff' }}>
+                <label
+                  title="Attach photo or video"
+                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '9px 10px', borderRadius: 10, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', cursor: chatUploading ? 'wait' : 'pointer' }}
+                >
+                  <HiPhotograph size={18} />
+                  <input
+                    type="file"
+                    accept="image/*,video/*"
+                    multiple
+                    disabled={chatUploading}
+                    onChange={handleChatMediaSelect}
+                    style={{ display: 'none' }}
+                  />
+                </label>
                 <input
                   type="text"
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Type your message to the seller..."
+                  placeholder={chatUploading ? 'Uploading media...' : 'Type your message to the seller...'}
                   style={{ flex: 1, padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13 }}
                 />
                 <button
                   type="submit"
-                  disabled={chatSending || !chatInput.trim()}
-                  style={{ padding: '9px 16px', borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', opacity: chatSending || !chatInput.trim() ? 0.6 : 1 }}
+                  disabled={chatSending || chatUploading || (!chatInput.trim() && chatMedia.length === 0)}
+                  style={{ padding: '9px 16px', borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', opacity: chatSending || chatUploading || (!chatInput.trim() && chatMedia.length === 0) ? 0.6 : 1 }}
                 >
                   {chatSending ? '...' : 'Send'}
                 </button>

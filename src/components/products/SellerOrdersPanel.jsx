@@ -12,6 +12,7 @@ import {
   HiXCircle,
   HiOutlineCreditCard,
   HiChatAlt2,
+  HiPhotograph,
 } from 'react-icons/hi';
 import { FaWhatsapp } from 'react-icons/fa';
 import {
@@ -38,6 +39,8 @@ import {
   fetchProductById,
   fetchOrderMessages,
   sendOrderMessage,
+  uploadOrderChatMedia,
+  fetchOrderUnreadCounts,
   formatMediaUrl,
 } from '../../api/productApi';
 
@@ -137,7 +140,8 @@ export default function SellerOrdersPanel({
     note: '',
   });
   const [dispatching, setDispatching] = useState(false);
-  const [orderChatModal, setOrderChatModal] = useState(null); // { order, messages, loading, input, sending, error }
+  const [orderChatModal, setOrderChatModal] = useState(null); // { order, messages, loading, input, media, uploading, sending, error }
+  const [unreadMsgCounts, setUnreadMsgCounts] = useState({});
 
   // Cancel Reason Modal
   const [cancelModalOrder, setCancelModalOrder] = useState(null);
@@ -750,16 +754,68 @@ export default function SellerOrdersPanel({
     });
   };
 
+  useEffect(() => {
+    if (!isSellerSubscribed) return;
+    let cancelled = false;
+    const refreshUnread = async () => {
+      const res = await fetchOrderUnreadCounts().catch(() => ({ counts: {} }));
+      if (!cancelled) {
+        setUnreadMsgCounts(res?.counts || {});
+      }
+    };
+    refreshUnread();
+    const timer = setInterval(refreshUnread, 12000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [isSellerSubscribed, sellerOrders.length]);
+
+  useEffect(() => {
+    if (!orderChatModal?.order?.id) return;
+    const oid = orderChatModal.order.id;
+    const timer = setInterval(async () => {
+      const msgs = await fetchOrderMessages(oid).catch(() => null);
+      if (Array.isArray(msgs)) {
+        setOrderChatModal((prev) => (prev && prev.order?.id === oid ? { ...prev, messages: msgs } : prev));
+        setUnreadMsgCounts((prev) => ({ ...prev, [String(oid)]: 0 }));
+      }
+    }, 6000);
+    return () => clearInterval(timer);
+  }, [orderChatModal?.order?.id]);
+
   const openSellerOrderChat = async (ord) => {
-    setOrderChatModal({ order: ord, messages: [], loading: true, input: '', sending: false, error: '' });
+    setOrderChatModal({ order: ord, messages: [], loading: true, input: '', media: [], uploading: false, sending: false, error: '' });
     try {
       const msgs = await fetchOrderMessages(ord.id);
       setOrderChatModal((prev) =>
         prev && prev.order?.id === ord.id ? { ...prev, messages: Array.isArray(msgs) ? msgs : [], loading: false } : prev
       );
+      setUnreadMsgCounts((prev) => ({ ...prev, [String(ord.id)]: 0 }));
     } catch {
       setOrderChatModal((prev) =>
         prev && prev.order?.id === ord.id ? { ...prev, loading: false } : prev
+      );
+    }
+  };
+
+  const handleSellerChatMediaSelect = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length || !orderChatModal?.order) return;
+    const oid = orderChatModal.order.id;
+    setOrderChatModal((prev) => (prev ? { ...prev, uploading: true, error: '' } : prev));
+    try {
+      const uploaded = await Promise.all(files.map((file) => uploadOrderChatMedia(oid, file)));
+      const nextAtts = uploaded.map((u) => ({ url: u.url, media_type: u.media_type || 'IMAGE' }));
+      setOrderChatModal((prev) =>
+        prev && prev.order?.id === oid
+          ? { ...prev, uploading: false, media: [...(prev.media || []), ...nextAtts] }
+          : prev
+      );
+    } catch (err) {
+      setOrderChatModal((prev) =>
+        prev ? { ...prev, uploading: false, error: err?.message || 'Failed to upload image/video' } : prev
       );
     }
   };
@@ -768,13 +824,14 @@ export default function SellerOrdersPanel({
     e.preventDefault();
     if (!orderChatModal?.order) return;
     const txt = (orderChatModal.input || '').trim();
-    if (!txt) return;
+    const media = orderChatModal.media || [];
+    if (!txt && media.length === 0) return;
     setOrderChatModal((prev) => (prev ? { ...prev, sending: true, error: '' } : prev));
     try {
-      const created = await sendOrderMessage(orderChatModal.order.id, txt);
+      const created = await sendOrderMessage(orderChatModal.order.id, txt, media);
       setOrderChatModal((prev) =>
         prev
-          ? { ...prev, sending: false, input: '', messages: [...(prev.messages || []), created] }
+          ? { ...prev, sending: false, input: '', media: [], messages: [...(prev.messages || []), created] }
           : prev
       );
     } catch (err) {
@@ -869,6 +926,17 @@ export default function SellerOrdersPanel({
             }}
           >
             Incoming Customer Orders ({sellerOrders.length})
+            {(() => {
+              const totalUnread = (sellerOrders || []).reduce(
+                (sum, o) => sum + Number(unreadMsgCounts[String(o.id)] || 0),
+                0
+              );
+              return totalUnread > 0 ? (
+                <span style={{ marginLeft: 6, background: '#dc2626', color: '#fff', fontSize: 10.5, fontWeight: 900, padding: '2px 7px', borderRadius: 999 }}>
+                  {totalUnread} msg
+                </span>
+              ) : null;
+            })()}
           </button>
           <button
             type="button"
@@ -1895,9 +1963,14 @@ export default function SellerOrdersPanel({
                           type="button"
                           onClick={() => openSellerOrderChat(ord)}
                           title="Customer Messages / Grievance Chat"
-                          style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                          style={{ position: 'relative', padding: '7px 12px', borderRadius: 8, border: unreadMsgCounts[String(ord.id)] > 0 ? '1px solid #ef4444' : '1px solid #bfdbfe', background: unreadMsgCounts[String(ord.id)] > 0 ? '#fef2f2' : '#eff6ff', color: unreadMsgCounts[String(ord.id)] > 0 ? '#b91c1c' : '#1d4ed8', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                         >
                           <HiChatAlt2 size={15} /> Messages
+                          {unreadMsgCounts[String(ord.id)] > 0 && (
+                            <span style={{ background: '#dc2626', color: '#fff', fontSize: 10.5, fontWeight: 900, padding: '1px 6px', borderRadius: 999 }}>
+                              {unreadMsgCounts[String(ord.id)]}
+                            </span>
+                          )}
                         </button>
                         {normStatus === 'PLACED' && (
                           <button
@@ -2165,7 +2238,22 @@ export default function SellerOrdersPanel({
                           whiteSpace: 'pre-wrap',
                         }}
                       >
-                        {m.message}
+                        {m.message && <div>{m.message}</div>}
+                        {Array.isArray(m.media_urls) && m.media_urls.length > 0 && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: m.message ? 6 : 0 }}>
+                            {m.media_urls.map((att, aIdx) => {
+                              const mUrl = formatMediaUrl(typeof att === 'string' ? att : att?.url);
+                              const isVid = String(typeof att === 'object' ? att?.media_type : '').toUpperCase() === 'VIDEO' || /\.(mp4|mov|webm|m4v)(\?|$)/i.test(mUrl);
+                              return isVid ? (
+                                <video key={aIdx} src={mUrl} controls style={{ maxWidth: 220, borderRadius: 8 }} />
+                              ) : (
+                                <a key={aIdx} href={mUrl} target="_blank" rel="noreferrer">
+                                  <img src={mUrl} alt="attachment" style={{ maxWidth: 220, maxHeight: 180, borderRadius: 8, objectFit: 'cover', display: 'block' }} />
+                                </a>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                       <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2, textAlign: isSeller ? 'right' : 'left' }}>
                         {m.created_at ? new Date(m.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
@@ -2182,18 +2270,55 @@ export default function SellerOrdersPanel({
               </div>
             )}
 
-            <form onSubmit={handleSendSellerOrderChat} style={{ padding: 12, borderTop: '1px solid #e2e8f0', display: 'flex', gap: 8, background: '#fff' }}>
+            {Array.isArray(orderChatModal.media) && orderChatModal.media.length > 0 && (
+              <div style={{ padding: '8px 12px', borderTop: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {orderChatModal.media.map((att, idx) => (
+                  <div key={idx} style={{ position: 'relative' }}>
+                    {att.media_type === 'VIDEO' ? (
+                      <div style={{ width: 52, height: 52, borderRadius: 8, background: '#0f172a', color: '#fff', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        VIDEO
+                      </div>
+                    ) : (
+                      <img src={formatMediaUrl(att.url)} alt="" style={{ width: 52, height: 52, borderRadius: 8, objectFit: 'cover', border: '1px solid #cbd5e1' }} />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setOrderChatModal((prev) => (prev ? { ...prev, media: prev.media.filter((_, i) => i !== idx) } : prev))}
+                      style={{ position: 'absolute', top: -6, right: -6, width: 18, height: 18, borderRadius: 999, border: 'none', background: '#ef4444', color: '#fff', fontSize: 10, fontWeight: 900, cursor: 'pointer' }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form onSubmit={handleSendSellerOrderChat} style={{ padding: 12, borderTop: '1px solid #e2e8f0', display: 'flex', gap: 8, alignItems: 'center', background: '#fff' }}>
+              <label
+                title="Attach photo or video"
+                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '9px 10px', borderRadius: 10, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', cursor: orderChatModal.uploading ? 'wait' : 'pointer' }}
+              >
+                <HiPhotograph size={18} />
+                <input
+                  type="file"
+                  accept="image/*,video/*"
+                  multiple
+                  disabled={orderChatModal.uploading}
+                  onChange={handleSellerChatMediaSelect}
+                  style={{ display: 'none' }}
+                />
+              </label>
               <input
                 type="text"
                 value={orderChatModal.input}
                 onChange={(e) => setOrderChatModal((prev) => (prev ? { ...prev, input: e.target.value } : prev))}
-                placeholder="Reply to customer..."
+                placeholder={orderChatModal.uploading ? 'Uploading media...' : 'Reply to customer...'}
                 style={{ flex: 1, padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13 }}
               />
               <button
                 type="submit"
-                disabled={orderChatModal.sending || !orderChatModal.input.trim()}
-                style={{ padding: '9px 16px', borderRadius: 10, border: 'none', background: '#059669', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', opacity: orderChatModal.sending || !orderChatModal.input.trim() ? 0.6 : 1 }}
+                disabled={orderChatModal.sending || orderChatModal.uploading || (!orderChatModal.input.trim() && !(orderChatModal.media || []).length)}
+                style={{ padding: '9px 16px', borderRadius: 10, border: 'none', background: '#059669', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', opacity: orderChatModal.sending || orderChatModal.uploading || (!orderChatModal.input.trim() && !(orderChatModal.media || []).length) ? 0.6 : 1 }}
               >
                 {orderChatModal.sending ? '...' : 'Reply'}
               </button>

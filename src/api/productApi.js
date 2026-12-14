@@ -1953,16 +1953,48 @@ export async function fetchOrderMessages(orderId) {
   return Array.isArray(data) ? data : Array.isArray(data?.messages) ? data.messages : [];
 }
 
-export async function sendOrderMessage(orderId, message) {
+export async function sendOrderMessage(orderId, message = '', mediaUrls = []) {
   if (!_isActorAuthenticated()) throw new Error('Please sign in to send a message.');
   const res = await apiFetch(`/api/v1/orders/${orderId}/messages`, {
     method: 'POST',
     headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message: message || '', media_urls: Array.isArray(mediaUrls) ? mediaUrls : [] }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.detail || data.message || 'Failed to send message');
   }
   return data?.data || data;
+}
+
+export async function uploadOrderChatMedia(orderId, file) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in to upload media.');
+  const formData = new FormData();
+  formData.append('file', file);
+  const tok = _getActorToken();
+  const headers = tok ? { Authorization: tok.startsWith('Bearer ') ? tok : `Bearer ${tok}` } : {};
+  const res = await apiFetch(`/api/v1/orders/${orderId}/messages/upload`, {
+    method: 'POST',
+    headers,
+    body: formData,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || data.message || 'Failed to upload media');
+  }
+  return data;
+}
+
+export async function fetchOrderUnreadCounts() {
+  if (!_isActorAuthenticated()) return { counts: {}, total: 0 };
+  const res = await apiFetch('/api/v1/orders/unread-counts', {
+    method: 'GET',
+    headers: _getActorHeaders(),
+  });
+  if (!res.ok) return { counts: {}, total: 0 };
+  const data = await res.json().catch(() => ({}));
+  return {
+    counts: data?.counts && typeof data.counts === 'object' ? data.counts : {},
+    total: Number(data?.total || 0),
+  };
 }
