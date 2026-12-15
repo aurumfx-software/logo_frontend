@@ -41,6 +41,9 @@ import {
   sendOrderMessage,
   uploadOrderChatMedia,
   fetchOrderUnreadCounts,
+  fetchSellerCodCommissions,
+  paySellerCodCommission,
+  payAllSellerCodCommissions,
   formatMediaUrl,
 } from '../../api/productApi';
 
@@ -172,6 +175,9 @@ export default function SellerOrdersPanel({
   const [bankModalMsg, setBankModalMsg] = useState({ type: '', text: '' });
   const [sellerReturns, setSellerReturns] = useState([]);
   const [refreshingWallet, setRefreshingWallet] = useState(false);
+  const [codCommData, setCodCommData] = useState({ pending_total: 0, settled_total: 0, pending_count: 0, settled_count: 0, items: [] });
+  const [payingCodOrderId, setPayingCodOrderId] = useState(null);
+  const [payingAllCod, setPayingAllCod] = useState(false);
   const [returnActionLoadingId, setReturnActionLoadingId] = useState(null);
   const [returnedToSellerIds, setReturnedToSellerIds] = useState(() => {
     try {
@@ -184,12 +190,14 @@ export default function SellerOrdersPanel({
 
   const loadBankAndWallet = async () => {
     try {
-      const [bank, wallet, retList, txns] = await Promise.all([
+      const [bank, wallet, retList, txns, codComms] = await Promise.all([
         fetchSellerBankDetails().catch(() => null),
         fetchMyWalletSummary().catch(() => null),
         fetchSellerReturns().catch(() => []),
         fetchMyWalletTransactions(1, 50).catch(() => []),
+        fetchSellerCodCommissions().catch(() => null),
       ]);
+      if (codComms) setCodCommData(codComms);
       if (Array.isArray(txns)) setWalletTransactions(txns);
       if (Array.isArray(retList)) {
         const orderIdSet = new Set((sellerOrders || []).map((o) => String(o.id)));
@@ -207,6 +215,34 @@ export default function SellerOrdersPanel({
       }
       if (wallet) setWalletSummary(wallet);
     } catch (_) {}
+  };
+
+  const handlePaySingleCodCommission = async (item) => {
+    setPayingCodOrderId(item.order_id);
+    setErrorMsg('');
+    try {
+      const res = await paySellerCodCommission(item.order_id);
+      setNoticeMsg(res?.message || `₹${Number(item.commission_amount || 0).toFixed(2)} sent to Admin!`);
+      await loadBankAndWallet();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to send COD commission to Admin');
+    } finally {
+      setPayingCodOrderId(null);
+    }
+  };
+
+  const handlePayAllCodCommissions = async () => {
+    setPayingAllCod(true);
+    setErrorMsg('');
+    try {
+      const res = await payAllSellerCodCommissions();
+      setNoticeMsg(res?.message || 'All pending COD commissions sent to Admin!');
+      await loadBankAndWallet();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to send COD commissions to Admin');
+    } finally {
+      setPayingAllCod(false);
+    }
   };
 
   const openProductDetails = async (ord) => {
@@ -1044,6 +1080,58 @@ export default function SellerOrdersPanel({
                 </button>
               </div>
             </div>
+
+            {/* COD Commission Due to Admin Card */}
+            {(codCommData?.items || []).length > 0 && (
+              <div style={{ padding: 16, borderRadius: 14, background: '#fffbeb', border: '1px solid #fde68a', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 900, color: '#92400e' }}>
+                      COD Commission Payable to Admin
+                    </div>
+                    <div style={{ fontSize: 12, color: '#b45309', marginTop: 2 }}>
+                      Pending to Send: <strong>₹{Number(codCommData.pending_total || 0).toFixed(2)}</strong> ({codCommData.pending_count || 0} orders) · Sent to Admin: <strong>₹{Number(codCommData.settled_total || 0).toFixed(2)}</strong> ({codCommData.settled_count || 0} orders)
+                    </div>
+                  </div>
+                  {Number(codCommData.pending_total || 0) > 0 && (
+                    <button
+                      type="button"
+                      disabled={payingAllCod}
+                      onClick={handlePayAllCodCommissions}
+                      style={{ padding: '8px 14px', borderRadius: 10, border: 'none', background: '#d97706', color: '#fff', fontSize: 12.5, fontWeight: 800, cursor: payingAllCod ? 'wait' : 'pointer' }}
+                    >
+                      {payingAllCod ? 'Sending...' : `Send All to Admin (₹${Number(codCommData.pending_total || 0).toFixed(2)})`}
+                    </button>
+                  )}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {codCommData.items.map((item) => (
+                    <div key={item.order_id} style={{ padding: '10px 12px', borderRadius: 10, background: '#fff', border: '1px solid #fef3c7', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <div style={{ fontSize: 12.5 }}>
+                        <strong style={{ color: '#0f172a' }}>#{item.order_code}</strong> · {item.product_name || 'Product'}
+                        <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                          Sale: ₹{Number(item.sale_amount || 0).toFixed(2)} · Admin Fee ({Number(item.commission_percent || 0)}%): <strong style={{ color: '#b45309' }}>₹{Number(item.commission_amount || 0).toFixed(2)}</strong>
+                        </div>
+                      </div>
+                      {item.cod_commission_settled ? (
+                        <span style={{ fontSize: 11.5, fontWeight: 800, padding: '5px 10px', borderRadius: 999, background: '#dcfce7', color: '#15803d' }}>
+                          Sent to Admin ✓
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={payingCodOrderId === item.order_id}
+                          onClick={() => handlePaySingleCodCommission(item)}
+                          style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: '#059669', color: '#fff', fontSize: 12, fontWeight: 800, cursor: payingCodOrderId === item.order_id ? 'wait' : 'pointer' }}
+                        >
+                          {payingCodOrderId === item.order_id ? 'Sending...' : `Send ₹${Number(item.commission_amount || 0).toFixed(2)} to Admin`}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div>

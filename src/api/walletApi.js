@@ -119,6 +119,19 @@ export async function fetchAdminProductCommissions(page = 1, pageSize = 20) {
 }
 
 /**
+ * Admin: COD order commissions receivable from sellers
+ * GET /api/v1/wallet/admin/cod-commissions?status=ALL
+ */
+export async function fetchAdminCodCommissions(status = 'ALL') {
+  const response = await apiFetch(`/api/v1/wallet/admin/cod-commissions?status=${encodeURIComponent(status)}`);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to fetch COD commissions');
+  }
+  return data;
+}
+
+/**
  * Admin Wallet Transactions (Full list and platform cash from wallet route)
  * GET /api/v1/wallet/admin/transactions?page=1&page_size=20&cash_page=1&cash_page_size=20
  */

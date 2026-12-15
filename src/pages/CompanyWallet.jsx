@@ -38,6 +38,7 @@ import {
   fetchAdminTransactionDetail,
   fetchPlatformLedgerTransactions,
   fetchAdminProductCommissions,
+  fetchAdminCodCommissions,
   adminSendFunds,
   fetchAdminWithdrawals,
   sendAdminWithdrawal,
@@ -114,6 +115,7 @@ export default function CompanyWallet() {
   const [productCommTotal, setProductCommTotal] = useState(0);
   const [productCommPage, setProductCommPage] = useState(1);
   const [productCommTotalPages, setProductCommTotalPages] = useState(1);
+  const [adminCodComm, setAdminCodComm] = useState({ pending_total: 0, settled_total: 0, pending_count: 0, settled_count: 0, data: [] });
   const [selectedCommissionDetail, setSelectedCommissionDetail] = useState(null);
   const [selectedCashSendDetail, setSelectedCashSendDetail] = useState(null);
 
@@ -254,7 +256,10 @@ export default function CompanyWallet() {
           setLedgerPage(targetLedgerPage);
           setLedgerTotalPages(Math.max(1, Math.ceil(totalCount / ledgerPageSize)));
         } else if (activeTab === 'product_commission') {
-          const res = await fetchAdminProductCommissions(targetLedgerPage, ledgerPageSize);
+          const [res, codRes] = await Promise.all([
+            fetchAdminProductCommissions(targetLedgerPage, ledgerPageSize),
+            fetchAdminCodCommissions('ALL').catch(() => null),
+          ]);
           const list = Array.isArray(res?.data) ? res.data : [];
           const scoped = isSuperAdminUser ? list : [];
           setProductCommData(scoped);
@@ -262,6 +267,7 @@ export default function CompanyWallet() {
           setProductCommTotal(totalCount);
           setProductCommPage(targetLedgerPage);
           setProductCommTotalPages(Math.max(1, res?.total_pages ?? Math.ceil(totalCount / ledgerPageSize)));
+          if (codRes && isSuperAdminUser) setAdminCodComm(codRes);
         } else {
           // activeTab === 'added_fund'
           const res = await fetchAdminWalletTransactions({
@@ -2182,6 +2188,63 @@ export default function CompanyWallet() {
         )}
 
         {/* ── TABLE 2b: E-COMMERCE PRODUCT COMMISSION LEDGER ── */}
+        {!tableLoading && !tableError && activeTab === 'product_commission' && (adminCodComm?.data || []).length > 0 && (
+          <div style={{ marginBottom: 20, padding: 16, borderRadius: 12, background: '#FFFBEB', border: '1px solid #FDE68A' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+              <div>
+                <strong style={{ fontSize: 14, color: '#92400E' }}>
+                  COD Commissions Receivable from Sellers ({(adminCodComm.data || []).length})
+                </strong>
+                <div style={{ fontSize: 12, color: '#B45309', marginTop: 2 }}>
+                  Pending from Sellers: <strong>₹{Number(adminCodComm.pending_total || 0).toFixed(2)}</strong> ({adminCodComm.pending_count || 0}) · Successfully Credited: <strong>₹{Number(adminCodComm.settled_total || 0).toFixed(2)}</strong> ({adminCodComm.settled_count || 0})
+                </div>
+              </div>
+            </div>
+            <div className="table-container">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Order #</th>
+                    <th>Seller</th>
+                    <th>Product</th>
+                    <th style={{ textAlign: 'right' }}>Sale Amount</th>
+                    <th style={{ textAlign: 'right' }}>Rate</th>
+                    <th style={{ textAlign: 'right' }}>Commission Due</th>
+                    <th style={{ textAlign: 'center' }}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {adminCodComm.data.map((row) => (
+                    <tr key={row.order_id}>
+                      <td style={{ fontWeight: 800 }}>#{row.order_code}</td>
+                      <td>
+                        <div style={{ fontWeight: 700 }}>{row.seller_name || `Seller #${row.seller_id}`}</div>
+                        {row.seller_phone && <div style={{ fontSize: 11, color: '#64748B' }}>{row.seller_phone}</div>}
+                      </td>
+                      <td>{row.product_name || 'Product'}</td>
+                      <td style={{ textAlign: 'right', fontWeight: 700 }}>₹{Number(row.sale_amount || 0).toFixed(2)}</td>
+                      <td style={{ textAlign: 'right' }}>{Number(row.commission_percent || 0)}%</td>
+                      <td style={{ textAlign: 'right', fontWeight: 900, color: row.cod_commission_settled ? '#15803D' : '#B45309' }}>
+                        ₹{Number(row.commission_amount || 0).toFixed(2)}
+                      </td>
+                      <td style={{ textAlign: 'center' }}>
+                        {row.cod_commission_settled ? (
+                          <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#DCFCE7', color: '#15803D' }}>
+                            Successfully Credited ✓
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#FEF3C7', color: '#B45309' }}>
+                            Pending from Seller
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
         {!tableLoading && !tableError && activeTab === 'product_commission' && productCommData.length > 0 && (
           <div className="table-container">
             <table className="data-table">

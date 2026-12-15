@@ -2067,3 +2067,39 @@ export async function updateReturnWindowSettings(returnWindowDays) {
   if (!res.ok) throw new Error(data.detail || data.message || 'Failed to update return settings');
   return data?.data || data;
 }
+
+export async function fetchSellerCodCommissions() {
+  if (!_isActorAuthenticated()) {
+    return { pending_total: 0, settled_total: 0, pending_count: 0, settled_count: 0, items: [] };
+  }
+  const res = await apiFetch('/api/v1/seller/cod-commissions', {
+    method: 'GET',
+    headers: _getActorHeaders(),
+  });
+  if (!res.ok) {
+    return { pending_total: 0, settled_total: 0, pending_count: 0, settled_count: 0, items: [] };
+  }
+  return await res.json().catch(() => ({ pending_total: 0, settled_total: 0, pending_count: 0, settled_count: 0, items: [] }));
+}
+
+export async function paySellerCodCommission(orderId) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in first.');
+  const res = await apiFetch(`/api/v1/seller/cod-commissions/${orderId}/pay`, {
+    method: 'POST',
+    headers: _getActorHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to send COD commission to Admin');
+  return data;
+}
+
+export async function payAllSellerCodCommissions() {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in first.');
+  const res = await apiFetch('/api/v1/seller/cod-commissions/pay-all', {
+    method: 'POST',
+    headers: _getActorHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to send COD commissions to Admin');
+  return data;
+}
