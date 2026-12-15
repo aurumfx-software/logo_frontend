@@ -106,6 +106,19 @@ export async function fetchPlatformLedgerTransactions(page = 1, pageSize = 20) {
 }
 
 /**
+ * E-Commerce Product Sales Commission Ledger
+ * GET /api/v1/wallet/admin/product-commissions?page=1&page_size=20
+ */
+export async function fetchAdminProductCommissions(page = 1, pageSize = 20) {
+  const response = await apiFetch(`/api/v1/wallet/admin/product-commissions?page=${page}&page_size=${pageSize}`);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to fetch product commission ledger');
+  }
+  return data;
+}
+
+/**
  * Admin Wallet Transactions (Full list and platform cash from wallet route)
  * GET /api/v1/wallet/admin/transactions?page=1&page_size=20&cash_page=1&cash_page_size=20
  */

@@ -37,6 +37,7 @@ import {
   fetchAdminWalletTransactions,
   fetchAdminTransactionDetail,
   fetchPlatformLedgerTransactions,
+  fetchAdminProductCommissions,
   adminSendFunds,
   fetchAdminWithdrawals,
   sendAdminWithdrawal,
@@ -107,6 +108,12 @@ export default function CompanyWallet() {
   const [ledgerPage, setLedgerPage] = useState(1);
   const [ledgerPageSize] = useState(20);
   const [ledgerTotalPages, setLedgerTotalPages] = useState(1);
+
+  // ── Table: E-Commerce Product Commission Ledger State ──
+  const [productCommData, setProductCommData] = useState([]);
+  const [productCommTotal, setProductCommTotal] = useState(0);
+  const [productCommPage, setProductCommPage] = useState(1);
+  const [productCommTotalPages, setProductCommTotalPages] = useState(1);
   const [selectedCommissionDetail, setSelectedCommissionDetail] = useState(null);
   const [selectedCashSendDetail, setSelectedCashSendDetail] = useState(null);
 
@@ -246,6 +253,15 @@ export default function CompanyWallet() {
           setLedgerTotal(totalCount);
           setLedgerPage(targetLedgerPage);
           setLedgerTotalPages(Math.max(1, Math.ceil(totalCount / ledgerPageSize)));
+        } else if (activeTab === 'product_commission') {
+          const res = await fetchAdminProductCommissions(targetLedgerPage, ledgerPageSize);
+          const list = Array.isArray(res?.data) ? res.data : [];
+          const scoped = isSuperAdminUser ? list : [];
+          setProductCommData(scoped);
+          const totalCount = isSuperAdminUser ? (res?.total ?? scoped.length) : 0;
+          setProductCommTotal(totalCount);
+          setProductCommPage(targetLedgerPage);
+          setProductCommTotalPages(Math.max(1, res?.total_pages ?? Math.ceil(totalCount / ledgerPageSize)));
         } else {
           // activeTab === 'added_fund'
           const res = await fetchAdminWalletTransactions({
@@ -822,6 +838,13 @@ export default function CompanyWallet() {
 
   const companyBalance = companyCommissionTotal;
 
+  const productCommissionBalance = useMemo(() => {
+    const val = Number(summaryData?.product_commission_total ?? 0);
+    return Number.isFinite(val)
+      ? val.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : '0.00';
+  }, [summaryData]);
+
   const totalActiveWalletsBalance =
     (summaryData?.total_balance_across_active_wallets ?? summaryData?.total_active_wallets_balance) !== undefined
       ? Number(
@@ -1158,6 +1181,101 @@ export default function CompanyWallet() {
           </div>
         </div>
 
+        {/* Card 2b: E-Commerce Product Commissions (Teal) */}
+        <div
+          onClick={() => setActiveTab('product_commission')}
+          style={{
+            background: 'linear-gradient(135deg, #0F766E 0%, #0D9488 55%, #14B8A6 100%)',
+            borderRadius: 16,
+            padding: '20px 22px',
+            color: '#FFFFFF',
+            boxShadow:
+              activeTab === 'product_commission'
+                ? '0 0 0 3px #FFFFFF, 0 10px 28px rgba(13, 148, 136, 0.5)'
+                : '0 8px 24px rgba(13, 148, 136, 0.25)',
+            border: activeTab === 'product_commission' ? '2px solid #99F6E4' : '1px solid rgba(255, 255, 255, 0.2)',
+            position: 'relative',
+            overflow: 'hidden',
+            cursor: 'pointer',
+            transform: activeTab === 'product_commission' ? 'translateY(-2px)' : 'none',
+            transition: 'all 0.2s ease',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '3px 8px',
+                  borderRadius: 20,
+                  background: 'rgba(255, 255, 255, 0.22)',
+                  color: '#FFFFFF',
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  letterSpacing: '0.05em',
+                  textTransform: 'uppercase',
+                  marginBottom: 8,
+                }}
+              >
+                <HiOutlineCash style={{ fontSize: 13 }} />
+                <span>🛒 Product Commissions</span>
+                {activeTab === 'product_commission' && (
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 800,
+                      background: '#FFFFFF',
+                      color: '#0F766E',
+                      padding: '1px 7px',
+                      borderRadius: 10,
+                    }}
+                  >
+                    Viewing History ↓
+                  </span>
+                )}
+              </div>
+              <div style={{ fontSize: 12.5, color: '#CCFBF1', fontWeight: 600 }}>
+                E-Commerce Product Commissions
+              </div>
+              <div
+                style={{
+                  fontSize: 28,
+                  fontWeight: 900,
+                  color: '#FFFFFF',
+                  letterSpacing: '-0.5px',
+                  marginTop: 4,
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  gap: 4,
+                }}
+              >
+                <span style={{ fontSize: 20, color: '#FFFFFF', fontWeight: 700 }}>₹</span>
+                {summaryLoading ? '—' : productCommissionBalance}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#99F6E4', marginTop: 6 }}>
+                Platform commission earned from e-commerce product orders
+              </div>
+            </div>
+            <div
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: 12,
+                background: 'rgba(255, 255, 255, 0.22)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#FFFFFF',
+                fontSize: 22,
+              }}
+            >
+              <HiOutlineCreditCard />
+            </div>
+          </div>
+        </div>
+
         {/* Card 3: Received Funds (Emerald Green) */}
         <div
           onClick={() => setActiveTab('received')}
@@ -1198,7 +1316,27 @@ export default function CompanyWallet() {
               >
                 <HiOutlineArrowDown style={{ fontSize: 13 }} />
                 <span>🟢 Received Funds</span>
-                {activeTab === 'received' && (
+                {activeTab === 'product_commission' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 800,
+                    padding: '6px 14px',
+                    borderRadius: 8,
+                    background: '#F0FDFA',
+                    color: '#0F766E',
+                    border: '1px solid #99F6E4',
+                  }}
+                >
+                  🛒 E-Commerce Product Commission Ledger ({productCommTotal} entries)
+                </span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #64748B)' }}>
+                  Platform commissions collected from e-commerce product orders (and refund reversals)
+                </span>
+              </div>
+            )}
+            {activeTab === 'received' && (
                   <span
                     style={{
                       fontSize: 10,
@@ -1494,6 +1632,26 @@ export default function CompanyWallet() {
                 </span>
               </div>
             )}
+            {activeTab === 'product_commission' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 800,
+                    padding: '6px 14px',
+                    borderRadius: 8,
+                    background: '#F0FDFA',
+                    color: '#0F766E',
+                    border: '1px solid #99F6E4',
+                  }}
+                >
+                  🛒 E-Commerce Product Commission Ledger ({productCommTotal} entries)
+                </span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #64748B)' }}>
+                  Platform commissions collected from e-commerce product orders (and refund reversals)
+                </span>
+              </div>
+            )}
             {activeTab === 'received' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <span
@@ -1582,6 +1740,26 @@ export default function CompanyWallet() {
               </button>
             )}
 
+            {activeTab === 'product_commission' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 800,
+                    padding: '6px 14px',
+                    borderRadius: 8,
+                    background: '#F0FDFA',
+                    color: '#0F766E',
+                    border: '1px solid #99F6E4',
+                  }}
+                >
+                  🛒 E-Commerce Product Commission Ledger ({productCommTotal} entries)
+                </span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary, #64748B)' }}>
+                  Platform commissions collected from e-commerce product orders (and refund reversals)
+                </span>
+              </div>
+            )}
             {activeTab === 'received' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 {/* Separate Table Tabs: Pending vs Approved History */}
@@ -1682,6 +1860,7 @@ export default function CompanyWallet() {
           !tableError &&
           ((activeTab === 'added_fund' && addedFundEntries.length === 0) ||
             (activeTab === 'commission' && commissionRows.length === 0) ||
+            (activeTab === 'product_commission' && productCommData.length === 0) ||
             (activeTab === 'received' && filteredWithdrawalsData.length === 0) ||
             (activeTab === 'cash_send' && cashSendEntries.length === 0)) && (
             <div style={{ padding: '60px 20px', textAlign: 'center', color: 'var(--text-secondary)' }}>
@@ -2023,6 +2202,73 @@ export default function CompanyWallet() {
                           <HiOutlineEye style={{ fontSize: 15 }} />
                           <span>Details</span>
                         </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* ── TABLE 2b: E-COMMERCE PRODUCT COMMISSION LEDGER ── */}
+        {!tableLoading && !tableError && activeTab === 'product_commission' && productCommData.length > 0 && (
+          <div className="table-container">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Order #</th>
+                  <th>Product</th>
+                  <th>Seller</th>
+                  <th>Customer</th>
+                  <th style={{ textAlign: 'right' }}>Sale Amount</th>
+                  <th style={{ textAlign: 'right' }}>Rate</th>
+                  <th style={{ textAlign: 'right' }}>Admin Commission</th>
+                  <th>Date &amp; Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {productCommData.map((item) => {
+                  const isDebit = String(item.direction || 'CREDIT').toUpperCase() === 'DEBIT';
+                  return (
+                    <tr key={item.id}>
+                      <td style={{ fontWeight: 800, color: '#0F172A' }}>
+                        {item.order_code ? `#${item.order_code}` : (item.order_id ? `#${item.order_id}` : '—')}
+                      </td>
+                      <td style={{ fontWeight: 700, color: '#334155' }}>
+                        {item.product_name || item.description || 'Product Order'}
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 700, color: '#0F172A' }}>{item.seller_name || 'Seller'}</div>
+                        {item.seller_city && (
+                          <div style={{ fontSize: 11, color: '#64748B' }}>📍 {item.seller_city}</div>
+                        )}
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 700, color: '#0F172A' }}>{item.buyer_name || 'Customer'}</div>
+                        {item.buyer_phone && (
+                          <div style={{ fontSize: 11, color: '#64748B' }}>{item.buyer_phone}</div>
+                        )}
+                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                        ₹{Number(item.sale_amount || 0).toFixed(2)}
+                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: 700, color: '#475569' }}>
+                        {Number(item.commission_percent || 0)}%
+                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: 900, color: isDebit ? '#DC2626' : '#0F766E' }}>
+                        {isDebit ? '-' : '+'}₹{Number(item.commission_amount || 0).toFixed(2)}
+                      </td>
+                      <td style={{ fontSize: 12, color: '#64748B' }}>
+                        {item.created_at
+                          ? new Date(item.created_at).toLocaleString('en-IN', {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : '—'}
                       </td>
                     </tr>
                   );
