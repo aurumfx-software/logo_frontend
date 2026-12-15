@@ -1011,11 +1011,13 @@ export default function CompanyWallet() {
                       fontWeight: 800,
                       background: '#FFFFFF',
                       color: '#4F46E5',
-                      padding: '1px 7px',
+                      padding: '1px 6px',
                       borderRadius: 10,
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
                     }}
                   >
-                    Viewing History ↓
+                    Active
                   </span>
                 )}
               </div>
@@ -1133,11 +1135,13 @@ export default function CompanyWallet() {
                       fontWeight: 800,
                       background: '#FFFFFF',
                       color: '#0284C7',
-                      padding: '1px 7px',
+                      padding: '1px 6px',
                       borderRadius: 10,
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
                     }}
                   >
-                    Viewing History ↓
+                    Active
                   </span>
                 )}
               </div>
@@ -1228,11 +1232,13 @@ export default function CompanyWallet() {
                       fontWeight: 800,
                       background: '#FFFFFF',
                       color: '#0F766E',
-                      padding: '1px 7px',
+                      padding: '1px 6px',
                       borderRadius: 10,
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
                     }}
                   >
-                    Viewing History ↓
+                    Active
                   </span>
                 )}
               </div>
@@ -1316,38 +1322,20 @@ export default function CompanyWallet() {
               >
                 <HiOutlineArrowDown style={{ fontSize: 13 }} />
                 <span>🟢 Received Funds</span>
-                {activeTab === 'product_commission' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 800,
-                    padding: '6px 14px',
-                    borderRadius: 8,
-                    background: '#F0FDFA',
-                    color: '#0F766E',
-                    border: '1px solid #99F6E4',
-                  }}
-                >
-                  🛒 E-Commerce Product Commission Ledger ({productCommTotal} entries)
-                </span>
-                <span style={{ fontSize: 13, color: 'var(--text-secondary, #64748B)' }}>
-                  Platform commissions collected from e-commerce product orders (and refund reversals)
-                </span>
-              </div>
-            )}
-            {activeTab === 'received' && (
+                {activeTab === 'received' && (
                   <span
                     style={{
                       fontSize: 10,
                       fontWeight: 800,
                       background: '#34D399',
                       color: '#064E3B',
-                      padding: '1px 7px',
+                      padding: '1px 6px',
                       borderRadius: 10,
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
                     }}
                   >
-                    Viewing History ↓
+                    Active
                   </span>
                 )}
               </div>
@@ -1441,11 +1429,13 @@ export default function CompanyWallet() {
                       fontWeight: 800,
                       background: '#F59E0B',
                       color: '#1E1B4B',
-                      padding: '1px 7px',
+                      padding: '1px 6px',
                       borderRadius: 10,
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
                     }}
                   >
-                    Viewing History ↓
+                    Active
                   </span>
                 )}
               </div>
@@ -1740,26 +1730,6 @@ export default function CompanyWallet() {
               </button>
             )}
 
-            {activeTab === 'product_commission' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 800,
-                    padding: '6px 14px',
-                    borderRadius: 8,
-                    background: '#F0FDFA',
-                    color: '#0F766E',
-                    border: '1px solid #99F6E4',
-                  }}
-                >
-                  🛒 E-Commerce Product Commission Ledger ({productCommTotal} entries)
-                </span>
-                <span style={{ fontSize: 13, color: 'var(--text-secondary, #64748B)' }}>
-                  Platform commissions collected from e-commerce product orders (and refund reversals)
-                </span>
-              </div>
-            )}
             {activeTab === 'received' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 {/* Separate Table Tabs: Pending vs Approved History */}
