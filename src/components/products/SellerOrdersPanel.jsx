@@ -1128,6 +1128,11 @@ export default function SellerOrdersPanel({
                           <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
                             {entry.order?.buyer_name ? `${entry.order.buyer_name} · ` : ''}
                             {entry.referenceId ? `Ref: ${entry.referenceId} · ` : ''}
+                            {(Number(entry.order?.commission_amount || 0) > 0 || Number(entry.order?.commission_percent || 0) > 0) && (
+                              <span style={{ color: '#b45309', fontWeight: 700 }}>
+                                Admin Commission ({Number(entry.order.commission_percent || 0)}%): -₹{Number(entry.order.commission_amount || 0).toFixed(2)} ·{' '}
+                              </span>
+                            )}
                             {entry.createdAt ? new Date(entry.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
                           </div>
                         </div>
@@ -1737,6 +1742,11 @@ export default function SellerOrdersPanel({
                             <div style={{ fontSize: 14, fontWeight: 900, color: '#2563eb', marginTop: 2 }}>
                               ₹{totalAmt.toFixed(2)}
                             </div>
+                            {(Number(ord.commission_amount || 0) > 0 || Number(ord.commission_percent || 0) > 0) && (
+                              <div style={{ fontSize: 11, fontWeight: 700, color: '#b45309', marginTop: 3 }}>
+                                Admin Commission ({Number(ord.commission_percent || 0)}%): -₹{Number(ord.commission_amount || 0).toFixed(2)} · Your Net: ₹{Math.max(0, totalAmt - Number(ord.commission_amount || 0)).toFixed(2)}
+                              </div>
+                            )}
                           </div>
                         </div>
                         <button
@@ -2477,6 +2487,12 @@ export default function SellerOrdersPanel({
                 <div><strong>Order:</strong> #{ord?.order_code || ord?.id}</div>
                 <div><strong>Ordered Qty:</strong> {ord?.quantity || 1}{ord?.selected_size ? ` · Size: ${ord.selected_size}` : ''}</div>
                 <div><strong>Order Total:</strong> ₹{Number(ord?.total_price ?? ord?.total_amount ?? 0).toFixed(2)}</div>
+                {(Number(ord?.commission_amount || 0) > 0 || Number(ord?.commission_percent || 0) > 0) && (
+                  <>
+                    <div><strong>Admin Commission ({Number(ord?.commission_percent || 0)}%):</strong> -₹{Number(ord?.commission_amount || 0).toFixed(2)}</div>
+                    <div><strong>Your Net Payout:</strong> ₹{Math.max(0, Number(ord?.total_price ?? ord?.total_amount ?? 0) - Number(ord?.commission_amount || 0)).toFixed(2)}</div>
+                  </>
+                )}
                 <div><strong>Payment:</strong> {getPaymentMeta(ord).label}</div>
               </div>
 
@@ -2531,6 +2547,11 @@ export default function SellerOrdersPanel({
                 <div style={{ padding: 12, borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0', display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <div><strong>Order:</strong> #{selectedWalletTxn.order.order_code || selectedWalletTxn.order.id}</div>
                   <div><strong>Product:</strong> {selectedWalletTxn.order.product_name} (Qty: {selectedWalletTxn.order.quantity || 1})</div>
+                  {(Number(selectedWalletTxn.order.commission_amount || 0) > 0 || Number(selectedWalletTxn.order.commission_percent || 0) > 0) && (
+                    <div>
+                      <strong>Admin Commission ({Number(selectedWalletTxn.order.commission_percent || 0)}%):</strong> -₹{Number(selectedWalletTxn.order.commission_amount || 0).toFixed(2)} (Net: ₹{Math.max(0, Number(selectedWalletTxn.order.total_price ?? selectedWalletTxn.order.total_amount ?? 0) - Number(selectedWalletTxn.order.commission_amount || 0)).toFixed(2)})
+                    </div>
+                  )}
                   <div><strong>Customer:</strong> {selectedWalletTxn.order.buyer_name || 'Customer'} {selectedWalletTxn.order.buyer_phone ? `(${selectedWalletTxn.order.buyer_phone})` : ''}</div>
                   {selectedWalletTxn.order.buyer_address && (
                     <div><strong>Address:</strong> {[selectedWalletTxn.order.buyer_address, selectedWalletTxn.order.buyer_city, selectedWalletTxn.order.buyer_district].filter(Boolean).join(', ')}</div>
