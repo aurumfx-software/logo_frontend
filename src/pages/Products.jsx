@@ -34,6 +34,7 @@ import {
   fetchMyOrders,
   updateCustomerProduct,
   deleteCustomerProduct,
+  formatMediaUrl,
 } from '../api/productApi';
 import { fetchCategoriesList } from '../api/categoryApi';
 import { uploadMerchantMedia } from '../api/merchantApi';
@@ -809,7 +810,7 @@ export default function Products() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
               {filteredProducts.map((p) => {
                 const isLive = Boolean(p.is_active && p.approval_status === 'APPROVED');
-                const mainImg = p.images?.[0] || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
+                const mainImg = p.images?.[0] ? formatMediaUrl(p.images[0]) : 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
 
                 return (
                   <div
@@ -1604,7 +1605,7 @@ export default function Products() {
                       border: idx === 0 ? '2px solid var(--primary, #4F46E5)' : '1px solid var(--border)',
                     }}
                   >
-                    <img src={img} alt={`Preview ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <img src={formatMediaUrl(img)} alt={`Preview ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     {idx === 0 && (
                       <span
                         style={{
