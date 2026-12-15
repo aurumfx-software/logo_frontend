@@ -34,6 +34,10 @@ import {
   fetchMyOrders,
   updateCustomerProduct,
   deleteCustomerProduct,
+  fetchProductCommissionSettings,
+  updateProductCommissionSettings,
+  fetchReturnWindowSettings,
+  updateReturnWindowSettings,
   formatMediaUrl,
 } from '../api/productApi';
 import { fetchCategoriesList } from '../api/categoryApi';
@@ -100,6 +104,14 @@ export default function Products() {
   const [isLimitModalOpen, setIsLimitModalOpen] = useState(false);
   const [limitInput, setLimitInput] = useState('0');
   const [savingLimit, setSavingLimit] = useState(false);
+
+  // Admin Commission & Max Return Window State
+  const [commissionPercent, setCommissionPercent] = useState(0);
+  const [maxReturnDays, setMaxReturnDays] = useState(7);
+  const [isPlatformRulesModalOpen, setIsPlatformRulesModalOpen] = useState(false);
+  const [commissionInput, setCommissionInput] = useState('0');
+  const [returnDaysInput, setReturnDaysInput] = useState('7');
+  const [savingPlatformRules, setSavingPlatformRules] = useState(false);
 
   // Add Product Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -194,6 +206,22 @@ export default function Products() {
         setLimitInput(String(res.max_products_per_seller || 0));
       })
       .catch(() => {});
+
+    if (isSuperAdminUser) {
+      Promise.all([
+        fetchProductCommissionSettings().catch(() => null),
+        fetchReturnWindowSettings().catch(() => null),
+      ]).then(([commRes, retRes]) => {
+        if (commRes && commRes.commission_percent !== undefined) {
+          setCommissionPercent(Number(commRes.commission_percent));
+          setCommissionInput(String(commRes.commission_percent));
+        }
+        if (retRes && retRes.return_window_days !== undefined) {
+          setMaxReturnDays(Number(retRes.return_window_days));
+          setReturnDaysInput(String(retRes.return_window_days));
+        }
+      });
+    }
   }, []);
 
   useEffect(() => {
@@ -217,6 +245,40 @@ export default function Products() {
       showToast('error', err.message || 'Failed to save product limit');
     } finally {
       setSavingLimit(false);
+    }
+  };
+
+  const handleSavePlatformRules = async (e) => {
+    e.preventDefault();
+    const parsedComm = Number(commissionInput);
+    const parsedDays = parseInt(returnDaysInput, 10);
+    if (!Number.isFinite(parsedComm) || parsedComm < 0 || parsedComm > 100) {
+      showToast('error', 'Commission percentage must be between 0 and 100.');
+      return;
+    }
+    if (!Number.isFinite(parsedDays) || parsedDays < 0 || parsedDays > 365) {
+      showToast('error', 'Maximum return window must be 0 or more days.');
+      return;
+    }
+    setSavingPlatformRules(true);
+    try {
+      const [commRes, retRes] = await Promise.all([
+        updateProductCommissionSettings(parsedComm),
+        updateReturnWindowSettings(parsedDays),
+      ]);
+      const nextComm = Number(commRes?.commission_percent ?? parsedComm);
+      const nextDays = Number(retRes?.return_window_days ?? parsedDays);
+      setCommissionPercent(nextComm);
+      setMaxReturnDays(nextDays);
+      setIsPlatformRulesModalOpen(false);
+      showToast(
+        'success',
+        `Saved: Commission ${nextComm}% · Max Return Window ${nextDays === 0 ? 'Disabled (0 days)' : `${nextDays} days`}`
+      );
+    } catch (err) {
+      showToast('error', err?.message || 'Failed to save commission & return rules');
+    } finally {
+      setSavingPlatformRules(false);
     }
   };
 
@@ -445,33 +507,60 @@ export default function Products() {
       >
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           {isSuperAdminUser && (
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={() => {
-                setLimitInput(String(sellerProductLimit || 0));
-                setIsLimitModalOpen(true);
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '10px 16px',
-                fontWeight: 700,
-                borderRadius: 10,
-                whiteSpace: 'nowrap',
-                borderColor: '#6366F1',
-                color: '#4F46E5',
-                background: '#EEF2FF',
-              }}
-            >
-              <HiOutlineShoppingBag size={17} />
-              <span>
-                {sellerProductLimit > 0
-                  ? `Product Limit: ${sellerProductLimit}/Seller`
-                  : 'Set Product Limit (Unlimited)'}
-              </span>
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => {
+                  setLimitInput(String(sellerProductLimit || 0));
+                  setIsLimitModalOpen(true);
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '10px 16px',
+                  fontWeight: 700,
+                  borderRadius: 10,
+                  whiteSpace: 'nowrap',
+                  borderColor: '#6366F1',
+                  color: '#4F46E5',
+                  background: '#EEF2FF',
+                }}
+              >
+                <HiOutlineShoppingBag size={17} />
+                <span>
+                  {sellerProductLimit > 0
+                    ? `Product Limit: ${sellerProductLimit}/Seller`
+                    : 'Set Product Limit (Unlimited)'}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => {
+                  setCommissionInput(String(commissionPercent ?? 0));
+                  setReturnDaysInput(String(maxReturnDays ?? 7));
+                  setIsPlatformRulesModalOpen(true);
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '10px 16px',
+                  fontWeight: 700,
+                  borderRadius: 10,
+                  whiteSpace: 'nowrap',
+                  borderColor: '#059669',
+                  color: '#047857',
+                  background: '#ECFDF5',
+                }}
+              >
+                <span>
+                  Commission: {commissionPercent}% · Max Return: {maxReturnDays === 0 ? 'Off' : `${maxReturnDays}d`}
+                </span>
+              </button>
+            </>
           )}
           {(canCreateProd || isSeller) && (
             <button
@@ -1881,6 +1970,66 @@ export default function Products() {
               disabled={savingLimit}
             >
               {savingLimit ? 'Saving...' : 'Save Limit'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* MODAL: ADMIN PRODUCT COMMISSION & RETURN WINDOW */}
+      <Modal
+        isOpen={isPlatformRulesModalOpen}
+        onClose={() => setIsPlatformRulesModalOpen(false)}
+        title="Product Commission & Return Policy"
+        size="sm"
+      >
+        <form onSubmit={handleSavePlatformRules}>
+          <div className="form-group">
+            <label className="form-label">Platform Sales Commission (%)</label>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              className="form-input"
+              value={commissionInput}
+              onChange={(e) => setCommissionInput(e.target.value)}
+              placeholder="0 to 100 (Default: 0%)"
+              required
+            />
+            <p style={{ fontSize: 12, color: '#64748b', marginTop: 4, lineHeight: 1.45 }}>
+              Deducted from each new order and credited to the Company Wallet; seller receives the remainder. Refunds reverse both parts.
+            </p>
+          </div>
+          <div className="form-group" style={{ marginTop: 14 }}>
+            <label className="form-label">Maximum Return Window (Days)</label>
+            <input
+              type="number"
+              min="0"
+              max="365"
+              className="form-input"
+              value={returnDaysInput}
+              onChange={(e) => setReturnDaysInput(e.target.value)}
+              placeholder="e.g. 7 (0 = Disable returns)"
+              required
+            />
+            <p style={{ fontSize: 12, color: '#64748b', marginTop: 4, lineHeight: 1.45 }}>
+              Caps the maximum return days across all products (product-specific windows can be shorter). Set to <strong>0</strong> to disable returns platform-wide.
+            </p>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => setIsPlatformRulesModalOpen(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={savingPlatformRules}
+            >
+              {savingPlatformRules ? 'Saving...' : 'Save Settings'}
             </button>
           </div>
         </form>

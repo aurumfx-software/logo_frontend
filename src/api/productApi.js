@@ -2023,3 +2023,45 @@ export async function lookupAdminEcommerceOrder(orderNumber) {
   if (!res.ok) throw new Error(data.detail || data.message || 'Order not found');
   return data;
 }
+
+export async function fetchProductCommissionSettings() {
+  const res = await apiFetch('/api/v1/admin/products/commission-settings', {
+    method: 'GET',
+    headers: _getActorHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to load commission settings');
+  return data?.data || data;
+}
+
+export async function updateProductCommissionSettings(commissionPercent) {
+  const res = await apiFetch('/api/v1/admin/products/commission-settings', {
+    method: 'PUT',
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ commission_percent: Number(commissionPercent) }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to update commission settings');
+  return data?.data || data;
+}
+
+export async function fetchReturnWindowSettings() {
+  const res = await apiFetch('/api/v1/returns/settings', {
+    method: 'GET',
+    headers: _getActorHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to load return settings');
+  return data?.data || data;
+}
+
+export async function updateReturnWindowSettings(returnWindowDays) {
+  const res = await apiFetch('/api/v1/returns/settings', {
+    method: 'PUT',
+    headers: _getActorHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ return_window_days: Number(returnWindowDays) }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to update return settings');
+  return data?.data || data;
+}
