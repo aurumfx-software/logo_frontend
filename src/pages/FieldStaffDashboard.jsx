@@ -381,7 +381,7 @@ export default function FieldStaffDashboard() {
         setSubPackages(Array.isArray(pkgs) ? pkgs : []);
         if (summary) setActiveSubData(summary);
       } else if (panel === 'grievance') {
-        const res = await apiFetch('/api/v1/complaints', { method: 'GET', headers: buildCustomerHeaders() });
+        const res = await apiFetch('/api/v1/complaints/mine', { method: 'GET', headers: buildCustomerHeaders() });
         const json = await res.json().catch(() => ({}));
         const list = json?.data || json?.complaints || json?.items || (Array.isArray(json) ? json : []);
         setComplaints(Array.isArray(list) ? list : []);
@@ -693,8 +693,7 @@ export default function FieldStaffDashboard() {
           subject: complaintForm.subject.trim(),
           category: complaintForm.category,
           description: complaintForm.description.trim(),
-          customer_name: customerUser?.name || '',
-          customer_email: customerUser?.email || '',
+          merchant: 'Logo Platform',
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -1695,20 +1694,56 @@ export default function FieldStaffDashboard() {
               </button>
             </form>
 
-            <h4 style={{ margin: '0 0 10px', fontSize: 14, fontWeight: 800, color: '#334155' }}>Previous Grievances</h4>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <h4 style={{ margin: 0, fontSize: 14, fontWeight: 800, color: '#334155' }}>My Previous Grievances ({complaints.length})</h4>
+              <button
+                type="button"
+                onClick={() => loadPanel('grievance')}
+                style={{ padding: '5px 12px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Refresh
+              </button>
+            </div>
             {complaints.length === 0 ? (
               <p style={{ fontSize: 13, color: '#64748b' }}>No complaints submitted.</p>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {complaints.map((c, i) => (
-                  <div key={c.id || i} style={{ padding: 12, background: '#f8fafc', borderRadius: 10, border: '1px solid #f1f5f9' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                      <strong style={{ fontSize: 13.5, color: '#0f172a' }}>{c.subject || c.category}</strong>
-                      <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 6, background: '#e0f2fe', color: '#0369a1' }}>{c.status || 'OPEN'}</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {complaints.map((c, i) => {
+                  const st = String(c.status || 'open').toLowerCase();
+                  const badgeStyle =
+                    st === 'resolved' || st === 'closed'
+                      ? { bg: '#dcfce7', color: '#15803d' }
+                      : st === 'in-progress'
+                      ? { bg: '#fef3c7', color: '#b45309' }
+                      : { bg: '#e0f2fe', color: '#0369a1' };
+                  return (
+                    <div key={c.id || i} style={{ padding: 14, background: '#fff', borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                        <div>
+                          <strong style={{ fontSize: 13.5, color: '#0f172a' }}>{c.subject || c.category}</strong>
+                          {c.complaint_code && (
+                            <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 700, color: '#64748b' }}>
+                              #{c.complaint_code}
+                            </span>
+                          )}
+                        </div>
+                        <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 9px', borderRadius: 999, background: badgeStyle.bg, color: badgeStyle.color, textTransform: 'uppercase' }}>
+                          {c.status || 'open'}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 11.5, color: '#64748b', marginBottom: 6 }}>
+                        {c.category} {c.created_at ? `· ${new Date(c.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}
+                      </div>
+                      <p style={{ margin: 0, fontSize: 12.5, color: '#334155', lineHeight: 1.5 }}>{c.description}</p>
+                      {c.admin_response && (
+                        <div style={{ marginTop: 10, padding: 10, borderRadius: 8, background: '#f0fdf4', border: '1px solid #bbf7d0', fontSize: 12.5, color: '#14532d' }}>
+                          <strong style={{ display: 'block', fontSize: 11.5, marginBottom: 2 }}>Admin Reply:</strong>
+                          {c.admin_response}
+                        </div>
+                      )}
                     </div>
-                    <p style={{ margin: 0, fontSize: 12.5, color: '#475569' }}>{c.description}</p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

@@ -533,17 +533,24 @@ export default function MerchantPortal() {
         const targetId = activeShop.id;
         const targetName = (activeShop.business_name || activeShop.name || '').trim();
 
-        const [promosRes, compRes, countsRes, pkgsRes, activeSubRes, sliderRes] = await Promise.all([
+        const [promosRes, compRes, pkgsRes, activeSubRes, sliderRes] = await Promise.all([
           targetId ? fetchMerchantPromotions(targetId).catch(() => []) : [],
-          complaintsApi.list({ merchant: targetName || undefined }).catch(() => []),
-          complaintsApi.getCounts().catch(() => ({ all: 0, open: 0, 'in-progress': 0, resolved: 0 })),
+          complaintsApi.listMine().catch(() => []),
           fetchAdminSubscriptionPackages({ audience: 'MERCHANT', activeOnly: true }).catch(() => []),
           fetchMyActiveSubscriptions('MERCHANT', targetId).catch(() => null),
           targetId ? fetchSliderSettings(targetId).catch(() => null) : null,
         ]);
 
+        const safeComp = Array.isArray(compRes) ? compRes : [];
+        const countsRes = {
+          all: safeComp.length,
+          open: safeComp.filter((c) => String(c.status || 'open').toLowerCase() === 'open').length,
+          'in-progress': safeComp.filter((c) => String(c.status || '').toLowerCase() === 'in-progress').length,
+          resolved: safeComp.filter((c) => ['resolved', 'closed'].includes(String(c.status || '').toLowerCase())).length,
+        };
+
         setPromotions(Array.isArray(promosRes) ? promosRes : []);
-        setComplaints(Array.isArray(compRes) ? compRes : []);
+        setComplaints(safeComp);
         setComplaintCounts(countsRes || { all: 0, open: 0, 'in-progress': 0, resolved: 0 });
         setSubPackages(Array.isArray(pkgsRes) ? pkgsRes.map((p) => normalizeSubscriptionPackage(p)) : []);
         setActiveSubData(activeSubRes);
@@ -687,7 +694,7 @@ export default function MerchantPortal() {
     populateFormFromShop(match);
     const [promosRes, compRes, activeSubRes, sliderRes] = await Promise.all([
       match.id ? fetchMerchantPromotions(match.id).catch(() => []) : [],
-      complaintsApi.list({ merchant: (match.business_name || match.name || '').trim() || undefined }).catch(() => []),
+      complaintsApi.listMine().catch(() => []),
       fetchMyActiveSubscriptions('MERCHANT', match.id).catch(() => null),
       match.id ? fetchSliderSettings(match.id).catch(() => null) : null,
     ]);

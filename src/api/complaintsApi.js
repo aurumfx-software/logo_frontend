@@ -42,6 +42,22 @@ export const complaintsApi = {
   },
 
   /**
+   * 1b. GET /api/v1/complaints/mine
+   * Customers & Sellers: list only their own submitted complaints
+   */
+  async listMine(headers = {}) {
+    const res = await apiFetch('/api/v1/complaints/mine', {
+      method: 'GET',
+      headers: { ...headers },
+    }).catch(() => null);
+    if (!res || !res.ok) return [];
+
+    const json = await res.json().catch(() => ({}));
+    const items = json.data || json.complaints || json.items || (Array.isArray(json) ? json : []);
+    return Array.isArray(items) ? items : [];
+  },
+
+  /**
    * 2. GET /api/v1/complaints/counts
    * Returns summary badge counts: { all, open, 'in-progress', resolved }
    */
@@ -191,27 +207,17 @@ export const complaintsApi = {
   },
 
   /**
-   * 8. POST /api/v1/complaints/{id}/reply
+   * 8. PATCH /api/v1/complaints/{id}/status
    * Send official Admin reply to merchant/user
    */
   async reply(id, admin_response, status = 'in-progress') {
-    let res = await apiFetch(`/api/v1/complaints/${id}/reply`, {
-      method: 'POST',
+    const res = await apiFetch(`/api/v1/complaints/${id}/status`, {
+      method: 'PATCH',
       body: JSON.stringify({
         status,
         admin_response,
       }),
     }).catch(() => null);
-
-    if (!res || !res.ok) {
-      res = await apiFetch(`/api/v1/complaints/${id}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          status,
-          admin_response,
-        }),
-      }).catch(() => null);
-    }
 
     if (!res || !res.ok) {
       const errJson = await res?.json().catch(() => ({}));
