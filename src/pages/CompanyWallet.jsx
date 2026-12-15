@@ -960,9 +960,9 @@ export default function CompanyWallet() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: 16,
-          marginBottom: 24,
+          gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+          gap: 12,
+          marginBottom: 22,
         }}
       >
         {/* Card 1: Added Fund (Indigo / Purple) with + Add Fund button */}
@@ -970,8 +970,8 @@ export default function CompanyWallet() {
           onClick={() => setActiveTab('added_fund')}
           style={{
             background: 'linear-gradient(135deg, #3730A3 0%, #4F46E5 50%, #6366F1 100%)',
-            borderRadius: 16,
-            padding: '20px 22px',
+            borderRadius: 14,
+            padding: '14px 15px',
             color: '#FFFFFF',
             boxShadow:
               activeTab === 'added_fund'
@@ -1024,7 +1024,7 @@ export default function CompanyWallet() {
               </div>
               <div
                 style={{
-                  fontSize: 28,
+                  fontSize: 22,
                   fontWeight: 900,
                   color: '#FFFFFF',
                   letterSpacing: '-0.5px',
@@ -1091,8 +1091,8 @@ export default function CompanyWallet() {
           onClick={() => setActiveTab('commission')}
           style={{
             background: 'linear-gradient(135deg, #0284C7 0%, #0EA5E9 50%, #38BDF8 100%)',
-            borderRadius: 16,
-            padding: '20px 22px',
+            borderRadius: 14,
+            padding: '14px 15px',
             color: '#FFFFFF',
             boxShadow:
               activeTab === 'commission'
@@ -1146,7 +1146,7 @@ export default function CompanyWallet() {
               </div>
               <div
                 style={{
-                  fontSize: 28,
+                  fontSize: 22,
                   fontWeight: 900,
                   color: '#FFFFFF',
                   letterSpacing: '-0.5px',
@@ -1165,9 +1165,9 @@ export default function CompanyWallet() {
             </div>
             <div
               style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
+                width: 34,
+                height: 34,
+                borderRadius: 10,
                 background: 'rgba(255, 255, 255, 0.25)',
                 display: 'flex',
                 alignItems: 'center',
@@ -1186,8 +1186,8 @@ export default function CompanyWallet() {
           onClick={() => setActiveTab('product_commission')}
           style={{
             background: 'linear-gradient(135deg, #0F766E 0%, #0D9488 55%, #14B8A6 100%)',
-            borderRadius: 16,
-            padding: '20px 22px',
+            borderRadius: 14,
+            padding: '14px 15px',
             color: '#FFFFFF',
             boxShadow:
               activeTab === 'product_commission'
@@ -1241,7 +1241,7 @@ export default function CompanyWallet() {
               </div>
               <div
                 style={{
-                  fontSize: 28,
+                  fontSize: 22,
                   fontWeight: 900,
                   color: '#FFFFFF',
                   letterSpacing: '-0.5px',
@@ -1260,9 +1260,9 @@ export default function CompanyWallet() {
             </div>
             <div
               style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
+                width: 34,
+                height: 34,
+                borderRadius: 10,
                 background: 'rgba(255, 255, 255, 0.22)',
                 display: 'flex',
                 alignItems: 'center',
@@ -1281,8 +1281,8 @@ export default function CompanyWallet() {
           onClick={() => setActiveTab('received')}
           style={{
             background: 'linear-gradient(135deg, #064E3B 0%, #047857 100%)',
-            borderRadius: 16,
-            padding: '20px 22px',
+            borderRadius: 14,
+            padding: '14px 15px',
             color: '#FFFFFF',
             boxShadow:
               activeTab === 'received'
@@ -1356,7 +1356,7 @@ export default function CompanyWallet() {
               </div>
               <div
                 style={{
-                  fontSize: 28,
+                  fontSize: 22,
                   fontWeight: 900,
                   color: '#FFFFFF',
                   letterSpacing: '-0.5px',
@@ -1375,9 +1375,9 @@ export default function CompanyWallet() {
             </div>
             <div
               style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
+                width: 34,
+                height: 34,
+                borderRadius: 10,
                 background: 'rgba(52, 211, 153, 0.2)',
                 display: 'flex',
                 alignItems: 'center',
@@ -1396,8 +1396,8 @@ export default function CompanyWallet() {
           onClick={() => setActiveTab('cash_send')}
           style={{
             background: 'linear-gradient(135deg, #1E1B4B 0%, #2E1065 50%, #4C1D95 100%)',
-            borderRadius: 16,
-            padding: '20px 22px',
+            borderRadius: 14,
+            padding: '14px 15px',
             color: '#FFFFFF',
             boxShadow:
               activeTab === 'cash_send'
