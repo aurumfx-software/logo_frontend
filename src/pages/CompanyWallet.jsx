@@ -116,6 +116,7 @@ export default function CompanyWallet() {
   const [productCommPage, setProductCommPage] = useState(1);
   const [productCommTotalPages, setProductCommTotalPages] = useState(1);
   const [adminCodComm, setAdminCodComm] = useState({ pending_total: 0, settled_total: 0, pending_count: 0, settled_count: 0, data: [] });
+  const [prodCommFilter, setProdCommFilter] = useState('ALL'); // 'ALL' | 'PENDING_COD' | 'COD' | 'ONLINE'
   const [selectedCommissionDetail, setSelectedCommissionDetail] = useState(null);
   const [selectedCashSendDetail, setSelectedCashSendDetail] = useState(null);
 
@@ -2188,128 +2189,221 @@ export default function CompanyWallet() {
         )}
 
         {/* ── TABLE 2b: E-COMMERCE PRODUCT COMMISSION LEDGER ── */}
-        {!tableLoading && !tableError && activeTab === 'product_commission' && (adminCodComm?.data || []).length > 0 && (
-          <div style={{ marginBottom: 20, padding: 16, borderRadius: 12, background: '#FFFBEB', border: '1px solid #FDE68A' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
-              <div>
-                <strong style={{ fontSize: 14, color: '#92400E' }}>
-                  COD Commissions Receivable from Sellers ({(adminCodComm.data || []).length})
-                </strong>
-                <div style={{ fontSize: 12, color: '#B45309', marginTop: 2 }}>
-                  Pending from Sellers: <strong>₹{Number(adminCodComm.pending_total || 0).toFixed(2)}</strong> ({adminCodComm.pending_count || 0}) · Successfully Credited: <strong>₹{Number(adminCodComm.settled_total || 0).toFixed(2)}</strong> ({adminCodComm.settled_count || 0})
-                </div>
-              </div>
-            </div>
-            <div className="table-container">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Order #</th>
-                    <th>Seller</th>
-                    <th>Product</th>
-                    <th style={{ textAlign: 'right' }}>Sale Amount</th>
-                    <th style={{ textAlign: 'right' }}>Rate</th>
-                    <th style={{ textAlign: 'right' }}>Commission Due</th>
-                    <th style={{ textAlign: 'center' }}>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {adminCodComm.data.map((row) => (
-                    <tr key={row.order_id}>
-                      <td style={{ fontWeight: 800 }}>#{row.order_code}</td>
-                      <td>
-                        <div style={{ fontWeight: 700 }}>{row.seller_name || `Seller #${row.seller_id}`}</div>
-                        {row.seller_phone && <div style={{ fontSize: 11, color: '#64748B' }}>{row.seller_phone}</div>}
-                      </td>
-                      <td>{row.product_name || 'Product'}</td>
-                      <td style={{ textAlign: 'right', fontWeight: 700 }}>₹{Number(row.sale_amount || 0).toFixed(2)}</td>
-                      <td style={{ textAlign: 'right' }}>{Number(row.commission_percent || 0)}%</td>
-                      <td style={{ textAlign: 'right', fontWeight: 900, color: row.cod_commission_settled ? '#15803D' : '#B45309' }}>
-                        ₹{Number(row.commission_amount || 0).toFixed(2)}
-                      </td>
-                      <td style={{ textAlign: 'center' }}>
-                        {row.cod_commission_settled ? (
-                          <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#DCFCE7', color: '#15803D' }}>
-                            Successfully Credited ✓
-                          </span>
-                        ) : (
-                          <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#FEF3C7', color: '#B45309' }}>
-                            Pending from Seller
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-        {!tableLoading && !tableError && activeTab === 'product_commission' && productCommData.length > 0 && (
-          <div className="table-container">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Order #</th>
-                  <th>Product</th>
-                  <th>Seller</th>
-                  <th>Customer</th>
-                  <th style={{ textAlign: 'right' }}>Sale Amount</th>
-                  <th style={{ textAlign: 'right' }}>Rate</th>
-                  <th style={{ textAlign: 'right' }}>Admin Commission</th>
-                  <th>Date &amp; Time</th>
-                </tr>
-              </thead>
-              <tbody>
-                {productCommData.map((item) => {
-                  const isDebit = String(item.direction || 'CREDIT').toUpperCase() === 'DEBIT';
+        {!tableLoading && !tableError && activeTab === 'product_commission' && (() => {
+          const allCodRows = adminCodComm?.data || [];
+          const pendingCodRows = allCodRows.filter((r) => !r.cod_commission_settled);
+          const settledCodRows = allCodRows.filter((r) => r.cod_commission_settled);
+          const codLedgerRows = productCommData.filter((r) => String(r.payment_method || '').toUpperCase() === 'COD');
+          const onlineLedgerRows = productCommData.filter((r) => String(r.payment_method || '').toUpperCase() !== 'COD');
+
+          const visibleCodReceivables =
+            prodCommFilter === 'PENDING_COD'
+              ? pendingCodRows
+              : prodCommFilter === 'COD'
+              ? settledCodRows
+              : prodCommFilter === 'ALL'
+              ? allCodRows
+              : [];
+
+          const visibleLedgerRows =
+            prodCommFilter === 'PENDING_COD'
+              ? []
+              : prodCommFilter === 'COD'
+              ? codLedgerRows
+              : prodCommFilter === 'ONLINE'
+              ? onlineLedgerRows
+              : productCommData;
+
+          return (
+            <>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+                {[
+                  { key: 'ALL', label: `All (${allCodRows.length + productCommData.length})` },
+                  { key: 'PENDING_COD', label: `Pending COD (${pendingCodRows.length}) · ₹${Number(adminCodComm.pending_total || 0).toFixed(2)}` },
+                  { key: 'COD', label: `COD Credited (${codLedgerRows.length})` },
+                  { key: 'ONLINE', label: `Online Payment (${onlineLedgerRows.length})` },
+                ].map((tab) => {
+                  const active = prodCommFilter === tab.key;
                   return (
-                    <tr key={item.id}>
-                      <td style={{ fontWeight: 800, color: '#0F172A' }}>
-                        {item.order_code ? `#${item.order_code}` : (item.order_id ? `#${item.order_id}` : '—')}
-                      </td>
-                      <td style={{ fontWeight: 700, color: '#334155' }}>
-                        {item.product_name || item.description || 'Product Order'}
-                      </td>
-                      <td>
-                        <div style={{ fontWeight: 700, color: '#0F172A' }}>{item.seller_name || 'Seller'}</div>
-                        {item.seller_city && (
-                          <div style={{ fontSize: 11, color: '#64748B' }}>📍 {item.seller_city}</div>
-                        )}
-                      </td>
-                      <td>
-                        <div style={{ fontWeight: 700, color: '#0F172A' }}>{item.buyer_name || 'Customer'}</div>
-                        {item.buyer_phone && (
-                          <div style={{ fontSize: 11, color: '#64748B' }}>{item.buyer_phone}</div>
-                        )}
-                      </td>
-                      <td style={{ textAlign: 'right', fontWeight: 700 }}>
-                        ₹{Number(item.sale_amount || 0).toFixed(2)}
-                      </td>
-                      <td style={{ textAlign: 'right', fontWeight: 700, color: '#475569' }}>
-                        {Number(item.commission_percent || 0)}%
-                      </td>
-                      <td style={{ textAlign: 'right', fontWeight: 900, color: isDebit ? '#DC2626' : '#0F766E' }}>
-                        {isDebit ? '-' : '+'}₹{Number(item.commission_amount || 0).toFixed(2)}
-                      </td>
-                      <td style={{ fontSize: 12, color: '#64748B' }}>
-                        {item.created_at
-                          ? new Date(item.created_at).toLocaleString('en-IN', {
-                              day: 'numeric',
-                              month: 'short',
-                              year: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })
-                          : '—'}
-                      </td>
-                    </tr>
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setProdCommFilter(tab.key)}
+                      style={{
+                        padding: '7px 14px',
+                        borderRadius: 999,
+                        border: active ? '1px solid #0F766E' : '1px solid #CBD5E1',
+                        background: active ? '#0F766E' : '#FFFFFF',
+                        color: active ? '#FFFFFF' : '#334155',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {tab.label}
+                    </button>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        )}
+              </div>
+
+              {visibleCodReceivables.length > 0 && (
+                <div style={{ marginBottom: 20, padding: 16, borderRadius: 12, background: '#FFFBEB', border: '1px solid #FDE68A' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                    <div>
+                      <strong style={{ fontSize: 14, color: '#92400E' }}>
+                        {prodCommFilter === 'PENDING_COD'
+                          ? `Pending COD Commissions from Sellers (${visibleCodReceivables.length})`
+                          : prodCommFilter === 'COD'
+                          ? `Settled COD Commissions from Sellers (${visibleCodReceivables.length})`
+                          : `COD Commissions Receivable from Sellers (${visibleCodReceivables.length})`}
+                      </strong>
+                      <div style={{ fontSize: 12, color: '#B45309', marginTop: 2 }}>
+                        Pending from Sellers: <strong>₹{Number(adminCodComm.pending_total || 0).toFixed(2)}</strong> ({adminCodComm.pending_count || 0}) · Successfully Credited: <strong>₹{Number(adminCodComm.settled_total || 0).toFixed(2)}</strong> ({adminCodComm.settled_count || 0})
+                      </div>
+                    </div>
+                  </div>
+                  <div className="table-container">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Order #</th>
+                          <th>Seller</th>
+                          <th>Product</th>
+                          <th style={{ textAlign: 'right' }}>Sale Amount</th>
+                          <th style={{ textAlign: 'right' }}>Rate</th>
+                          <th style={{ textAlign: 'right' }}>Commission Due</th>
+                          <th style={{ textAlign: 'center' }}>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visibleCodReceivables.map((row) => (
+                          <tr key={row.order_id}>
+                            <td style={{ fontWeight: 800 }}>#{row.order_code}</td>
+                            <td>
+                              <div style={{ fontWeight: 700 }}>{row.seller_name || `Seller #${row.seller_id}`}</div>
+                              {row.seller_phone && <div style={{ fontSize: 11, color: '#64748B' }}>{row.seller_phone}</div>}
+                            </td>
+                            <td>{row.product_name || 'Product'}</td>
+                            <td style={{ textAlign: 'right', fontWeight: 700 }}>₹{Number(row.sale_amount || 0).toFixed(2)}</td>
+                            <td style={{ textAlign: 'right' }}>{Number(row.commission_percent || 0)}%</td>
+                            <td style={{ textAlign: 'right', fontWeight: 900, color: row.cod_commission_settled ? '#15803D' : '#B45309' }}>
+                              ₹{Number(row.commission_amount || 0).toFixed(2)}
+                            </td>
+                            <td style={{ textAlign: 'center' }}>
+                              {row.cod_commission_settled ? (
+                                <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#DCFCE7', color: '#15803D' }}>
+                                  Successfully Credited ✓
+                                </span>
+                              ) : (
+                                <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#FEF3C7', color: '#B45309' }}>
+                                  Pending from Seller
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {prodCommFilter === 'PENDING_COD' && visibleCodReceivables.length === 0 && (
+                <div style={{ padding: 24, borderRadius: 12, background: '#F8FAFC', border: '1px solid #E2E8F0', textAlign: 'center', color: '#64748B', fontSize: 13 }}>
+                  No pending COD commissions from sellers.
+                </div>
+              )}
+
+              {visibleLedgerRows.length > 0 && (
+                <div className="table-container">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Order #</th>
+                        <th>Method</th>
+                        <th>Product</th>
+                        <th>Seller</th>
+                        <th>Customer</th>
+                        <th style={{ textAlign: 'right' }}>Sale Amount</th>
+                        <th style={{ textAlign: 'right' }}>Rate</th>
+                        <th style={{ textAlign: 'right' }}>Admin Commission</th>
+                        <th>Date &amp; Time</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleLedgerRows.map((item) => {
+                        const isDebit = String(item.direction || 'CREDIT').toUpperCase() === 'DEBIT';
+                        const isCod = String(item.payment_method || '').toUpperCase() === 'COD';
+                        return (
+                          <tr key={item.id}>
+                            <td style={{ fontWeight: 800, color: '#0F172A' }}>
+                              {item.order_code ? `#${item.order_code}` : (item.order_id ? `#${item.order_id}` : '—')}
+                            </td>
+                            <td>
+                              <span
+                                style={{
+                                  fontSize: 10.5,
+                                  fontWeight: 800,
+                                  padding: '3px 8px',
+                                  borderRadius: 999,
+                                  background: isCod ? '#FEF3C7' : '#DBEAFE',
+                                  color: isCod ? '#B45309' : '#1D4ED8',
+                                }}
+                              >
+                                {isCod ? 'COD' : 'ONLINE'}
+                              </span>
+                            </td>
+                            <td style={{ fontWeight: 700, color: '#334155' }}>
+                              {item.product_name || item.description || 'Product Order'}
+                            </td>
+                            <td>
+                              <div style={{ fontWeight: 700, color: '#0F172A' }}>{item.seller_name || 'Seller'}</div>
+                              {item.seller_city && (
+                                <div style={{ fontSize: 11, color: '#64748B' }}>📍 {item.seller_city}</div>
+                              )}
+                            </td>
+                            <td>
+                              <div style={{ fontWeight: 700, color: '#0F172A' }}>{item.buyer_name || 'Customer'}</div>
+                              {item.buyer_phone && (
+                                <div style={{ fontSize: 11, color: '#64748B' }}>{item.buyer_phone}</div>
+                              )}
+                            </td>
+                            <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                              ₹{Number(item.sale_amount || 0).toFixed(2)}
+                            </td>
+                            <td style={{ textAlign: 'right', fontWeight: 700, color: '#475569' }}>
+                              {Number(item.commission_percent || 0)}%
+                            </td>
+                            <td style={{ textAlign: 'right', fontWeight: 900, color: isDebit ? '#DC2626' : '#0F766E' }}>
+                              {isDebit ? '-' : '+'}₹{Number(item.commission_amount || 0).toFixed(2)}
+                            </td>
+                            <td style={{ fontSize: 12, color: '#64748B' }}>
+                              {item.created_at
+                                ? new Date(item.created_at).toLocaleString('en-IN', {
+                                    day: 'numeric',
+                                    month: 'short',
+                                    year: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })
+                                : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {prodCommFilter !== 'PENDING_COD' && visibleLedgerRows.length === 0 && visibleCodReceivables.length === 0 && (
+                <div style={{ padding: 24, borderRadius: 12, background: '#F8FAFC', border: '1px solid #E2E8F0', textAlign: 'center', color: '#64748B', fontSize: 13 }}>
+                  No {prodCommFilter === 'COD' ? 'COD' : prodCommFilter === 'ONLINE' ? 'Online Payment' : ''} commission entries found.
+                </div>
+              )}
+            </>
+          );
+        })()}
 
         {/* ── TABLE 3: RECEIVED WITHDRAWAL PAYOUT REQUESTS ── */}
         {!tableLoading && !tableError && activeTab === 'received' && filteredWithdrawalsData.length > 0 && (
