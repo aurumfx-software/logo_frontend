@@ -92,6 +92,7 @@ export default function Products() {
   const [productFilter, setProductFilter] = useState('all'); // 'all' | 'PENDING' | 'APPROVED' | 'DENIED'
   const [productSearch, setProductSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [channelSection, setChannelSection] = useState('ALL'); // 'ALL' | 'SHOP_SELL' | 'MY_PRODUCTS'
 
   // Orders State
   const [orders, setOrders] = useState([]);
@@ -867,6 +868,66 @@ export default function Products() {
             </div>
           </div>
 
+          {/* Section Switcher: Shop Sell / My Sell vs My Products */}
+          {(() => {
+            const shopSellCount = filteredProducts.filter(
+              (p) => String(p.listing_channel || 'MY_PRODUCTS').toUpperCase() === 'SHOP_SELL'
+            ).length;
+            const myProductsCount = filteredProducts.length - shopSellCount;
+            return (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
+                <button
+                  type="button"
+                  onClick={() => setChannelSection('ALL')}
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: 10,
+                    border: channelSection === 'ALL' ? 'none' : '1px solid #cbd5e1',
+                    background: channelSection === 'ALL' ? '#1e293b' : '#fff',
+                    color: channelSection === 'ALL' ? '#fff' : '#334155',
+                    fontSize: 13,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  All Sections ({filteredProducts.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChannelSection('SHOP_SELL')}
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: 10,
+                    border: channelSection === 'SHOP_SELL' ? 'none' : '1px solid #a7f3d0',
+                    background: channelSection === 'SHOP_SELL' ? '#059669' : '#ecfdf5',
+                    color: channelSection === 'SHOP_SELL' ? '#fff' : '#047857',
+                    fontSize: 13,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  🏪 Shop Sell / My Sell ({shopSellCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChannelSection('MY_PRODUCTS')}
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: 10,
+                    border: channelSection === 'MY_PRODUCTS' ? 'none' : '1px solid #bfdbfe',
+                    background: channelSection === 'MY_PRODUCTS' ? '#2563eb' : '#eff6ff',
+                    color: channelSection === 'MY_PRODUCTS' ? '#fff' : '#1d4ed8',
+                    fontSize: 13,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  🛍️ My Products ({myProductsCount})
+                </button>
+              </div>
+            );
+          })()}
+
           {/* Products Content */}
           {isLoadingProducts ? (
             <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-secondary)' }}>
@@ -896,8 +957,15 @@ export default function Products() {
               </button>
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
-              {filteredProducts.map((p) => {
+            (() => {
+              const shopSellList = filteredProducts.filter(
+                (p) => String(p.listing_channel || 'MY_PRODUCTS').toUpperCase() === 'SHOP_SELL'
+              );
+              const myProductsList = filteredProducts.filter(
+                (p) => String(p.listing_channel || 'MY_PRODUCTS').toUpperCase() !== 'SHOP_SELL'
+              );
+
+              const renderProductCard = (p) => {
                 const isLive = Boolean(p.is_active && p.approval_status === 'APPROVED');
                 const mainImg = p.images?.[0] ? formatMediaUrl(p.images[0]) : 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
 
@@ -1219,8 +1287,71 @@ export default function Products() {
                     </div>
                   </div>
                 );
-              })}
-            </div>
+              };
+
+              const sections = [];
+              if (channelSection === 'ALL' || channelSection === 'SHOP_SELL') {
+                sections.push({
+                  key: 'SHOP_SELL',
+                  title: '🏪 Shop Sell & My Sell (Storefront E-Commerce)',
+                  subtitle: 'Products added under Merchant Shop Sell and Customer My Sell',
+                  badgeBg: '#ecfdf5',
+                  badgeColor: '#047857',
+                  badgeBorder: '#a7f3d0',
+                  items: shopSellList,
+                });
+              }
+              if (channelSection === 'ALL' || channelSection === 'MY_PRODUCTS') {
+                sections.push({
+                  key: 'MY_PRODUCTS',
+                  title: '🛍️ My Products (Public Marketplace & Landing Page)',
+                  subtitle: 'Products listed on the public Marketplace and Landing Page showcase',
+                  badgeBg: '#eff6ff',
+                  badgeColor: '#1d4ed8',
+                  badgeBorder: '#bfdbfe',
+                  items: myProductsList,
+                });
+              }
+
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+                  {sections.map((sec) => (
+                    <div key={sec.key}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: 8,
+                          padding: '12px 16px',
+                          borderRadius: 12,
+                          background: sec.badgeBg,
+                          border: `1px solid ${sec.badgeBorder}`,
+                          marginBottom: 16,
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: 15, fontWeight: 900, color: sec.badgeColor }}>
+                            {sec.title} ({sec.items.length})
+                          </div>
+                          <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>{sec.subtitle}</div>
+                        </div>
+                      </div>
+                      {sec.items.length === 0 ? (
+                        <div style={{ padding: '28px 16px', textAlign: 'center', background: '#f8fafc', borderRadius: 12, border: '1px dashed #cbd5e1', color: '#64748b', fontSize: 13 }}>
+                          No products in this section.
+                        </div>
+                      ) : (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
+                          {sec.items.map(renderProductCard)}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            })()
           )}
         </div>
       )}

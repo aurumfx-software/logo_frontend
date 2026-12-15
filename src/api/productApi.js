@@ -257,6 +257,8 @@ export function normalizeProduct(p) {
     additionalDetails: normDetails,
     return_days: p.return_days !== undefined && p.return_days !== null ? Number(p.return_days) : 7,
     returnDays: p.return_days !== undefined && p.return_days !== null ? Number(p.return_days) : 7,
+    listing_channel: p.listing_channel || 'MY_PRODUCTS',
+    listingChannel: p.listing_channel || 'MY_PRODUCTS',
   };
 }
 
