@@ -101,7 +101,11 @@ export default function Complaints() {
         setData(isSuperAdminUser ? fallbackComplaints : []);
       }
       if (countData) {
-        setCounts(isSuperAdminUser ? countData : { all: 0, open: 0, 'in-progress': 0, resolved: 0 });
+        const nextCounts = isSuperAdminUser ? countData : { all: 0, open: 0, 'in-progress': 0, resolved: 0 };
+        setCounts(nextCounts);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('complaints-count-updated', { detail: Number(nextCounts?.open ?? 0) }));
+        }
       }
     } catch (err) {
       console.error('Error loading complaints, using fallback:', err);

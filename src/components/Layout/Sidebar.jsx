@@ -100,6 +100,16 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
     } catch (e) {}
     return 0;
   });
+  const [complaintsBadgeCount, setComplaintsBadgeCount] = useState(() => {
+    try {
+      const stored = localStorage.getItem('open_complaints_count');
+      if (stored !== null) {
+        const parsed = parseInt(stored, 10);
+        return isNaN(parsed) ? 0 : Math.max(0, parsed);
+      }
+    } catch (e) {}
+    return 0;
+  });
 
   const searchParams = new URLSearchParams(location.search || '');
   const onMerchantRoute = location.pathname.startsWith('/merchant');
@@ -178,8 +188,30 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
       } catch (e) {}
     };
 
+    const syncComplaintsBadge = async () => {
+      try {
+        const res = await apiFetch('/api/v1/complaints/counts').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        const counts = res?.data || res?.counts || res || {};
+        const openCount = Number(counts?.open ?? 0);
+        if (Number.isFinite(openCount)) {
+          const clean = Math.max(0, openCount);
+          setComplaintsBadgeCount(clean);
+          localStorage.setItem('open_complaints_count', String(clean));
+        }
+      } catch (e) {}
+    };
+
     const handleCountChange = () => {
       syncRegistrationBadge();
+    };
+    const handleComplaintsCountChange = (e) => {
+      if (typeof e?.detail === 'number') {
+        const clean = Math.max(0, e.detail);
+        setComplaintsBadgeCount(clean);
+        localStorage.setItem('open_complaints_count', String(clean));
+      } else {
+        syncComplaintsBadge();
+      }
     };
     const handleWithdrawalsCountChange = (e) => {
       try {
@@ -188,8 +220,11 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
       } catch (e) {}
     };
 
+    let complaintsPoll = null;
     if (isAdminUser) {
       syncRegistrationBadge();
+      syncComplaintsBadge();
+      complaintsPoll = setInterval(syncComplaintsBadge, 20000);
       fetchAdminWithdrawals({ status: 'PENDING', page: 1, pageSize: 1 })
         .then((res) => {
           const total = res?.total ?? 0;
@@ -202,10 +237,13 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
     window.addEventListener('staff-permissions-updated', handlePermChange);
     window.addEventListener('registration-count-updated', handleCountChange);
     window.addEventListener('withdrawals-count-updated', handleWithdrawalsCountChange);
+    window.addEventListener('complaints-count-updated', handleComplaintsCountChange);
     return () => {
+      if (complaintsPoll) clearInterval(complaintsPoll);
       window.removeEventListener('staff-permissions-updated', handlePermChange);
       window.removeEventListener('registration-count-updated', handleCountChange);
       window.removeEventListener('withdrawals-count-updated', handleWithdrawalsCountChange);
+      window.removeEventListener('complaints-count-updated', handleComplaintsCountChange);
     };
   }, [isAdminUser, effectiveUser?.id, effectiveUser?.email]);
 
@@ -319,6 +357,9 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
             }
             if (baseItem.key === 'withdrawals') {
               return { ...baseItem, badge: withdrawalsBadgeCount };
+            }
+            if (baseItem.key === 'complaints') {
+              return { ...baseItem, badge: complaintsBadgeCount };
             }
             return baseItem;
           });
