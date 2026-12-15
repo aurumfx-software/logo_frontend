@@ -494,6 +494,21 @@ export default function EcommerceOrdersAdmin() {
                         <span style={{ fontSize: 11, color: '#64748b' }}>{fmtDateTime(m.created_at)}</span>
                       </div>
                       {m.message && <div>{m.message}</div>}
+                      {Array.isArray(m.media_urls) && m.media_urls.length > 0 && (
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: m.message ? 6 : 0 }}>
+                          {m.media_urls.map((att, aIdx) => {
+                            const mUrl = formatMediaUrl(typeof att === 'string' ? att : att?.url);
+                            const isVid = String(typeof att === 'object' ? att?.media_type : '').toUpperCase() === 'VIDEO' || /\.(mp4|mov|webm|m4v)(\?|$)/i.test(mUrl);
+                            return isVid ? (
+                              <video key={aIdx} src={mUrl} controls style={{ maxWidth: 220, borderRadius: 8 }} />
+                            ) : (
+                              <a key={aIdx} href={mUrl} target="_blank" rel="noreferrer">
+                                <img src={mUrl} alt="chat attachment" style={{ maxWidth: 180, maxHeight: 140, borderRadius: 8, objectFit: 'cover', display: 'block', border: '1px solid #cbd5e1' }} />
+                              </a>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
