@@ -20,6 +20,7 @@ const pageTitles = {
   '/geography': 'Geography',
   '/reports': 'Reports',
   '/products': 'Products & Marketplace',
+  '/ecommerce-orders': 'E-Commerce Order Inspector',
   '/seller': 'Products & Orders (Seller Hub)',
   '/seller-hub': 'Products & Orders (Seller Hub)',
   '/wallet': 'Platform Company Wallet',

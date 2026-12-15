@@ -28,6 +28,7 @@ import Geography from './pages/Geography';
 import Reports from './pages/Reports';
 import MerchantPortal from './pages/MerchantPortal';
 import Products from './pages/Products';
+import EcommerceOrdersAdmin from './pages/EcommerceOrdersAdmin';
 import SellerPortal from './pages/SellerPortal';
 import CompanyWallet from './pages/CompanyWallet';
 import Withdrawals from './pages/Withdrawals';
@@ -228,6 +229,7 @@ function AppRoutes() {
         <Route path="/geography" element={<AdminOnlyRoute moduleKey="geography"><Geography /></AdminOnlyRoute>} />
         <Route path="/reports" element={<AdminOnlyRoute moduleKey="reports"><Reports /></AdminOnlyRoute>} />
         <Route path="/products" element={<ProductsPlatformRoute><Products /></ProductsPlatformRoute>} />
+        <Route path="/ecommerce-orders" element={<ProductsPlatformRoute><EcommerceOrdersAdmin /></ProductsPlatformRoute>} />
         <Route path="/seller" element={<ProductsPlatformRoute><Products /></ProductsPlatformRoute>} />
         <Route path="/seller-hub" element={<ProductsPlatformRoute><Products /></ProductsPlatformRoute>} />
 

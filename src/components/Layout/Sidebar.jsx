@@ -52,6 +52,7 @@ const ALL_NAV_ITEMS = [
       { key: 'merchants', path: '/merchants', icon: HiOutlineOfficeBuilding, label: 'Merchants' },
       { key: 'customers', path: '/customers', icon: HiOutlineUserGroup, label: 'Customers' },
       { key: 'products', path: '/products', icon: HiOutlineShoppingBag, label: 'Products & Orders' },
+      { key: 'ecommerce_orders', path: '/ecommerce-orders', icon: HiOutlineTruck, label: 'E-Commerce Orders', adminOnly: true },
       { key: 'categories', path: '/categories', icon: HiOutlineCollection, label: 'Categories' },
       { key: 'users', path: '/users', icon: HiOutlineUsers, label: 'Staff & User Accounts' },
     ],
@@ -252,6 +253,7 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
           title: 'Products & Orders Platform',
           items: [
             { key: 'products', path: '/products', icon: HiOutlineShoppingBag, label: 'Products & Orders' },
+      { key: 'ecommerce_orders', path: '/ecommerce-orders', icon: HiOutlineTruck, label: 'E-Commerce Orders', adminOnly: true },
           ],
         },
       ]

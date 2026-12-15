@@ -2000,3 +2000,26 @@ export async function fetchOrderUnreadCounts() {
     total: Number(data?.total || 0),
   };
 }
+
+export async function fetchAdminEcommerceOrders(search = '', limit = 50, offset = 0) {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (search && search.trim()) params.set('search', search.trim());
+  const res = await apiFetch(`/api/v1/admin/ecommerce-orders?${params.toString()}`, {
+    method: 'GET',
+    headers: _getActorHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to fetch e-commerce orders');
+  return data;
+}
+
+export async function lookupAdminEcommerceOrder(orderNumber) {
+  const params = new URLSearchParams({ order_number: String(orderNumber || '').trim() });
+  const res = await apiFetch(`/api/v1/admin/ecommerce-orders/lookup?${params.toString()}`, {
+    method: 'GET',
+    headers: _getActorHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Order not found');
+  return data;
+}
