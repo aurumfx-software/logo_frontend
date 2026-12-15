@@ -178,6 +178,7 @@ export default function SellerOrdersPanel({
   const [codCommData, setCodCommData] = useState({ pending_total: 0, settled_total: 0, pending_count: 0, settled_count: 0, items: [] });
   const [payingCodOrderId, setPayingCodOrderId] = useState(null);
   const [payingAllCod, setPayingAllCod] = useState(false);
+  const [codConfirmModal, setCodConfirmModal] = useState(null); // { mode: 'single', item } | { mode: 'all' }
   const [returnActionLoadingId, setReturnActionLoadingId] = useState(null);
   const [returnedToSellerIds, setReturnedToSellerIds] = useState(() => {
     try {
@@ -1097,7 +1098,7 @@ export default function SellerOrdersPanel({
                     <button
                       type="button"
                       disabled={payingAllCod}
-                      onClick={handlePayAllCodCommissions}
+                      onClick={() => setCodConfirmModal({ mode: 'all' })}
                       style={{ padding: '8px 14px', borderRadius: 10, border: 'none', background: '#d97706', color: '#fff', fontSize: 12.5, fontWeight: 800, cursor: payingAllCod ? 'wait' : 'pointer' }}
                     >
                       {payingAllCod ? 'Sending...' : `Send All to Admin (₹${Number(codCommData.pending_total || 0).toFixed(2)})`}
@@ -1121,7 +1122,7 @@ export default function SellerOrdersPanel({
                         <button
                           type="button"
                           disabled={payingCodOrderId === item.order_id}
-                          onClick={() => handlePaySingleCodCommission(item)}
+                          onClick={() => setCodConfirmModal({ mode: 'single', item })}
                           style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: '#059669', color: '#fff', fontSize: 12, fontWeight: 800, cursor: payingCodOrderId === item.order_id ? 'wait' : 'pointer' }}
                         >
                           {payingCodOrderId === item.order_id ? 'Sending...' : `Send ₹${Number(item.commission_amount || 0).toFixed(2)} to Admin`}
@@ -2862,6 +2863,108 @@ export default function SellerOrdersPanel({
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* COD Commission Confirmation Modal */}
+      {codConfirmModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div
+            style={{
+              background: '#fff',
+              borderRadius: 16,
+              padding: 22,
+              width: '100%',
+              maxWidth: 420,
+              boxShadow: '0 20px 50px rgba(0,0,0,0.2)',
+            }}
+          >
+            <h3 style={{ margin: '0 0 8px', fontSize: 17, fontWeight: 900, color: '#0f172a' }}>
+              Confirm COD Commission Payment
+            </h3>
+            <p style={{ margin: '0 0 14px', fontSize: 13, color: '#475569', lineHeight: 1.5 }}>
+              {codConfirmModal.mode === 'all' ? (
+                <>
+                  Send all pending COD commissions totaling{' '}
+                  <strong style={{ color: '#0f172a' }}>
+                    ₹{Number(codCommData.pending_total || 0).toFixed(2)}
+                  </strong>{' '}
+                  ({codCommData.pending_count || 0} orders) to Admin?
+                </>
+              ) : (
+                <>
+                  Send COD commission of{' '}
+                  <strong style={{ color: '#0f172a' }}>
+                    ₹{Number(codConfirmModal.item?.commission_amount || 0).toFixed(2)}
+                  </strong>{' '}
+                  for order{' '}
+                  <strong>#{codConfirmModal.item?.order_code}</strong> (
+                  {codConfirmModal.item?.product_name || 'Product'}) to Admin?
+                </>
+              )}
+            </p>
+            <div style={{ padding: '10px 12px', borderRadius: 10, background: '#fffbeb', border: '1px solid #fde68a', fontSize: 12, color: '#92400e', marginBottom: 16 }}>
+              This amount will be deducted from your Seller Wallet and credited to Admin&apos;s E-Commerce Product Commissions wallet.
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                disabled={payingAllCod || Boolean(payingCodOrderId)}
+                onClick={() => setCodConfirmModal(null)}
+                style={{
+                  padding: '9px 16px',
+                  borderRadius: 10,
+                  border: '1px solid #cbd5e1',
+                  background: '#fff',
+                  color: '#334155',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={payingAllCod || Boolean(payingCodOrderId)}
+                onClick={async () => {
+                  const current = codConfirmModal;
+                  setCodConfirmModal(null);
+                  if (current.mode === 'all') {
+                    await handlePayAllCodCommissions();
+                  } else if (current.item) {
+                    await handlePaySingleCodCommission(current.item);
+                  }
+                }}
+                style={{
+                  padding: '9px 16px',
+                  borderRadius: 10,
+                  border: 'none',
+                  background: '#059669',
+                  color: '#fff',
+                  fontSize: 13,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                Confirm &amp; Send ₹
+                {codConfirmModal.mode === 'all'
+                  ? Number(codCommData.pending_total || 0).toFixed(2)
+                  : Number(codConfirmModal.item?.commission_amount || 0).toFixed(2)}
+              </button>
+            </div>
           </div>
         </div>
       )}
