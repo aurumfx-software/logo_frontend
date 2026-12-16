@@ -302,6 +302,7 @@ export async function fetchPublicProducts(params = {}) {
   }
   if (params.limit) query.set('limit', String(params.limit));
   if (params.skip) query.set('skip', String(params.skip));
+  if (params.listing_channel) query.set('listing_channel', params.listing_channel);
 
   const qs = query.toString() ? `?${query.toString()}` : '';
   const res = await apiFetch(`/api/v1/products${qs}`, { method: 'GET' });
@@ -316,9 +317,10 @@ export async function fetchPublicProducts(params = {}) {
 /**
  * Public: Fetch distinct product categories from backend
  */
-export async function fetchProductCategories() {
+export async function fetchProductCategories(params = {}) {
   try {
-    const res = await apiFetch('/api/v1/products/categories', { method: 'GET' });
+    const qs = params?.listing_channel ? `?listing_channel=${encodeURIComponent(params.listing_channel)}` : '';
+    const res = await apiFetch(`/api/v1/products/categories${qs}`, { method: 'GET' });
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) return data;

@@ -858,6 +858,30 @@ export default function ZeashellNavbar({
               </span>
             </button>
 
+            {/* Direct Link to Shopping (My Sell & Shop Sell Products) */}
+            <button
+              type="button"
+              className="zeas-blue-action-link"
+              title="Shopping — Direct Seller & Merchant Storefronts"
+              onClick={() => {
+                navigate('/shopping');
+              }}
+            >
+              <div className="zeas-blue-badge-wrap">
+                <HiOutlineShoppingBag
+                  size={21}
+                  className="zeas-blue-action-icon"
+                  style={{ color: '#059669' }}
+                />
+              </div>
+              <span
+                className="zeas-blue-action-label desktop-only"
+                style={{ color: '#059669', fontWeight: 700 }}
+              >
+                Shopping
+              </span>
+            </button>
+
             {/* Account Pill (Customer -> /dashboard | Merchant -> /merchant) or Sign In */}
             {(() => {
               const activeRole = String(authUser?.role || '').toUpperCase();
@@ -1152,6 +1176,21 @@ export default function ZeashellNavbar({
               }}
             >
               🛍️ Products
+            </button>
+            <button
+              type="button"
+              className="zeas-blue-quick-cat-item"
+              style={{
+                background: '#ecfdf5',
+                color: '#047857',
+                fontWeight: 700,
+                border: '1px solid #a7f3d0',
+              }}
+              onClick={() => {
+                navigate('/shopping');
+              }}
+            >
+              🛒 Shopping
             </button>
             {cleanCategoriesList.slice(0, 10).map((cat) => {
               const catTitle = cat.name || cat.title || cat.category_name;

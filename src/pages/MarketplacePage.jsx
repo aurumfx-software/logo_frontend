@@ -65,7 +65,8 @@ const PRICE_RANGES = [
   { id: 'above_10000', label: 'Above ₹10,000', min: 10000, max: null },
 ];
 
-export default function MarketplacePage() {
+export default function MarketplacePage({ listingChannel = null }) {
+  const isShoppingMode = String(listingChannel || '').toUpperCase() === 'SHOP_SELL';
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -147,8 +148,8 @@ export default function MarketplacePage() {
     setIsLoading(true);
     try {
       const [cats, prods, cart, wish] = await Promise.all([
-        fetchProductCategories().catch(() => []),
-        fetchPublicProducts({}).catch(() => []),
+        fetchProductCategories(listingChannel ? { listing_channel: listingChannel } : {}).catch(() => []),
+        fetchPublicProducts(listingChannel ? { listing_channel: listingChannel } : {}).catch(() => []),
         getMarketCart().catch(() => []),
         getMarketplaceWishlist().catch(() => null),
       ]);
@@ -169,7 +170,7 @@ export default function MarketplacePage() {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [listingChannel]);
 
   // Real-time synchronization
   useEffect(() => {
@@ -307,14 +308,16 @@ export default function MarketplacePage() {
               </button>
               <div className="mkt-nav-title-group">
                 <div className="mkt-nav-title-row">
-                  <h1 className="mkt-nav-title">Kerala Marketplace</h1>
+                  <h1 className="mkt-nav-title">{isShoppingMode ? 'Shopping' : 'Kerala Marketplace'}</h1>
                   <span className="mkt-nav-verified-badge">
                     <HiSparkles size={12} />
-                    Verified Local Sellers
+                    {isShoppingMode ? 'Seller & Storefront Shops' : 'Verified Local Sellers'}
                   </span>
                 </div>
                 <p className="mkt-nav-subtitle">
-                  Kasavu Sarees, Malabar Spices, Organic Produce & Authentic Crafts
+                  {isShoppingMode
+                    ? 'Direct E-Commerce Storefronts from Verified Kerala Sellers'
+                    : 'Kasavu Sarees, Malabar Spices, Organic Produce & Authentic Crafts'}
                 </p>
               </div>
             </div>
@@ -689,6 +692,7 @@ export default function MarketplacePage() {
                 isWishlisted={wishlistIds.has(String(prod.id))}
                 onToggleWishlist={handleToggleWishlist}
                 onQuickAddToCart={handleQuickAdd}
+                showSellerName={isShoppingMode}
               />
             ))}
           </div>

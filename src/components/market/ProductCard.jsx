@@ -8,6 +8,7 @@ export default function ProductCard({
   variant = 'grid',
   isWishlisted = false,
   onToggleWishlist,
+  showSellerName = false,
 }) {
   const navigate = useNavigate();
   if (!product) return null;
@@ -154,6 +155,23 @@ export default function ProductCard({
       <div className="mkt-card-content">
         {/* Product Title (2 lines clamp) */}
         <h4 className="mkt-card-title">{product.name}</h4>
+
+        {showSellerName && (product.sellerName || product.seller_name) && (
+          <div
+            style={{
+              fontSize: '11px',
+              fontWeight: 700,
+              color: '#047857',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              marginTop: '-2px',
+              marginBottom: '2px',
+            }}
+          >
+            By {product.sellerName || product.seller_name}
+          </div>
+        )}
 
         {/* Price & MRP Row */}
         <div className="mkt-card-price-row">

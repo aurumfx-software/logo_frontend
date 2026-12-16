@@ -180,6 +180,7 @@ function AppRoutes() {
       <Route path="/ad/:id" element={<AdDetail isPublic={true} />} />
       <Route path="/ad-detail/:id" element={<AdDetail isPublic={true} />} />
       <Route path="/marketplace" element={<MarketplacePage />} />
+      <Route path="/shopping" element={<MarketplacePage listingChannel="SHOP_SELL" />} />
       <Route path="/market" element={<MarketplacePage />} />
       <Route path="/store" element={<MarketplacePage />} />
       <Route path="/products-catalog" element={<MarketplacePage />} />
