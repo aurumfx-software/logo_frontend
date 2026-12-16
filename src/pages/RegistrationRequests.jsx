@@ -372,6 +372,11 @@ export default function RegistrationRequests() {
     const bName = req.business_name || req.name || '';
     const oName = req.owner_name || req.owner || '';
     const pPhone = req.phone_number || req.phone || req.contact_number || '';
+    const photosArr = Array.isArray(req.merchant_photos) && req.merchant_photos.length > 0
+      ? req.merchant_photos
+      : (Array.isArray(req.photos) ? req.photos : []);
+    const servicesText = Array.isArray(req.services) ? req.services.join(', ') : (req.services || '');
+    const highlightsText = Array.isArray(req.key_highlights) ? req.key_highlights.join(', ') : (req.key_highlights || '');
     setEditFormData({
       id: req.id,
       business_name: bName,
@@ -382,13 +387,31 @@ export default function RegistrationRequests() {
       phone_number: pPhone,
       phone: pPhone,
       whatsapp: req.whatsapp || '',
+      landline: req.landline || '',
       email: req.email || '',
       district: req.district || 'Kannur',
       city: req.city || 'Payyanur',
+      place: req.place || req.location || '',
       state: req.state || 'Kerala',
       address: req.address || '',
       landmark: req.landmark || '',
+      latitude: req.latitude ?? '',
+      longitude: req.longitude ?? '',
       service_timing: req.service_timing || '',
+      website: req.website || '',
+      instagram: req.instagram || '',
+      facebook: req.facebook || '',
+      twitter: req.twitter || '',
+      youtube: req.youtube || '',
+      servicesText,
+      highlightsText,
+      photo_1: req.photo_1 || photosArr[0] || '',
+      photo_2: req.photo_2 || photosArr[1] || '',
+      photo_3: req.photo_3 || photosArr[2] || '',
+      photo_4: req.photo_4 || photosArr[3] || '',
+      video_url: req.video_url || '',
+      cashback_percent: req.cashback_percent ?? '',
+      company_fee_percent: req.company_fee_percent ?? '',
       about: req.about || req.description || '',
       status: req.status || 'pending',
     });
@@ -410,6 +433,17 @@ export default function RegistrationRequests() {
     try {
       const oName = editFormData.owner_name || editFormData.owner || '';
       const pPhone = editFormData.phone_number || editFormData.phone || '';
+      const parsedServices = String(editFormData.servicesText || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const parsedHighlights = String(editFormData.highlightsText || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const photoList = [editFormData.photo_1, editFormData.photo_2, editFormData.photo_3, editFormData.photo_4]
+        .map((u) => String(u || '').trim())
+        .filter(Boolean);
       await updateMerchant(editFormData.id, {
         ...editFormData,
         business_name: storeName,
@@ -418,6 +452,10 @@ export default function RegistrationRequests() {
         owner: oName,
         phone_number: pPhone,
         phone: pPhone,
+        services: parsedServices,
+        key_highlights: parsedHighlights,
+        photos: photoList,
+        merchant_photos: photoList,
       });
       setData((prev) =>
         prev.map((r) =>
@@ -2564,6 +2602,176 @@ export default function RegistrationRequests() {
                 value={editFormData.about ?? ''}
                 onChange={(e) => setEditFormData((prev) => ({ ...prev, about: e.target.value }))}
               />
+            </div>
+
+            <div className="grid-2">
+              <div className="form-group">
+                <label className="form-label">Landline</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editFormData.landline ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, landline: e.target.value }))}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Place / Locality</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editFormData.place ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, place: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="grid-2">
+              <div className="form-group">
+                <label className="form-label">Latitude</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editFormData.latitude ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, latitude: e.target.value }))}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Longitude</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editFormData.longitude ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, longitude: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="grid-2">
+              <div className="form-group">
+                <label className="form-label">Website</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editFormData.website ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, website: e.target.value }))}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Instagram</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editFormData.instagram ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, instagram: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="grid-2">
+              <div className="form-group">
+                <label className="form-label">Facebook</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editFormData.facebook ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, facebook: e.target.value }))}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">YouTube</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editFormData.youtube ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, youtube: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="grid-2">
+              <div className="form-group">
+                <label className="form-label">Services (comma-separated)</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editFormData.servicesText ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, servicesText: e.target.value }))}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Key Highlights (comma-separated)</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editFormData.highlightsText ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, highlightsText: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="grid-2">
+              <div className="form-group">
+                <label className="form-label">Cashback %</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  className="form-input"
+                  value={editFormData.cashback_percent ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, cashback_percent: e.target.value }))}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Platform Fee %</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  className="form-input"
+                  value={editFormData.company_fee_percent ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, company_fee_percent: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="grid-2">
+              <div className="form-group">
+                <label className="form-label">Photo 1 URL</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editFormData.photo_1 ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, photo_1: e.target.value }))}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Photo 2 URL</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editFormData.photo_2 ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, photo_2: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="grid-2">
+              <div className="form-group">
+                <label className="form-label">Photo 3 URL</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editFormData.photo_3 ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, photo_3: e.target.value }))}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Video URL</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editFormData.video_url ?? ''}
+                  onChange={(e) => setEditFormData((prev) => ({ ...prev, video_url: e.target.value }))}
+                />
+              </div>
             </div>
           </form>
         )}

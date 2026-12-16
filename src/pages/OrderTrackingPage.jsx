@@ -1201,8 +1201,12 @@ export default function OrderTrackingPage() {
 
               <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
                 <img
-                  src={order.product_image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200'}
+                  src={formatMediaUrl(order.product_image) || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200'}
                   alt={order.product_name}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200';
+                  }}
                   style={{ width: '84px', height: '84px', borderRadius: '12px', objectFit: 'cover', background: '#f8fafc', border: '1px solid #e2e8f0', flexShrink: 0 }}
                 />
                 <div style={{ flex: 1, minWidth: 0 }}>

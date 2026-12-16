@@ -24,6 +24,7 @@ import {
   getMarketplaceWishlist,
   removeFromMarketplaceWishlist,
   fetchMyReturns,
+  formatMediaUrl,
 } from '../../api/productApi';
 import { isCustomerAuthenticated } from '../../api/customerApi';
 import './market-web.css';
@@ -511,8 +512,12 @@ export default function MarketCartDrawer({
 
                       <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                         <img
-                          src={ord.product_image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200'}
+                          src={formatMediaUrl(ord.product_image) || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200'}
                           alt={ord.product_name}
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200';
+                          }}
                           style={{ width: '48px', height: '48px', borderRadius: '6px', objectFit: 'cover', background: '#f1f5f9' }}
                         />
                         <div style={{ flex: 1, minWidth: 0 }}>
