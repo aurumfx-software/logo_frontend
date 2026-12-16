@@ -1735,3 +1735,59 @@
     opacity: 1;
   }
 }
+
+/* Mobile Marketplace, Product Detail & Checkout Overflow Protection (<= 639px) */
+@media (max-width: 639px) {
+  .mkt-container {
+    padding: 0 10px;
+  }
+
+  .mkt-navbar-inner {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 0;
+  }
+
+  .mkt-nav-left,
+  .mkt-nav-title-group,
+  .mkt-nav-actions {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .mkt-nav-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .mkt-search-row {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .mkt-district-select-wrap {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .mkt-product-grid {
+    gap: 10px;
+  }
+
+  .mkt-detail-grid,
+  .mkt-checkout-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 14px;
+  }
+
+  .mkt-detail-grid > *,
+  .mkt-checkout-grid > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .mkt-toast {
+    max-width: calc(100vw - 24px);
+    text-align: center;
+  }
+}

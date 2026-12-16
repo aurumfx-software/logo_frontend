@@ -888,6 +888,9 @@
   .zeas-blue-btn-signin {
     padding: 4px 6px !important;
     font-size: 11px !important;
+    max-width: 96px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
   }
 
   .zeas-blue-banner-slider-track {
@@ -903,6 +906,99 @@
   .zeas-blue-banner-image {
     max-height: 210px !important;
   }
+}
+
+/* Mobile Hamburger & Drawer for ZeashellNavbar (hidden on desktop > 860px) */
+.zeas-mobile-menu-btn {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .zeas-mobile-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 420px) {
+  .zeas-blue-btn-admin-portal {
+    display: none !important;
+  }
+}
+
+.zeas-mobile-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(3px);
+  z-index: 999999;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.zeas-mobile-drawer {
+  width: min(300px, 86vw);
+  height: 100dvh;
+  background: #ffffff;
+  box-shadow: -8px 0 30px rgba(15, 23, 42, 0.22);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.zeas-mobile-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.zeas-mobile-drawer-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.zeas-mobile-drawer-list {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px 24px;
+  gap: 4px;
+}
+
+.zeas-mobile-drawer-item {
+  width: 100%;
+  text-align: left;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.zeas-mobile-drawer-item:active {
+  background: #eff6ff;
+  color: #1d4ed8;
 }
 
 /* ==========================================================================

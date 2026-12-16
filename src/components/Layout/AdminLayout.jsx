@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import { HiOutlineMenu, HiOutlineX } from 'react-icons/hi';
 import Sidebar from './Sidebar';
 import ErrorBoundary from '../UI/ErrorBoundary';
 import { useAuth } from '../../context/AuthContext';
@@ -35,6 +36,19 @@ export default function AdminLayout() {
   const title = pageTitles[location.pathname] || 'Dashboard';
   const roleTheme = isPortalStaff(user) && !isMainSuperAdmin(user) ? getStaffTypeTheme(user) : null;
 
+  useEffect(() => {
+    setMobileSidebarOpen(false);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    if (!mobileSidebarOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileSidebarOpen]);
+
   const toggleSidebar = () => {
     setMobileSidebarOpen((prev) => !prev);
     setSidebarCollapsed((prev) => !prev);
@@ -67,6 +81,18 @@ export default function AdminLayout() {
       />
 
       <main className={`admin-content ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+        <div className="admin-mobile-topbar">
+          <button
+            type="button"
+            className="admin-mobile-hamburger"
+            aria-label={mobileSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileSidebarOpen}
+            onClick={() => setMobileSidebarOpen((prev) => !prev)}
+          >
+            {mobileSidebarOpen ? <HiOutlineX size={22} /> : <HiOutlineMenu size={22} />}
+          </button>
+          <span className="admin-mobile-title">{title}</span>
+        </div>
         <div className="page-content">
           <ErrorBoundary>
             <Outlet />

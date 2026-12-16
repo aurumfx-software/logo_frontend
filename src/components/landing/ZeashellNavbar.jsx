@@ -15,6 +15,7 @@ import {
   HiOutlineDocumentText,
   HiOutlineShieldCheck,
   HiOutlineShoppingBag,
+  HiMenu,
 } from 'react-icons/hi';
 import { FaCrosshairs } from 'react-icons/fa';
 import { contentApi } from '../../api/operationsApi';
@@ -107,6 +108,16 @@ export default function ZeashellNavbar({
   const [isScrolled, setIsScrolled] = useState(false);
   const [isAllCatsOpen, setIsAllCatsOpen] = useState(false);
   const [catSearch, setCatSearch] = useState('');
+  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isMobileDrawerOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isMobileDrawerOpen]);
   const [isListening, setIsListening] = useState(false);
   const [listeningStatusText, setListeningStatusText] = useState('');
 
@@ -882,6 +893,16 @@ export default function ZeashellNavbar({
               </span>
             </button>
 
+            <button
+              type="button"
+              className="zeas-mobile-menu-btn"
+              aria-label="Open menu"
+              aria-expanded={isMobileDrawerOpen}
+              onClick={() => setIsMobileDrawerOpen(true)}
+            >
+              <HiMenu size={21} />
+            </button>
+
             {/* Account Pill (Customer -> /dashboard | Merchant -> /merchant) or Sign In */}
             {(() => {
               const activeRole = String(authUser?.role || '').toUpperCase();
@@ -1271,6 +1292,100 @@ export default function ZeashellNavbar({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Mobile Navigation Drawer (<= 860px) */}
+      {isMobileDrawerOpen && (
+        <div
+          className="zeas-mobile-drawer-backdrop"
+          onClick={() => setIsMobileDrawerOpen(false)}
+        >
+          <nav
+            className="zeas-mobile-drawer"
+            aria-label="Mobile Navigation"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="zeas-mobile-drawer-header">
+              <span className="zeas-blue-logo-text" style={{ color: '#2563eb' }}>
+                LOGO<span style={{ color: '#10b981' }}>.</span>
+              </span>
+              <button
+                type="button"
+                aria-label="Close menu"
+                onClick={() => setIsMobileDrawerOpen(false)}
+                className="zeas-mobile-drawer-close"
+              >
+                <HiX size={20} />
+              </button>
+            </div>
+            <div className="zeas-mobile-drawer-list">
+              <button type="button" className="zeas-mobile-drawer-item" onClick={() => { setIsMobileDrawerOpen(false); navigate('/'); }}>
+                🏠 Home
+              </button>
+              <button type="button" className="zeas-mobile-drawer-item" onClick={() => { setIsMobileDrawerOpen(false); navigate('/marketplace'); }}>
+                🛍️ Products Marketplace
+              </button>
+              <button type="button" className="zeas-mobile-drawer-item" onClick={() => { setIsMobileDrawerOpen(false); navigate('/shopping'); }}>
+                🛒 Shopping (Customer Shops)
+              </button>
+              <button
+                type="button"
+                className="zeas-mobile-drawer-item"
+                onClick={() => {
+                  setIsMobileDrawerOpen(false);
+                  if (onOpenAllCategories) onOpenAllCategories();
+                  else navigate('/category.php');
+                }}
+              >
+                📂 All Categories
+              </button>
+              <button
+                type="button"
+                className="zeas-mobile-drawer-item"
+                onClick={() => {
+                  setIsMobileDrawerOpen(false);
+                  if (onOpenWishlistPage) onOpenWishlistPage(true);
+                  else if (onToggleWishlist) onToggleWishlist();
+                }}
+              >
+                ❤️ Wishlist ({favoritesCount})
+              </button>
+              <button type="button" className="zeas-mobile-drawer-item" onClick={() => { setIsMobileDrawerOpen(false); navigate('/orders'); }}>
+                📦 My Orders
+              </button>
+              <button type="button" className="zeas-mobile-drawer-item" onClick={() => { setIsMobileDrawerOpen(false); navigate('/ads'); }}>
+                📣 Featured Ads
+              </button>
+              <button type="button" className="zeas-mobile-drawer-item" onClick={() => { setIsMobileDrawerOpen(false); navigate('/login'); }}>
+                🛡️ Admin Portal
+              </button>
+              {customerUser ? (
+                <button type="button" className="zeas-mobile-drawer-item" onClick={() => { setIsMobileDrawerOpen(false); navigate('/dashboard'); }}>
+                  👤 My Account ({customerUser.name || 'Dashboard'})
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="zeas-mobile-drawer-item"
+                  onClick={() => {
+                    setIsMobileDrawerOpen(false);
+                    if (onOpenCustomerLogin) onOpenCustomerLogin();
+                    else navigate('/login');
+                  }}
+                >
+                  🔑 Sign In
+                </button>
+              )}
+              <div style={{ borderTop: '1px solid #e2e8f0', margin: '8px 0' }} />
+              <button type="button" className="zeas-mobile-drawer-item" onClick={() => { setIsMobileDrawerOpen(false); openLegalPolicy('terms'); }}>
+                📄 Terms &amp; Conditions
+              </button>
+              <button type="button" className="zeas-mobile-drawer-item" onClick={() => { setIsMobileDrawerOpen(false); openLegalPolicy('privacy'); }}>
+                🔒 Privacy Policy
+              </button>
+            </div>
+          </nav>
         </div>
       )}
     </header>
