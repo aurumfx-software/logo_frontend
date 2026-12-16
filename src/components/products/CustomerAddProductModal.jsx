@@ -102,6 +102,7 @@ export default function CustomerAddProductModal({
   const [selectedSizes, setSelectedSizes] = useState(['Free Size']);
   const [customSize, setCustomSize] = useState('');
   const [sizeStocks, setSizeStocks] = useState({ 'Free Size': 10 });
+  const [sizePrices, setSizePrices] = useState({});
   const [price, setPrice] = useState('');
   const [originalPrice, setOriginalPrice] = useState('');
   const [stockQuantity, setStockQuantity] = useState('10');
@@ -159,6 +160,14 @@ export default function CustomerAddProductModal({
         nextSzStocks[sz] = sz in rawSzStocks ? Math.max(0, Number(rawSzStocks[sz] || 0)) : defaultSzStk;
       });
       setSizeStocks(nextSzStocks);
+      const rawSzPrices = initialProduct.size_prices ?? initialProduct.sizePrices ?? {};
+      const nextSzPrices = {};
+      initSizes.forEach((sz) => {
+        if (sz in rawSzPrices && Number(rawSzPrices[sz]) > 0) {
+          nextSzPrices[sz] = String(rawSzPrices[sz]);
+        }
+      });
+      setSizePrices(nextSzPrices);
       setUploadedPhotos(
         Array.isArray(initialProduct.images) ? initialProduct.images.filter(Boolean) : []
       );
@@ -295,6 +304,10 @@ export default function CustomerAddProductModal({
       return sum + Math.max(0, Number(val !== undefined && val !== '' ? val : (stockQuantity || 10)));
     }, 0);
     setStockQuantity(String(total));
+  };
+
+  const handleSizePriceChange = (sz, val) => {
+    setSizePrices((prev) => ({ ...prev, [sz]: val }));
   };
 
   const toggleSize = (sz) => {
@@ -601,6 +614,14 @@ export default function CustomerAddProductModal({
 
     setIsSubmitting(true);
     try {
+      const cleanSizePrices = {};
+      resolvedSizes.forEach((sz) => {
+        const rawP = sizePrices[sz];
+        if (rawP !== undefined && rawP !== '' && Number(rawP) > 0) {
+          cleanSizePrices[sz] = Number(Number(rawP).toFixed(2));
+        }
+      });
+
       const payload = {
         name: name.trim(),
         description: description.trim() || null,
@@ -612,6 +633,7 @@ export default function CustomerAddProductModal({
         return_days: Math.max(0, Math.min(90, parseInt(returnDays || '0', 10) || 0)),
         sizes: resolvedSizes,
         size_stocks: cleanSizeStocks,
+        size_prices: cleanSizePrices,
         images: uploadedPhotos,
         highlights: cleanHighlights,
         additional_details: cleanAdditionalDetails,
@@ -1232,6 +1254,58 @@ export default function CustomerAddProductModal({
                               onChange={(e) => handleSizeStockChange(sz, e.target.value)}
                               style={{
                                 width: 58,
+                                padding: '4px 6px',
+                                borderRadius: 6,
+                                border: '1px solid #cbd5e1',
+                                fontSize: 12.5,
+                                fontWeight: 700,
+                                textAlign: 'center',
+                                background: '#ffffff',
+                              }}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Optional Per-Size Selling Price */}
+                  <div style={{ marginTop: 10, padding: 12, borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: '#14532d', marginBottom: 4 }}>
+                      Selling Price Per Size (₹) — Optional
+                    </div>
+                    <div style={{ fontSize: 11, color: '#166534', marginBottom: 8 }}>
+                      Leave blank to use default Selling Price (₹{price || '0'}). Set custom prices e.g. 1 kg = 750, 2kg = 1500.
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(155px, 1fr))', gap: 8 }}>
+                      {activeAllSizes.map((sz) => {
+                        const pVal = sizePrices[sz] !== undefined ? sizePrices[sz] : '';
+                        return (
+                          <div
+                            key={sz}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 6,
+                              padding: '6px 8px',
+                              borderRadius: 8,
+                              background: '#ffffff',
+                              border: '1px solid #86efac',
+                            }}
+                          >
+                            <span style={{ fontSize: 12, fontWeight: 800, color: '#14532d', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {sz}
+                            </span>
+                            <input
+                              type="number"
+                              min="1"
+                              step="0.01"
+                              placeholder={price || 'Price'}
+                              value={pVal}
+                              onChange={(e) => handleSizePriceChange(sz, e.target.value)}
+                              style={{
+                                width: 74,
                                 padding: '4px 6px',
                                 borderRadius: 6,
                                 border: '1px solid #cbd5e1',

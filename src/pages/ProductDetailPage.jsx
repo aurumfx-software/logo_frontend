@@ -218,11 +218,15 @@ export default function ProductDetailPage() {
       showToast(selectedSize in stkMap && Number(stkMap[selectedSize]) <= 0 ? `Size "${selectedSize}" is out of stock.` : 'This product is currently out of stock.');
       return;
     }
-    const itemPrice = Number(product.price || 0);
+    const pMap = product.size_prices || product.sizePrices || {};
+    const itemPrice =
+      selectedSize && Number(pMap[selectedSize]) > 0
+        ? Number(pMap[selectedSize])
+        : Number(product.price || 0);
     const minQty = itemPrice > 0 && itemPrice < 150 ? Math.ceil(150 / itemPrice) : 1;
     const finalQty = Math.max(quantity, minQty);
 
-    await addToMarketCart(product, finalQty, selectedSize);
+    await addToMarketCart({ ...product, price: itemPrice }, finalQty, selectedSize);
     showToast(`Added ${finalQty}x "${product.name}" to Cart! 🛍️`);
   };
 
@@ -319,9 +323,17 @@ export default function ProductDetailPage() {
       ? product.images
       : [product.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600'];
 
-  const discount = Number(product.discountPercent || product.discount_percent || 0);
+  const sizePricesMap = product.size_prices || product.sizePrices || {};
+  const activeSizePrice =
+    selectedSize && Number(sizePricesMap[selectedSize]) > 0
+      ? Number(sizePricesMap[selectedSize])
+      : Number(product.price || 0);
+  const price = activeSizePrice;
   const originalPrice = Number(product.originalPrice || product.original_price || 0);
-  const price = Number(product.price || 0);
+  const discount =
+    originalPrice > price && originalPrice > 0
+      ? Math.round(((originalPrice - price) / originalPrice) * 100)
+      : Number(product.discountPercent || product.discount_percent || 0);
   const ownProduct = isOwnProduct(product, customerUser);
   const sizeStocksMap = product.size_stocks || product.sizeStocks || {};
   const hasPerSizeStocks = Object.keys(sizeStocksMap).length > 0;

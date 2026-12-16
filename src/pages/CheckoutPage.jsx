@@ -138,7 +138,11 @@ export default function CheckoutPage() {
   }, [productId, initialSize]);
 
   // Pricing calculations
-  const unitPrice = Number(product?.price || 0);
+  const sizePricesMap = product?.size_prices || product?.sizePrices || {};
+  const unitPrice =
+    selectedSize && Number(sizePricesMap[selectedSize]) > 0
+      ? Number(sizePricesMap[selectedSize])
+      : Number(product?.price || 0);
   const originalUnitPrice = Number(product?.original_price || product?.mrp || unitPrice * 1.35);
   const minOrderValue = Number(checkoutRules.min_order_value ?? 150.0);
   const minRequiredQty = unitPrice > 0 && unitPrice < minOrderValue ? Math.ceil(minOrderValue / unitPrice) : 1;
