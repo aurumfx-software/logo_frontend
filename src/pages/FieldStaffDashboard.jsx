@@ -194,6 +194,7 @@ export default function FieldStaffDashboard() {
     description: '',
   });
   const [submittingComplaint, setSubmittingComplaint] = useState(false);
+  const [helplinePhone, setHelplinePhone] = useState('');
 
   const isSellerSubscribed = hasActiveSellerSubscription(customerUser, activeSubData);
   const isCustomerEcomEnabled =
@@ -381,10 +382,17 @@ export default function FieldStaffDashboard() {
         setSubPackages(Array.isArray(pkgs) ? pkgs : []);
         if (summary) setActiveSubData(summary);
       } else if (panel === 'grievance') {
-        const res = await apiFetch('/api/v1/complaints/mine', { method: 'GET', headers: buildCustomerHeaders() });
+        const [res, helpRes] = await Promise.all([
+          apiFetch('/api/v1/complaints/mine', { method: 'GET', headers: buildCustomerHeaders() }),
+          apiFetch('/api/v1/complaints/helpline', { method: 'GET' }).catch(() => null),
+        ]);
         const json = await res.json().catch(() => ({}));
         const list = json?.data || json?.complaints || json?.items || (Array.isArray(json) ? json : []);
         setComplaints(Array.isArray(list) ? list : []);
+        if (helpRes && helpRes.ok) {
+          const hJson = await helpRes.json().catch(() => ({}));
+          setHelplinePhone(hJson?.data?.phone || hJson?.phone || '');
+        }
       }
     } catch (err) {
       setErrorMsg(err.message || 'Failed to load data');
@@ -1677,7 +1685,29 @@ export default function FieldStaffDashboard() {
           </div>
         ) : activePanel === 'grievance' ? (
           <div>
-            <h2 style={{ margin: '0 0 14px', fontSize: 18, fontWeight: 800, color: '#0f172a' }}>Report an Issue / Grievance</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>Report an Issue / Grievance</h2>
+              {helplinePhone && (
+                <a
+                  href={`tel:${helplinePhone.replace(/\s+/g, '')}`}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '9px 16px',
+                    borderRadius: 10,
+                    background: '#059669',
+                    color: '#fff',
+                    fontSize: 13,
+                    fontWeight: 800,
+                    textDecoration: 'none',
+                    boxShadow: '0 4px 12px rgba(5, 150, 105, 0.25)',
+                  }}
+                >
+                  📞 Call Customer Care / Helpline ({helplinePhone})
+                </a>
+              )}
+            </div>
             <form onSubmit={handleSubmitComplaint} style={{ background: '#f8fafc', padding: 16, borderRadius: 12, border: '1px solid #e2e8f0', marginBottom: 20 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
                 <input type="text" required placeholder="Issue Subject *" value={complaintForm.subject} onChange={(e) => setComplaintForm({ ...complaintForm, subject: e.target.value })} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }} />

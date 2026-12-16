@@ -251,6 +251,26 @@ export const complaintsApi = {
     const json = await res.json().catch(() => ({}));
     return json.success ?? true;
   },
+
+  async getHelpline() {
+    const res = await apiFetch('/api/v1/complaints/helpline', { method: 'GET' }).catch(() => null);
+    if (!res || !res.ok) return { phone: '' };
+    const json = await res.json().catch(() => ({}));
+    return { phone: json?.data?.phone ?? json?.phone ?? '' };
+  },
+
+  async updateHelpline(phone) {
+    const res = await apiFetch('/api/v1/complaints/helpline', {
+      method: 'PUT',
+      body: JSON.stringify({ phone: String(phone || '').trim() }),
+    });
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(extractErrorMessage(errJson, 'Failed to save helpline phone number'));
+    }
+    const json = await res.json().catch(() => ({}));
+    return json?.data || { phone: String(phone || '').trim() };
+  },
 };
 
 export default complaintsApi;

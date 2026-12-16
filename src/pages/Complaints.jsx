@@ -55,7 +55,10 @@ const initialAddFormState = {
 export default function Complaints() {
   const { user } = useAuth();
   const isSuperAdminUser = isMainSuperAdmin(user);
+  const canManageComplaints = Boolean(user);
   const [activeTab, setActiveTab] = useState('all');
+  const [helplinePhone, setHelplinePhone] = useState('');
+  const [savingHelpline, setSavingHelpline] = useState(false);
   const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [editComplaint, setEditComplaint] = useState(null);
   const [responseText, setResponseText] = useState('');
@@ -96,12 +99,12 @@ export default function Complaints() {
         complaintsApi.getCounts(),
       ]);
       if (list && list.length > 0) {
-        setData(filterCreatedByCurrentUser('complaints', list, user));
+        setData(list);
       } else {
         setData(isSuperAdminUser ? fallbackComplaints : []);
       }
       if (countData) {
-        const nextCounts = isSuperAdminUser ? countData : { all: 0, open: 0, 'in-progress': 0, resolved: 0 };
+        const nextCounts = countData;
         setCounts(nextCounts);
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('complaints-count-updated', { detail: Number(nextCounts?.open ?? 0) }));
@@ -115,9 +118,12 @@ export default function Complaints() {
     }
   };
 
-  // Load merchants for autocomplete dropdown
+  // Load merchants for autocomplete dropdown & helpline phone
   useEffect(() => {
     loadComplaints();
+    complaintsApi.getHelpline().then((res) => {
+      if (res?.phone !== undefined) setHelplinePhone(res.phone || '');
+    }).catch(() => {});
 
     async function loadMerchants() {
       try {
@@ -372,7 +378,7 @@ export default function Complaints() {
           >
             <HiOutlineEye />
           </button>
-          {isSuperAdminUser && (
+          {canManageComplaints && (
             <>
               <button
                 className="btn btn-primary btn-sm"
@@ -401,14 +407,16 @@ export default function Complaints() {
               >
                 <HiOutlinePencil />
               </button>
-              <button
-                className="btn btn-outline btn-sm btn-icon"
-                style={{ color: 'var(--danger)', borderColor: 'rgba(239, 68, 68, 0.25)' }}
-                title="Delete Complaint"
-                onClick={() => handleDelete(row.id)}
-              >
-                <HiOutlineTrash />
-              </button>
+              {isSuperAdminUser && (
+                <button
+                  className="btn btn-outline btn-sm btn-icon"
+                  style={{ color: 'var(--danger)', borderColor: 'rgba(239, 68, 68, 0.25)' }}
+                  title="Delete Complaint"
+                  onClick={() => handleDelete(row.id)}
+                >
+                  <HiOutlineTrash />
+                </button>
+              )}
             </>
           )}
         </div>
@@ -458,6 +466,70 @@ export default function Complaints() {
           </button>
         </div>
       </PageHeader>
+
+      {/* Customer Care / Helpline Phone Setting */}
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setSavingHelpline(true);
+          try {
+            const res = await complaintsApi.updateHelpline(helplinePhone);
+            setHelplinePhone(res?.phone ?? helplinePhone);
+            showToast('Customer Care Helpline number saved!');
+          } catch (err) {
+            showToast(err?.message || 'Failed to save helpline number');
+          } finally {
+            setSavingHelpline(false);
+          }
+        }}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 12,
+          padding: '12px 16px',
+          marginBottom: 16,
+          borderRadius: 12,
+          background: '#f8fafc',
+          border: '1px solid #e2e8f0',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ width: 34, height: 34, borderRadius: 10, background: '#dbeafe', color: '#1d4ed8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+            <HiOutlinePhone size={18} />
+          </span>
+          <div>
+            <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>Customer Care / Helpline Phone Number</div>
+            <div style={{ fontSize: 11.5, color: '#64748b' }}>Customers see a direct Call Helpline button with this number on web & mobile</div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <input
+            type="tel"
+            placeholder="e.g. +91 9372702692"
+            value={helplinePhone}
+            onChange={(e) => setHelplinePhone(e.target.value)}
+            style={{
+              padding: '8px 12px',
+              borderRadius: 8,
+              border: '1px solid #cbd5e1',
+              fontSize: 13,
+              fontWeight: 700,
+              minWidth: 210,
+              background: '#fff',
+            }}
+          />
+          <button
+            type="submit"
+            disabled={savingHelpline}
+            className="btn btn-primary btn-sm"
+            style={{ padding: '8px 16px', fontSize: 12.5, fontWeight: 700, borderRadius: 8 }}
+          >
+            {savingHelpline ? 'Saving...' : 'Save Number'}
+          </button>
+        </div>
+      </form>
 
       {/* Tabs */}
       <div className="tabs">
@@ -766,7 +838,7 @@ export default function Complaints() {
         size="lg"
         footer={
           <div style={{ display: 'flex', gap: 8 }}>
-            {isSuperAdminUser && (
+            {canManageComplaints && (
               <>
                 <button
                   className="btn btn-primary"
@@ -794,7 +866,7 @@ export default function Complaints() {
               </>
             )}
             <button className="btn btn-outline" onClick={() => setSelectedComplaint(null)}>Close</button>
-            {isSuperAdminUser && selectedComplaint?.status !== 'resolved' && (
+            {canManageComplaints && selectedComplaint?.status !== 'resolved' && (
               <button
                 className="btn btn-outline"
                 disabled={actionLoading}
