@@ -399,6 +399,7 @@ export default function MerchantPortal() {
   const [loadingComplaints, setLoadingComplaints] = useState(false);
   const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [complaintSubmitting, setComplaintSubmitting] = useState(false);
+  const [helplinePhone, setHelplinePhone] = useState('');
   const [newComplaint, setNewComplaint] = useState({
     subject: '',
     category: 'Promotion & Banner Issue',
@@ -468,6 +469,13 @@ export default function MerchantPortal() {
     setErrorMsg('');
     if (!isFormInitialized.current) setLoading(true);
     try {
+      apiFetch('/api/v1/complaints/helpline', { method: 'GET' })
+        .then((r) => (r && r.ok ? r.json() : null))
+        .then((j) => {
+          const p = j?.data?.phone || j?.phone || '';
+          if (p) setHelplinePhone(p);
+        })
+        .catch(() => {});
       const isImpersonation = localStorage.getItem('is_impersonation') === 'true';
       const liveToken = isImpersonation
         ? getAccessToken() || getMerchantToken()
@@ -3832,7 +3840,29 @@ export default function MerchantPortal() {
 
         {activePanel === 'grievance' && (
           <div>
-            <h2 style={{ margin: '0 0 12px', fontSize: 19, fontWeight: 800, color: '#0f172a' }}>Report an Issue / Grievance</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+              <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0f172a' }}>Report an Issue / Grievance</h2>
+              {helplinePhone && (
+                <a
+                  href={`tel:${helplinePhone.replace(/\s+/g, '')}`}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '9px 16px',
+                    borderRadius: 10,
+                    background: '#059669',
+                    color: '#fff',
+                    fontSize: 13,
+                    fontWeight: 800,
+                    textDecoration: 'none',
+                    boxShadow: '0 4px 12px rgba(5, 150, 105, 0.25)',
+                  }}
+                >
+                  📞 Call Customer Care / Helpline ({helplinePhone})
+                </a>
+              )}
+            </div>
             <form onSubmit={(e) => handleCreateComplaint(e, true)} style={{ background: '#f8fafc', padding: 16, borderRadius: 12, border: '1px solid #e2e8f0', marginBottom: 18 }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, marginBottom: 10 }}>
                 <input

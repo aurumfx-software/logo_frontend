@@ -34,6 +34,7 @@ import {
 } from '../api/userApi';
 import { apiFetch, getAccessToken, getRefreshToken } from '../api/apiClient';
 import { setCustomerSession } from '../api/customerApi';
+import { fetchMerchantsList } from '../api/merchantApi';
 import { useAuth } from '../context/AuthContext';
 import {
   matchesUserLocation,
@@ -243,12 +244,34 @@ export default function Customers() {
   const loadCustomers = async () => {
     setLoading(true);
     try {
-      // Fetch users with sort=desc and large limit so newly registered phone users appear at the top
-      const allUsers = await fetchUsersList({ sort: 'desc', limit: 1000 });
-      // Filter out admin users to display customer users
+      // Fetch users & merchants in parallel so merchant accounts are never listed in Customers
+      const [allUsers, allMerchants] = await Promise.all([
+        fetchUsersList({ sort: 'desc', limit: 1000 }),
+        fetchMerchantsList().catch(() => []),
+      ]);
+      const merchantUserIds = new Set();
+      const merchantEmails = new Set();
+      const merchantPhones = new Set();
+      (Array.isArray(allMerchants) ? allMerchants : []).forEach((m) => {
+        if (m.user_id) merchantUserIds.add(String(m.user_id));
+        if (m.email) merchantEmails.add(String(m.email).trim().toLowerCase());
+        const ph = String(m.phone || m.phone_number || m.contact_number || '').replace(/\D/g, '').slice(-10);
+        if (ph.length === 10) merchantPhones.add(ph);
+      });
+
+      // Filter out admin, staff, and merchant users so Customers list shows only genuine customers
       const custList = (allUsers || []).filter((u) => {
         const r = (u.role || '').toUpperCase();
-        return r !== 'ADMIN' && r !== 'SUPER_ADMIN' && r !== 'SUPERADMIN';
+        if (r === 'ADMIN' || r === 'SUPER_ADMIN' || r === 'SUPERADMIN' || r === 'MERCHANT') {
+          return false;
+        }
+        const uid = String(u.rawId || u.id || '');
+        const uEmail = String(u.email || '').trim().toLowerCase();
+        const uPhone = String(u.phone || '').replace(/\D/g, '').slice(-10);
+        if (uid && merchantUserIds.has(uid)) return false;
+        if (uEmail && uEmail !== 'n/a' && merchantEmails.has(uEmail)) return false;
+        if (uPhone.length === 10 && merchantPhones.has(uPhone)) return false;
+        return true;
       });
       setCustomers(filterCreatedByCurrentUser('customers', custList, user));
     } catch (err) {

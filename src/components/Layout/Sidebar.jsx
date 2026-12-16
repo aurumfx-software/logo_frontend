@@ -161,12 +161,22 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
     isMerchantUser &&
     ['seller-orders', 'dispatched', 'my-products', 'sell-ad'].includes(currentTabParam);
   const [merchProductsOpen, setMerchProductsOpen] = useState(isMerchantProductTabActive);
+  const isCustomerProductTabActive =
+    isCustomerUser &&
+    ['seller-orders', 'dispatched', 'my-products', 'sell-ad'].includes(currentTabParam);
+  const [custProductsOpen, setCustProductsOpen] = useState(isCustomerProductTabActive);
 
   useEffect(() => {
     if (isMerchantProductTabActive) {
       setMerchProductsOpen(true);
     }
   }, [isMerchantProductTabActive]);
+
+  useEffect(() => {
+    if (isCustomerProductTabActive) {
+      setCustProductsOpen(true);
+    }
+  }, [isCustomerProductTabActive]);
 
   useEffect(() => {
     const handlePermChange = () => {
@@ -269,11 +279,27 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
           items: [
             { key: 'cust_profile', path: `/dashboard?tab=profile${custViewSuffix}`, icon: HiOutlineUser, label: 'Customer Profile' },
             { key: 'cust_wallet', path: `/dashboard?tab=wallet${custViewSuffix}`, icon: HiOutlineCreditCard, label: 'Wallet & Cashback', pill: (effectiveUser?.can_sell_products || effectiveUser?.is_subscriber) ? 'UNLOCKED' : '₹500 PLAN' },
-            { key: 'cust_orders', path: `/dashboard?tab=seller-orders${custViewSuffix}`, icon: HiOutlineShoppingBag, label: 'Customer Orders', pill: '₹500 PLAN' },
-            { key: 'cust_dispatched', path: `/dashboard?tab=dispatched${custViewSuffix}`, icon: HiOutlineTruck, label: 'Dispatched & In Transit', pill: '₹500 PLAN' },
-            { key: 'cust_products', path: `/dashboard?tab=my-products${custViewSuffix}`, icon: HiOutlineCube, label: 'My Products', pill: '₹500 PLAN' },
             { key: 'cust_my_sell', path: `/dashboard?tab=my-sell${custViewSuffix}`, icon: HiOutlineShoppingBag, label: 'My Sell', pill: 'E-COM' },
-            { key: 'cust_sell', path: `/dashboard?tab=sell-ad${custViewSuffix}`, icon: HiOutlineTag, label: 'Sell / Post an Ad', pill: '₹500 PLAN' },
+            {
+              key: 'cust_products_group',
+              isDropdown: true,
+              icon: HiOutlineCube,
+              label: 'My Products',
+              isOpen: custProductsOpen,
+              onToggle: () => {
+                if (collapsed && !mobileOpen) {
+                  navigate(`/dashboard?tab=my-products${custViewSuffix}`);
+                  return;
+                }
+                setCustProductsOpen((prev) => !prev);
+              },
+              children: [
+                { key: 'cust_orders', path: `/dashboard?tab=seller-orders${custViewSuffix}`, icon: HiOutlineShoppingBag, label: 'Customer Orders', pill: '₹500 PLAN' },
+                { key: 'cust_dispatched', path: `/dashboard?tab=dispatched${custViewSuffix}`, icon: HiOutlineTruck, label: 'Dispatched & In Transit', pill: '₹500 PLAN' },
+                { key: 'cust_products', path: `/dashboard?tab=my-products${custViewSuffix}`, icon: HiOutlineCube, label: 'My Products', pill: '₹500 PLAN' },
+                { key: 'cust_sell', path: `/dashboard?tab=sell-ad${custViewSuffix}`, icon: HiOutlineTag, label: 'Sell / Post an Ad', pill: '₹500 PLAN' },
+              ],
+            },
             { key: 'cust_subs', path: `/dashboard?tab=subscriptions${custViewSuffix}`, icon: HiOutlineSparkles, label: 'Seller Plan & Subscriptions', pill: (effectiveUser?.can_sell_products || effectiveUser?.is_subscriber) ? 'ACTIVE' : 'UPGRADE' },
           ],
         },
