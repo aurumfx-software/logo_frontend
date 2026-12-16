@@ -2431,6 +2431,36 @@
   }
 }
 
+@media (max-width: 768px) {
+  .zeas-floating-special-btn {
+    bottom: 16px;
+    right: 14px;
+    padding: 4px;
+    width: 46px;
+    height: 46px;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .zeas-floating-btn-text {
+    display: none;
+  }
+
+  .zeas-floating-btn-icon-wrap {
+    width: 36px;
+    height: 36px;
+  }
+
+  .zeas-offer-popup-card {
+    bottom: 70px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-width: calc(100vw - 24px);
+    max-height: 75dvh;
+  }
+}
+
 .zeas-offer-popup-header {
   padding: 16px;
   background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 60%, #2563eb 100%);
