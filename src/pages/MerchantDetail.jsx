@@ -880,6 +880,69 @@ export default function MerchantDetail({ isPublic = false }) {
           </div>
 
           {/* ── SOCIAL MEDIA & WEB LINKS SECTION ── */}
+          {(() => {
+            const socialItems = [
+              (merchant.whatsapp || merchant.phone) ? {
+                name: 'WhatsApp',
+                icon: <FaWhatsapp size={18} />,
+                color: '#25D366',
+                bgColor: '#E8F5E9',
+                borderColor: '#A5D6A7',
+                url: merchant.whatsapp
+                  ? formatSocialUrl(merchant.whatsapp.includes('http') || merchant.whatsapp.includes('wa.me') ? merchant.whatsapp : `wa.me/${merchant.whatsapp.replace(/\D/g, '')}`)
+                  : `https://wa.me/${merchant.phone.replace(/\D/g, '')}`,
+                label: merchant.whatsapp || merchant.phone,
+              } : null,
+              merchant.facebook?.trim() ? {
+                name: 'Facebook',
+                icon: <FaFacebook size={18} />,
+                color: '#1877F2',
+                bgColor: '#E8F0FE',
+                borderColor: '#90CAF9',
+                url: formatSocialUrl(merchant.facebook),
+                label: merchant.facebook.replace(/^https?:\/\/(www\.)?/, ''),
+              } : null,
+              merchant.instagram?.trim() ? {
+                name: 'Instagram',
+                icon: <FaInstagram size={18} />,
+                color: '#E1306C',
+                bgColor: '#FCE4EC',
+                borderColor: '#F48FB1',
+                url: formatSocialUrl(merchant.instagram),
+                label: merchant.instagram.replace(/^https?:\/\/(www\.)?/, ''),
+              } : null,
+              merchant.twitter?.trim() ? {
+                name: 'Twitter / X',
+                icon: <FaTwitter size={18} />,
+                color: '#1DA1F2',
+                bgColor: '#E1F5FE',
+                borderColor: '#81D4FA',
+                url: formatSocialUrl(merchant.twitter),
+                label: merchant.twitter.replace(/^https?:\/\/(www\.)?/, ''),
+              } : null,
+              merchant.youtube?.trim() ? {
+                name: 'YouTube',
+                icon: <FaYoutube size={18} />,
+                color: '#FF0000',
+                bgColor: '#FFEBEE',
+                borderColor: '#EF9A9A',
+                url: formatSocialUrl(merchant.youtube),
+                label: merchant.youtube.replace(/^https?:\/\/(www\.)?/, ''),
+              } : null,
+              merchant.website?.trim() ? {
+                name: 'Website',
+                icon: <FaGlobe size={18} />,
+                color: '#4F46E5',
+                bgColor: '#EEF2FF',
+                borderColor: '#C7D2FE',
+                url: formatSocialUrl(merchant.website),
+                label: merchant.website.replace(/^https?:\/\//, ''),
+              } : null,
+            ].filter(Boolean);
+
+            if (socialItems.length === 0) return null;
+
+            return (
           <div style={{ display: 'grid', gap: 12 }}>
             <h3 style={{ fontSize: 18, fontWeight: 800, color: '#0F172A', margin: 0 }}>
               Social Media & Web Links
@@ -891,74 +954,7 @@ export default function MerchantDetail({ isPublic = false }) {
                 gap: 12,
               }}
             >
-              {[
-                {
-                  name: 'WhatsApp',
-                  icon: <FaWhatsapp size={18} />,
-                  color: '#25D366',
-                  bgColor: '#E8F5E9',
-                  borderColor: '#A5D6A7',
-                  url: merchant.whatsapp
-                    ? formatSocialUrl(merchant.whatsapp.includes('http') || merchant.whatsapp.includes('wa.me') ? merchant.whatsapp : `wa.me/${merchant.whatsapp.replace(/\D/g, '')}`)
-                    : `https://wa.me/${(merchant.phone || '919847012345').replace(/\D/g, '')}`,
-                  label: merchant.whatsapp || merchant.phone || 'Chat on WhatsApp',
-                },
-                {
-                  name: 'Facebook',
-                  icon: <FaFacebook size={18} />,
-                  color: '#1877F2',
-                  bgColor: '#E8F0FE',
-                  borderColor: '#90CAF9',
-                  url: merchant.facebook
-                    ? formatSocialUrl(merchant.facebook)
-                    : `https://facebook.com/search/top?q=${encodeURIComponent(merchant.name || 'hotel topform')}`,
-                  label: merchant.facebook ? merchant.facebook.replace(/^https?:\/\/(www\.)?/, '') : 'Facebook Page',
-                },
-                {
-                  name: 'Instagram',
-                  icon: <FaInstagram size={18} />,
-                  color: '#E1306C',
-                  bgColor: '#FCE4EC',
-                  borderColor: '#F48FB1',
-                  url: merchant.instagram
-                    ? formatSocialUrl(merchant.instagram)
-                    : `https://instagram.com/explore/tags/${encodeURIComponent((merchant.name || 'hoteltopform').replace(/\s+/g, '').toLowerCase())}`,
-                  label: merchant.instagram ? merchant.instagram.replace(/^https?:\/\/(www\.)?/, '') : 'Instagram Profile',
-                },
-                {
-                  name: 'Twitter / X',
-                  icon: <FaTwitter size={18} />,
-                  color: '#1DA1F2',
-                  bgColor: '#E1F5FE',
-                  borderColor: '#81D4FA',
-                  url: merchant.twitter
-                    ? formatSocialUrl(merchant.twitter)
-                    : `https://twitter.com/search?q=${encodeURIComponent(merchant.name || 'hotel topform')}`,
-                  label: merchant.twitter ? merchant.twitter.replace(/^https?:\/\/(www\.)?/, '') : 'Twitter / X',
-                },
-                {
-                  name: 'YouTube',
-                  icon: <FaYoutube size={18} />,
-                  color: '#FF0000',
-                  bgColor: '#FFEBEE',
-                  borderColor: '#EF9A9A',
-                  url: merchant.youtube
-                    ? formatSocialUrl(merchant.youtube)
-                    : `https://youtube.com/results?search_query=${encodeURIComponent(merchant.name || 'hotel topform')}`,
-                  label: merchant.youtube ? merchant.youtube.replace(/^https?:\/\/(www\.)?/, '') : 'YouTube Channel',
-                },
-                {
-                  name: 'Website',
-                  icon: <FaGlobe size={18} />,
-                  color: '#4F46E5',
-                  bgColor: '#EEF2FF',
-                  borderColor: '#C7D2FE',
-                  url: merchant.website
-                    ? formatSocialUrl(merchant.website)
-                    : 'https://www.topformpayyanur.com',
-                  label: merchant.website ? merchant.website.replace(/^https?:\/\//, '') : 'Official Website',
-                },
-              ].map((social, idx) => (
+              {socialItems.map((social, idx) => (
                 <a
                   key={idx}
                   href={social.url}
@@ -1016,6 +1012,8 @@ export default function MerchantDetail({ isPublic = false }) {
               ))}
             </div>
           </div>
+            );
+          })()}
           <div style={{ display: 'grid', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <h3 style={{ fontSize: 18, fontWeight: 800, color: '#0F172A', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
