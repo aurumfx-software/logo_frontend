@@ -57,6 +57,7 @@ export default function Complaints() {
   const isSuperAdminUser = isMainSuperAdmin(user);
   const canManageComplaints = Boolean(user);
   const [activeTab, setActiveTab] = useState('all');
+  const [sourceFilter, setSourceFilter] = useState('all'); // 'all' | 'customer' | 'merchant'
   const [helplinePhone, setHelplinePhone] = useState('');
   const [savedHelpline, setSavedHelpline] = useState('');
   const [isEditingHelpline, setIsEditingHelpline] = useState(true);
@@ -147,11 +148,24 @@ export default function Complaints() {
     loadMerchants();
   }, []);
 
+  const isMerchantComplaint = (c) => {
+    const role = String(c?.complainant_role || '').toUpperCase();
+    if (role === 'MERCHANT') return true;
+    if (role === 'FIELD_STAFF' || role === 'CUSTOMER' || role === 'USER') return false;
+    const m = String(c?.merchant || '').trim().toLowerCase();
+    return Boolean(m && m !== 'logo platform' && m !== 'n/a' && m !== 'none');
+  };
+
+  const customerComplaintsCount = data.filter((c) => !isMerchantComplaint(c)).length;
+  const merchantComplaintsCount = data.filter((c) => isMerchantComplaint(c)).length;
+
   // Filter & sort newest complaints first
-  const filteredData =
-    activeTab === 'all'
-      ? data
-      : data.filter((c) => c.status === activeTab);
+  const filteredData = data.filter((c) => {
+    if (activeTab !== 'all' && c.status !== activeTab) return false;
+    if (sourceFilter === 'customer' && isMerchantComplaint(c)) return false;
+    if (sourceFilter === 'merchant' && !isMerchantComplaint(c)) return false;
+    return true;
+  });
 
   const sortedData = [...filteredData].sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
 
@@ -341,15 +355,34 @@ export default function Complaints() {
     },
     {
       key: 'user',
-      label: 'User',
-      render: (val, row) => (
-        <div>
-          <div style={{ fontWeight: 600 }}>{val}</div>
-          {row.user_phone && (
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{row.user_phone}</div>
-          )}
-        </div>
-      ),
+      label: 'User / Role',
+      render: (val, row) => {
+        const isMerch = isMerchantComplaint(row);
+        return (
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ fontWeight: 600 }}>{val}</span>
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: 800,
+                  padding: '2px 7px',
+                  borderRadius: 999,
+                  background: isMerch ? '#ede9fe' : '#dbeafe',
+                  color: isMerch ? '#6d28d9' : '#1d4ed8',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.03em',
+                }}
+              >
+                {isMerch ? 'Merchant' : 'Customer'}
+              </span>
+            </div>
+            {row.user_phone && (
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{row.user_phone}</div>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'merchant',
@@ -586,6 +619,36 @@ export default function Complaints() {
           )}
         </div>
       </form>
+
+      {/* Source Filter: All / Customer / Merchant */}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        {[
+          { key: 'all', label: `All Sources (${data.length})`, activeBg: '#0f172a' },
+          { key: 'customer', label: `👤 Customer (${customerComplaintsCount})`, activeBg: '#1d4ed8' },
+          { key: 'merchant', label: `🏪 Merchant (${merchantComplaintsCount})`, activeBg: '#6d28d9' },
+        ].map((src) => {
+          const active = sourceFilter === src.key;
+          return (
+            <button
+              key={src.key}
+              type="button"
+              onClick={() => setSourceFilter(src.key)}
+              style={{
+                padding: '6px 14px',
+                borderRadius: 999,
+                border: active ? `1px solid ${src.activeBg}` : '1px solid #cbd5e1',
+                background: active ? src.activeBg : '#ffffff',
+                color: active ? '#ffffff' : '#334155',
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              {src.label}
+            </button>
+          );
+        })}
+      </div>
 
       {/* Tabs */}
       <div className="tabs">
