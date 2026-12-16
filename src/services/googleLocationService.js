@@ -353,8 +353,8 @@ export function detectLocationFromBrowser(options = {}) {
             },
             {
               enableHighAccuracy: false,
-              maximumAge: 0,
-              timeout: 8000,
+              maximumAge: 60000,
+              timeout: 15000,
             }
           );
         } else {
@@ -437,4 +437,38 @@ export async function detectAccurateUserLocation(options = {}) {
     name: displayName,
     address: revGeo?.formattedAddress || displayName,
   };
+}
+
+/**
+ * Fallback IP-based location detection when browser GPS is blocked, timed out, or unavailable on mobile browsers.
+ */
+export async function detectLocationByIP() {
+  const endpoints = ['https://ipwho.is/', 'https://ipapi.co/json/'];
+  for (const url of endpoints) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) continue;
+      const data = await res.json();
+      const lat = Number(data.latitude ?? data.lat);
+      const lng = Number(data.longitude ?? data.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) continue;
+      const city = data.city || '';
+      const region = data.region || data.region_name || '';
+      const country = data.country || data.country_name || '';
+      const label = [city, region, country].filter(Boolean).join(', ') || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      const matchedDistrict = resolveDistrictFromText(`${city} ${region} ${label}`);
+      return {
+        type: 'gps',
+        lat,
+        lng,
+        accuracy: 2500,
+        source: 'ip_fallback',
+        district: matchedDistrict,
+        cityName: city || label,
+        name: city ? `${city}${region ? `, ${region}` : ''}` : label,
+        address: label,
+      };
+    } catch {}
+  }
+  throw new Error('Could not detect location via GPS or network.');
 }

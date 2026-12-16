@@ -68,6 +68,10 @@ import ZeashellLocationPromptModal, {
   KERALA_TOWN_COORDINATES,
 } from '../components/landing/ZeashellLocationPromptModal';
 import {
+  detectLocationByIP,
+  resolveDistrictFromText,
+} from '../services/googleLocationService';
+import {
   getCustomerFavorites,
   toggleCustomerFavorite,
   syncCustomerFavorites,
@@ -1085,6 +1089,43 @@ export default function LandingPage({ defaultTab = 'home' }) {
   const [accountModalSection, setAccountModalSection] = useState('hub');
   const [accountModalPrompt, setAccountModalPrompt] = useState('');
 
+  // Auto-apply logged-in user's saved location (city / district) instead of generic "Kerala"
+  useEffect(() => {
+    const activeUser = customerUser || authUser;
+    if (!activeUser) return;
+    const rawCity = String(activeUser.city || activeUser.town || '').trim();
+    const rawDist = String(activeUser.district || '').trim();
+    if (!rawCity && !rawDist) return;
+
+    // Respect explicit manual GPS/town/district selection if already chosen in this session
+    try {
+      const saved = localStorage.getItem('zeashell_user_location');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && parsed.type && parsed.type !== 'deny' && parsed.type !== 'user_profile') {
+          return;
+        }
+      }
+    } catch {}
+
+    const matchedDist = resolveDistrictFromText(`${rawDist} ${rawCity}`);
+    const label = rawCity && rawDist && rawCity.toLowerCase() !== rawDist.toLowerCase()
+      ? `${rawCity}, ${rawDist}`
+      : (rawCity || rawDist);
+
+    setUserLocationLabel(label);
+    if (matchedDist) {
+      setSelectedDistrict(matchedDist);
+    }
+    const townCoord = rawCity ? KERALA_TOWN_COORDINATES[rawCity.toLowerCase()] : null;
+    const distCoord = matchedDist ? KERALA_DISTRICT_COORDINATES[matchedDist] : null;
+    const coord = townCoord || distCoord;
+    if (coord) {
+      setUserCoordinates({ lat: coord.lat, lng: coord.lng });
+      setSortBy('nearest');
+    }
+  }, [customerUser, authUser]);
+
   // Keep LandingPage synced on any customer login/logout or subscription change
   useEffect(() => {
     const syncCust = () => {
@@ -1242,8 +1283,14 @@ export default function LandingPage({ defaultTab = 'home' }) {
       const loc = await detectAccurateUserLocation();
       handleLocationChosen(loc);
     } catch (err) {
-      console.warn('Direct GPS detection error:', err);
-      setIsLocationModalOpen(true);
+      console.warn('Direct GPS detection error, trying network fallback:', err);
+      try {
+        const ipLoc = await detectLocationByIP();
+        handleLocationChosen(ipLoc);
+      } catch (ipErr) {
+        console.warn('Network location fallback also failed:', ipErr);
+        setIsLocationModalOpen(true);
+      }
     } finally {
       setIsLocating(false);
     }
