@@ -58,6 +58,8 @@ export default function Complaints() {
   const canManageComplaints = Boolean(user);
   const [activeTab, setActiveTab] = useState('all');
   const [helplinePhone, setHelplinePhone] = useState('');
+  const [savedHelpline, setSavedHelpline] = useState('');
+  const [isEditingHelpline, setIsEditingHelpline] = useState(true);
   const [savingHelpline, setSavingHelpline] = useState(false);
   const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [editComplaint, setEditComplaint] = useState(null);
@@ -122,7 +124,10 @@ export default function Complaints() {
   useEffect(() => {
     loadComplaints();
     complaintsApi.getHelpline().then((res) => {
-      if (res?.phone !== undefined) setHelplinePhone(res.phone || '');
+      const p = String(res?.phone || '').trim();
+      setHelplinePhone(p);
+      setSavedHelpline(p);
+      setIsEditingHelpline(!p);
     }).catch(() => {});
 
     async function loadMerchants() {
@@ -474,8 +479,11 @@ export default function Complaints() {
           setSavingHelpline(true);
           try {
             const res = await complaintsApi.updateHelpline(helplinePhone);
-            setHelplinePhone(res?.phone ?? helplinePhone);
-            showToast('Customer Care Helpline number saved!');
+            const finalNum = String(res?.phone ?? helplinePhone ?? '').trim();
+            setHelplinePhone(finalNum);
+            setSavedHelpline(finalNum);
+            setIsEditingHelpline(!finalNum);
+            showToast(finalNum ? `Helpline number (${finalNum}) saved!` : 'Helpline number cleared!');
           } catch (err) {
             showToast(err?.message || 'Failed to save helpline number');
           } finally {
@@ -505,29 +513,77 @@ export default function Complaints() {
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <input
-            type="tel"
-            placeholder="e.g. +91 9372702692"
-            value={helplinePhone}
-            onChange={(e) => setHelplinePhone(e.target.value)}
-            style={{
-              padding: '8px 12px',
-              borderRadius: 8,
-              border: '1px solid #cbd5e1',
-              fontSize: 13,
-              fontWeight: 700,
-              minWidth: 210,
-              background: '#fff',
-            }}
-          />
-          <button
-            type="submit"
-            disabled={savingHelpline}
-            className="btn btn-primary btn-sm"
-            style={{ padding: '8px 16px', fontSize: 12.5, fontWeight: 700, borderRadius: 8 }}
-          >
-            {savingHelpline ? 'Saving...' : 'Save Number'}
-          </button>
+          {!isEditingHelpline && savedHelpline ? (
+            <>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '7px 14px',
+                  borderRadius: 8,
+                  background: '#dcfce7',
+                  border: '1px solid #86efac',
+                  color: '#15803d',
+                  fontSize: 13,
+                  fontWeight: 800,
+                }}
+              >
+                <HiOutlineCheckCircle size={16} />
+                Saved: {savedHelpline}
+              </span>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => {
+                  setHelplinePhone(savedHelpline);
+                  setIsEditingHelpline(true);
+                }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 14px', fontSize: 12.5, fontWeight: 700, borderRadius: 8 }}
+              >
+                <HiOutlinePencil size={15} /> Edit
+              </button>
+            </>
+          ) : (
+            <>
+              <input
+                type="tel"
+                placeholder="e.g. +91 9372702692"
+                value={helplinePhone}
+                onChange={(e) => setHelplinePhone(e.target.value)}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  border: '1px solid #cbd5e1',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  minWidth: 210,
+                  background: '#fff',
+                }}
+              />
+              <button
+                type="submit"
+                disabled={savingHelpline}
+                className="btn btn-primary btn-sm"
+                style={{ padding: '8px 16px', fontSize: 12.5, fontWeight: 700, borderRadius: 8 }}
+              >
+                {savingHelpline ? 'Saving...' : 'Save Number'}
+              </button>
+              {savedHelpline && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => {
+                    setHelplinePhone(savedHelpline);
+                    setIsEditingHelpline(false);
+                  }}
+                  style={{ padding: '8px 12px', fontSize: 12.5, fontWeight: 700, borderRadius: 8 }}
+                >
+                  Cancel
+                </button>
+              )}
+            </>
+          )}
         </div>
       </form>
 
