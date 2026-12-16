@@ -2937,8 +2937,6 @@ export default function RegistrationRequests() {
                     <option value="Above Footer">Above Footer</option>
                     <option value="Featured Offers">Featured Offers</option>
                     <option value="Special Offer">Special Offer (Special Deals)</option>
-                    <option value="Business Network">Business Network</option>
-                    <option value="Square Poster">Square Poster</option>
                     <option value="Moving Text">Moving Text (Scrolling Ticker)</option>
                     {curPlacement === 'Merchant Store' && (
                       <option value="Merchant Store">Merchant Store</option>

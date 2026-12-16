@@ -57,7 +57,6 @@ const PER_TYPE_SLIDER_CONTROLS = [
   { key: 'home_middle', field: 'home_middle_seconds', label: 'Middle Ads', icon: '📢', defaultSec: 4 },
   { key: 'above_footer', field: 'above_footer_seconds', label: 'Above Footer', icon: '🎬', defaultSec: 4 },
   { key: 'featured_offers', field: 'featured_offers_seconds', label: 'Featured Offers', icon: '🔥', defaultSec: 4 },
-  { key: 'business_network', field: 'business_network_seconds', label: 'Business Network', icon: '💼', defaultSec: 5 },
   { key: 'merchant_store', field: 'merchant_store_seconds', label: 'Merchant Store Ads', icon: '🏪', defaultSec: 4 },
   { key: 'moving_text', field: 'moving_text_seconds', label: 'Moving Text', icon: '📜', defaultSec: 4 },
 ];
@@ -71,8 +70,6 @@ const PLACEMENT_TO_SPEED_KEY = {
   above_footer: 'above_footer',
   'featured offers': 'featured_offers',
   featured_offers: 'featured_offers',
-  'business network': 'business_network',
-  business_network: 'business_network',
   'merchant store': 'merchant_store',
   merchant_store: 'merchant_store',
   'moving text': 'moving_text',
@@ -166,26 +163,6 @@ const AD_SECTIONS = [
     description:
       'High-conversion deals displayed inside the red floating flame button and popup card on the bottom-right.',
     recommendedRatio: 'Compact Widget 4:3 (600×450 px) or Square 1:1 (500×500 px)',
-  },
-  {
-    id: 'Business Network',
-    label: 'Business Network',
-    badge: 'Business Network',
-    icon: '💼',
-    headline: 'LOGO Business Network & News Updates Posters',
-    description:
-      'Multi-poster business network showcase and news updates slider. Add as many promotional cards or custom posters as you want. They auto-slide on the landing page and are listed completely on the All Ads page.',
-    recommendedRatio: 'Poster Card 3:4 (900×1200 px) or Square 1:1 (1080×1080 px)',
-  },
-  {
-    id: 'Square Poster',
-    label: 'Square Poster',
-    badge: 'Square Poster',
-    icon: '🟩',
-    headline: 'Square Poster & Product Showcase Ads',
-    description:
-      'High-visibility 1:1 square posters submitted by merchants or created by admins for network & product showcase sliders.',
-    recommendedRatio: 'Square 1:1 (1080×1080 px)',
   },
   {
     id: 'Moving Text',
@@ -624,7 +601,7 @@ export default function Promotions() {
       const placementCtrl = resolveSliderControlForPlacement(newPromo.placement || currentPlacement);
       const rawVal =
         placementCtrl.key === '_global'
-          ? globalSliderInterval
+          ? sliderIntervalSec
           : perTypeSpeeds?.[placementCtrl.key] ?? placementCtrl.defaultSec;
       const secNum = Math.max(2, Math.min(60, parseInt(rawVal, 10) || 4));
       updateSliderSettings({ [placementCtrl.field]: secNum })
@@ -721,7 +698,7 @@ export default function Promotions() {
       const editPlacementCtrl = resolveSliderControlForPlacement(editFormData.placement);
       const rawEditVal =
         editPlacementCtrl.key === '_global'
-          ? globalSliderInterval
+          ? sliderIntervalSec
           : perTypeSpeeds?.[editPlacementCtrl.key] ?? editPlacementCtrl.defaultSec;
       const secNum = Math.max(2, Math.min(60, parseInt(rawEditVal, 10) || 4));
       updateSliderSettings({ [editPlacementCtrl.field]: secNum })
@@ -1950,6 +1927,7 @@ export default function Promotions() {
                       ...newPromo,
                       placement: e.target.value,
                       type: e.target.value === 'Moving Text' ? 'Text Carousel' : 'Banner',
+                      ...(e.target.value === 'Featured Offers' ? { mediaType: 'image', videoUrl: '' } : {}),
                     })
                   }
                 >
@@ -1958,8 +1936,6 @@ export default function Promotions() {
                   <option value="Above Footer">Above Footer (Showcase Banner & Video)</option>
                   <option value="Featured Offers">Featured Offers (Deals Carousel)</option>
                   <option value="Special Offer">Special Offer (Floating Widget)</option>
-                  <option value="Business Network">Business Network (News &amp; Updates Multi-Card Slider)</option>
-                  <option value="Square Poster">Square Poster (1:1 Showcase Card)</option>
                   <option value="Moving Text">Moving Text (Scrolling Ticker Bar)</option>
                 </select>
               </div>
@@ -1984,7 +1960,7 @@ export default function Promotions() {
               const ctrl = resolveSliderControlForPlacement(newPromo.placement);
               const val =
                 ctrl.key === '_global'
-                  ? globalSliderInterval
+                  ? sliderIntervalSec
                   : perTypeSpeeds?.[ctrl.key] ?? ctrl.defaultSec;
               return (
                 <div className="form-group" style={{ marginTop: 4, marginBottom: 14, padding: '10px 14px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10 }}>
@@ -2001,7 +1977,7 @@ export default function Promotions() {
                       value={val}
                       onChange={(e) => {
                         const v = e.target.value;
-                        if (ctrl.key === '_global') setGlobalSliderInterval(v);
+                        if (ctrl.key === '_global') setSliderIntervalSec(v);
                         else setPerTypeSpeeds((prev) => ({ ...prev, [ctrl.key]: v }));
                       }}
                     />
@@ -2046,7 +2022,7 @@ export default function Promotions() {
                   <label className="form-label" style={{ marginBottom: 8, display: 'block' }}>
                     Media Format
                   </label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: newPromo.placement === 'Featured Offers' ? '1fr' : '1fr 1fr', gap: 10 }}>
                     <button
                       type="button"
                       onClick={() => setNewPromo({ ...newPromo, mediaType: 'image' })}
@@ -2068,6 +2044,7 @@ export default function Promotions() {
                     >
                       <span>🖼️</span> Static Image Banner
                     </button>
+                    {newPromo.placement !== 'Featured Offers' && (
                     <button
                       type="button"
                       onClick={() => setNewPromo({ ...newPromo, mediaType: 'video' })}
@@ -2089,6 +2066,7 @@ export default function Promotions() {
                     >
                       <span>🎬</span> Video Showcase Ad
                     </button>
+                    )}
                   </div>
                 </div>
 
@@ -2427,6 +2405,7 @@ export default function Promotions() {
                       ...editFormData,
                       placement: e.target.value,
                       type: e.target.value === 'Moving Text' ? 'Text Carousel' : 'Banner',
+                      ...(e.target.value === 'Featured Offers' ? { mediaType: 'image', videoUrl: '' } : {}),
                     })
                   }
                 >
@@ -2435,8 +2414,6 @@ export default function Promotions() {
                   <option value="Above Footer">Above Footer (Showcase Banner & Video)</option>
                   <option value="Featured Offers">Featured Offers (Deals Carousel)</option>
                   <option value="Special Offer">Special Offer (Floating Widget)</option>
-                  <option value="Business Network">Business Network (News &amp; Updates Multi-Card Slider)</option>
-                  <option value="Square Poster">Square Poster (1:1 Showcase Card)</option>
                   <option value="Moving Text">Moving Text (Scrolling Ticker Bar)</option>
                 </select>
               </div>
@@ -2461,7 +2438,7 @@ export default function Promotions() {
               const ctrl = resolveSliderControlForPlacement(editFormData.placement);
               const val =
                 ctrl.key === '_global'
-                  ? globalSliderInterval
+                  ? sliderIntervalSec
                   : perTypeSpeeds?.[ctrl.key] ?? ctrl.defaultSec;
               return (
                 <div className="form-group" style={{ marginTop: 4, marginBottom: 14, padding: '10px 14px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10 }}>
@@ -2478,7 +2455,7 @@ export default function Promotions() {
                       value={val}
                       onChange={(e) => {
                         const v = e.target.value;
-                        if (ctrl.key === '_global') setGlobalSliderInterval(v);
+                        if (ctrl.key === '_global') setSliderIntervalSec(v);
                         else setPerTypeSpeeds((prev) => ({ ...prev, [ctrl.key]: v }));
                       }}
                     />
@@ -2523,7 +2500,7 @@ export default function Promotions() {
                   <label className="form-label" style={{ marginBottom: 8, display: 'block' }}>
                     Media Format
                   </label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: editFormData.placement === 'Featured Offers' ? '1fr' : '1fr 1fr', gap: 10 }}>
                     <button
                       type="button"
                       onClick={() => setEditFormData({ ...editFormData, mediaType: 'image' })}
@@ -2545,6 +2522,7 @@ export default function Promotions() {
                     >
                       <span>🖼️</span> Static Image Banner
                     </button>
+                    {editFormData.placement !== 'Featured Offers' && (
                     <button
                       type="button"
                       onClick={() => setEditFormData({ ...editFormData, mediaType: 'video' })}
@@ -2566,6 +2544,7 @@ export default function Promotions() {
                     >
                       <span>🎬</span> Video Showcase Ad
                     </button>
+                    )}
                   </div>
                 </div>
 

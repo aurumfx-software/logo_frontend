@@ -213,24 +213,6 @@ const MERCHANT_AD_SECTIONS = [
     spec: 'Recommended: Compact Widget 4:3 (600×450 px) or Square 1:1 (500×500 px)',
   },
   {
-    id: 'Business Network',
-    label: 'Business Network',
-    icon: '💼',
-    permKey: 'ad_business_network',
-    headline: 'LOGO Business Network Posters',
-    description: 'Multi-poster business network showcase & news updates carousel on the Landing Page.',
-    spec: 'Recommended: Poster 3:4 (900×1200 px) or Square 1:1 (1080×1080 px)',
-  },
-  {
-    id: 'Square Poster',
-    label: 'Square Poster',
-    icon: '🟩',
-    permKey: 'ad_square_poster',
-    headline: 'Square Poster & Product Showcase Ads',
-    description: 'High-visibility 1:1 square posters for showcase sliders and Ads page.',
-    spec: 'Recommended: Square 1:1 (1080×1080 px)',
-  },
-  {
     id: 'Moving Text',
     label: 'Moving Text',
     icon: '📢',
@@ -2955,6 +2937,10 @@ export default function MerchantPortal() {
                                         { key: 'image', label: 'Image Banner', icon: <HiOutlinePhotograph size={17} /> },
                                         { key: 'text', label: 'Text with Background', icon: <HiOutlineDocumentText size={17} /> },
                                         { key: 'video', label: 'Video Advertisement', icon: <HiOutlineVideoCamera size={17} /> },
+                                      ]
+                                    : currentPlacement === 'Featured Offers'
+                                    ? [
+                                        { key: 'image', label: '🖼️ Static Image Banner', icon: null },
                                       ]
                                     : [
                                         { key: 'image', label: '🖼️ Static Image Banner', icon: null },
