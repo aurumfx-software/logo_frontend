@@ -1091,7 +1091,7 @@ export default function LandingPage({ defaultTab = 'home' }) {
 
   // Auto-apply logged-in user's saved location (city / district) instead of generic "Kerala"
   useEffect(() => {
-    const activeUser = customerUser || authUser;
+    const activeUser = customerUser || user;
     if (!activeUser) return;
     const rawCity = String(activeUser.city || activeUser.town || '').trim();
     const rawDist = String(activeUser.district || '').trim();
@@ -1124,7 +1124,7 @@ export default function LandingPage({ defaultTab = 'home' }) {
       setUserCoordinates({ lat: coord.lat, lng: coord.lng });
       setSortBy('nearest');
     }
-  }, [customerUser, authUser]);
+  }, [customerUser, user]);
 
   // Keep LandingPage synced on any customer login/logout or subscription change
   useEffect(() => {
