@@ -311,7 +311,11 @@ export default function MerchantAdBanner({ merchantId, merchantName = '', initia
             const bgStyle =
               ad.bg_color || 'linear-gradient(135deg, #1d4ed8 0%, #6d28d9 100%)';
             const txtColor = ad.text_color || '#ffffff';
-            const targetHref = ad.target_url && ad.target_url !== '#' ? ad.target_url : null;
+            const rawTarget = String(ad.target_url || '').trim();
+            const targetHref =
+              rawTarget && rawTarget !== '#'
+                ? (/^(https?:\/\/|\/|#|tel:|mailto:)/i.test(rawTarget) ? rawTarget : `https://${rawTarget}`)
+                : null;
 
             return (
               <div
@@ -492,7 +496,7 @@ export default function MerchantAdBanner({ merchantId, merchantName = '', initia
                               textDecoration: 'none',
                             }}
                           >
-                            <span>Visit Link</span>
+                            <span>Explore</span>
                             <HiExternalLink size={14} />
                           </a>
                         )}
