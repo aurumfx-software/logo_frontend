@@ -726,8 +726,11 @@ export default function SellerOrdersPanel({
     let onlineCount = 0;
     let codCount = 0;
     let totalSales = 0;
+    let activeSales = 0;
     let onlinePaid = 0;
     let codPending = 0;
+    let onlineCancelledCount = 0;
+    let codCancelledCount = 0;
     let newO = 0;
     let contactedO = 0;
     let shippedO = 0;
@@ -744,32 +747,38 @@ export default function SellerOrdersPanel({
       if (st === 'CANCELLED') {
         cancelledO += 1;
         cancelledAmt += amt;
-      } else if (st === 'DELIVERED') deliveredO += 1;
-      else if (['SHIPPED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(st)) shippedO += 1;
-      else if (['CONFIRMED', 'CONTACTED', 'PACKED'].includes(st)) contactedO += 1;
-      else newO += 1;
+      } else {
+        activeSales += amt;
+        if (st === 'DELIVERED') deliveredO += 1;
+        else if (['SHIPPED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(st)) shippedO += 1;
+        else if (['CONFIRMED', 'CONTACTED', 'PACKED'].includes(st)) contactedO += 1;
+        else newO += 1;
+      }
 
-      if (st !== 'CANCELLED') {
-        totalSales += amt;
-        if (pm.isOnline || pSt === 'PAID') {
-          onlineCount += 1;
-          onlinePaid += amt;
-        } else {
-          codCount += 1;
-          codPending += amt;
-        }
+      totalSales += amt;
+      if (pm.isOnline || ['PAID', 'REFUNDED', 'REFUND_PENDING'].includes(pSt)) {
+        onlineCount += 1;
+        onlinePaid += amt;
+        if (st === 'CANCELLED') onlineCancelledCount += 1;
+      } else {
+        codCount += 1;
+        codPending += amt;
+        if (st === 'CANCELLED') codCancelledCount += 1;
       }
     });
 
     if (serverAnalytics) {
       const sPipeline = serverAnalytics.pipeline || {};
       return {
-        totalSales,
-        onlinePaid,
-        codPending,
+        totalSales: Math.max(totalSales, Number(serverAnalytics.total_sales ?? 0)),
+        activeSales,
+        onlinePaid: Math.max(onlinePaid, Number(serverAnalytics.online_paid ?? 0)),
+        codPending: Math.max(codPending, Number(serverAnalytics.cod_to_collect ?? 0)),
         totalOrders: sellerOrders.length,
-        onlineCount,
-        codCount,
+        onlineCount: Math.max(onlineCount, Number(serverAnalytics.online_orders_count ?? 0)),
+        codCount: Math.max(codCount, Number(serverAnalytics.cod_orders_count ?? 0)),
+        onlineCancelledCount,
+        codCancelledCount,
         newO: Number(sPipeline.new_orders ?? newO),
         contactedO: Number(sPipeline.contacted_orders ?? contactedO),
         shippedO: Number(sPipeline.shipped_orders ?? shippedO),
@@ -781,11 +790,14 @@ export default function SellerOrdersPanel({
 
     return {
       totalSales,
+      activeSales,
       onlinePaid,
       codPending,
       totalOrders: sellerOrders.length,
       onlineCount,
       codCount,
+      onlineCancelledCount,
+      codCancelledCount,
       newO,
       contactedO,
       shippedO,
@@ -1744,14 +1756,14 @@ export default function SellerOrdersPanel({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 18 }}>
               <div style={{ background: '#f8fafc', border: '1px solid #bfdbfe', borderRadius: 12, padding: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#1e3a8a' }}>Total Sales History (Net Active)</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#1e3a8a' }}>Total Sales History</span>
                   <HiCube size={16} color="#2563eb" />
                 </div>
                 <div style={{ fontSize: 20, fontWeight: 900, color: '#0f172a', margin: '4px 0' }}>
                   ₹{analytics.totalSales.toFixed(2)}
                 </div>
                 <div style={{ fontSize: 11, color: '#64748b' }}>
-                  History: {analytics.totalOrders} total orders
+                  History: {analytics.totalOrders} total · Net Active: ₹{Number(analytics.activeSales ?? 0).toFixed(2)}
                   {analytics.cancelledO > 0 && (
                     <span style={{ color: '#dc2626', fontWeight: 700 }}>
                       {' '}· {analytics.cancelledO} cancelled (₹{analytics.cancelledAmt.toFixed(0)})
@@ -1762,14 +1774,15 @@ export default function SellerOrdersPanel({
 
               <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 12, padding: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#166534' }}>Online Paid History (Active)</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#166534' }}>Online Paid (Prepaid) History</span>
                   <HiShieldCheck size={16} color="#15803d" />
                 </div>
                 <div style={{ fontSize: 20, fontWeight: 900, color: '#15803d', margin: '4px 0' }}>
                   ₹{analytics.onlinePaid.toFixed(2)}
                 </div>
                 <div style={{ fontSize: 11, color: '#15803d', fontWeight: 700 }}>
-                  {analytics.onlineCount} Active Online Order{analytics.onlineCount === 1 ? '' : 's'}
+                  {analytics.onlineCount} Online Order{analytics.onlineCount === 1 ? '' : 's'}
+                  {analytics.onlineCancelledCount > 0 ? ` (${analytics.onlineCancelledCount} cancelled)` : ''}
                 </div>
               </div>
 
@@ -1782,7 +1795,8 @@ export default function SellerOrdersPanel({
                   ₹{analytics.codPending.toFixed(2)}
                 </div>
                 <div style={{ fontSize: 11, color: '#b45309', fontWeight: 700 }}>
-                  {analytics.codCount} Active COD Order{analytics.codCount === 1 ? '' : 's'}
+                  {analytics.codCount} COD Order{analytics.codCount === 1 ? '' : 's'}
+                  {analytics.codCancelledCount > 0 ? ` (${analytics.codCancelledCount} cancelled)` : ''}
                 </div>
               </div>
 
