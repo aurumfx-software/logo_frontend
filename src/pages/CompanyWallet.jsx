@@ -2497,6 +2497,7 @@ export default function CompanyWallet() {
                                       alert(res?.message || 'Refunded via Razorpay!');
                                       const fresh = await fetchAdminCancelledOnlineRefunds().catch(() => null);
                                       if (fresh) setCancelledRefunds(fresh);
+                                      await Promise.all([loadSummary?.(), loadTableData?.()]);
                                     } catch (err) {
                                       alert(err?.message || 'Failed to refund via Razorpay');
                                     } finally {
@@ -2530,7 +2531,7 @@ export default function CompanyWallet() {
                         <th>Customer</th>
                         <th style={{ textAlign: 'right' }}>Sale Amount</th>
                         <th style={{ textAlign: 'right' }}>Rate</th>
-                        <th style={{ textAlign: 'right' }}>Admin Commission</th>
+                        <th style={{ textAlign: 'right' }}>Wallet Amount (+/-)</th>
                         <th>Date &amp; Time</th>
                       </tr>
                     </thead>
@@ -2558,7 +2559,12 @@ export default function CompanyWallet() {
                               </span>
                             </td>
                             <td style={{ fontWeight: 700, color: '#334155' }}>
-                              {item.product_name || item.description || 'Product Order'}
+                              <div>{item.product_name || item.description || 'Product Order'}</div>
+                              {item.description && (
+                                <div style={{ fontSize: 10.5, color: '#64748B', fontWeight: 500, marginTop: 2 }}>
+                                  {item.description}
+                                </div>
+                              )}
                             </td>
                             <td>
                               <div style={{ fontWeight: 700, color: '#0F172A' }}>{item.seller_name || 'Seller'}</div>
