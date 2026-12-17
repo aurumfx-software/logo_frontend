@@ -1378,7 +1378,7 @@ export default function SellerOrdersPanel({
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {[
                   { key: 'ALL', label: 'All Transactions' },
-                  { key: 'CREDIT', label: 'Online / Paid (+)' },
+                  { key: 'CREDIT', label: 'Credited & Escrow (+)' },
                   { key: 'COD', label: 'COD Orders' },
                   { key: 'DEBIT', label: 'Refunds & Withdrawals (-)' },
                 ].map((f) => (
