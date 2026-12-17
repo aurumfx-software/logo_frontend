@@ -2166,3 +2166,14 @@ export async function refundCancelledOrderRazorpay(orderId) {
   if (!res.ok) throw new Error(data.detail || data.message || 'Failed to refund order via Razorpay');
   return data;
 }
+
+export async function requestAdminRefundForCancelledOrder(orderId) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in first.');
+  const res = await apiFetch(`/api/v1/ecommerce/orders/${orderId}/request-admin-refund`, {
+    method: 'POST',
+    headers: _getActorHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to send cancellation notice to Admin');
+  return data;
+}

@@ -48,7 +48,7 @@ import {
   verifyCodCommissionRazorpay,
   createAllCodCommissionRazorpayOrder,
   verifyAllCodCommissionRazorpay,
-  refundCancelledOrderRazorpay,
+  requestAdminRefundForCancelledOrder,
   formatMediaUrl,
 } from '../../api/productApi';
 
@@ -327,12 +327,12 @@ export default function SellerOrdersPanel({
     setRefundingOrderId(ord.id);
     setErrorMsg('');
     try {
-      const res = await refundCancelledOrderRazorpay(ord.id);
-      setNoticeMsg(res?.message || `Refunded ₹${Number(ord.total_price ?? ord.total_amount ?? 0).toFixed(2)} via Razorpay!`);
+      const res = await requestAdminRefundForCancelledOrder(ord.id);
+      setNoticeMsg(res?.message || `Cancellation notice for #${ord.order_code} sent to Admin for Razorpay refund!`);
       if (onReload) await onReload();
       await loadBankAndWallet();
     } catch (err) {
-      setErrorMsg(err?.message || 'Failed to refund cancelled order via Razorpay');
+      setErrorMsg(err?.message || 'Failed to send cancellation notice to Admin');
     } finally {
       setRefundingOrderId(null);
     }
@@ -2066,16 +2066,24 @@ export default function SellerOrdersPanel({
                         {pMeta.isOnline && ['PAID', 'REFUND_PENDING'].includes(String(ord.payment_status || '').toUpperCase()) && (
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 12px', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, fontSize: 12 }}>
                             <span style={{ color: '#1e40af', fontWeight: 700 }}>
-                              Customer paid ₹{totalAmt.toFixed(2)} online (Razorpay) before dispatch. Refund back to customer&apos;s original Razorpay account:
+                              {ord.admin_refund_requested
+                                ? `Cancellation notice sent to Admin for Razorpay refund (₹${totalAmt.toFixed(2)}).`
+                                : `Customer paid ₹${totalAmt.toFixed(2)} online (held in Admin wallet). Send cancellation info to Admin to refund via Razorpay:`}
                             </span>
-                            <button
-                              type="button"
-                              disabled={refundingOrderId === ord.id}
-                              onClick={() => setRefundConfirmOrder(ord)}
-                              style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 11.5, fontWeight: 800, cursor: refundingOrderId === ord.id ? 'wait' : 'pointer' }}
-                            >
-                              {refundingOrderId === ord.id ? 'Refunding...' : `Refund ₹${totalAmt.toFixed(2)} via Razorpay`}
-                            </button>
+                            {ord.admin_refund_requested ? (
+                              <span style={{ fontSize: 11, fontWeight: 800, padding: '5px 10px', borderRadius: 8, background: '#dbeafe', color: '#1d4ed8' }}>
+                                ✓ Sent to Admin for Refund
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={refundingOrderId === ord.id}
+                                onClick={() => setRefundConfirmOrder(ord)}
+                                style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 11.5, fontWeight: 800, cursor: refundingOrderId === ord.id ? 'wait' : 'pointer' }}
+                              >
+                                {refundingOrderId === ord.id ? 'Sending...' : 'Send Cancel Info to Admin'}
+                              </button>
+                            )}
                           </div>
                         )}
                         {pMeta.isOnline && String(ord.payment_status || '').toUpperCase() === 'REFUNDED' && (
@@ -3162,17 +3170,17 @@ export default function SellerOrdersPanel({
             }}
           >
             <h3 style={{ margin: '0 0 8px', fontSize: 17, fontWeight: 900, color: '#0f172a' }}>
-              Confirm Razorpay Refund to Customer
+              Send Cancellation Info to Admin
             </h3>
             <p style={{ margin: '0 0 14px', fontSize: 13, color: '#475569', lineHeight: 1.5 }}>
-              Refund{' '}
+              Notify Admin to refund{' '}
               <strong style={{ color: '#0f172a' }}>
                 ₹{Number(refundConfirmOrder.total_price ?? refundConfirmOrder.total_amount ?? 0).toFixed(2)}
               </strong>{' '}
               for cancelled order <strong>#{refundConfirmOrder.order_code}</strong> back to the customer&apos;s original Razorpay payment account?
             </p>
             <div style={{ padding: '10px 12px', borderRadius: 10, background: '#eff6ff', border: '1px solid #bfdbfe', fontSize: 12, color: '#1e40af', marginBottom: 16 }}>
-              This triggers an official Razorpay refund to the source account used at checkout and reverses any seller/commission wallet credits for this order.
+              Online payments are held in Admin&apos;s wallet until delivery &amp; return period complete. Admin will process the Razorpay refund to the customer&apos;s original account.
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button
@@ -3193,7 +3201,7 @@ export default function SellerOrdersPanel({
                 }}
                 style={{ padding: '9px 16px', borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}
               >
-                Confirm Razorpay Refund
+                Send to Admin
               </button>
             </div>
           </div>

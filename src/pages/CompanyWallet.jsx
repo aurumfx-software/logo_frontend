@@ -40,6 +40,8 @@ import {
   fetchAdminProductCommissions,
   fetchAdminCodCommissions,
   verifyAdminCodCommission,
+  fetchAdminCancelledOnlineRefunds,
+  adminRefundCancelledOrderRazorpay,
   adminSendFunds,
   fetchAdminWithdrawals,
   sendAdminWithdrawal,
@@ -54,6 +56,8 @@ export default function CompanyWallet() {
   const [summaryData, setSummaryData] = useState(null);
   const [summaryError, setSummaryError] = useState('');
   const [verifyingCodOrderId, setVerifyingCodOrderId] = useState(null);
+  const [cancelledRefunds, setCancelledRefunds] = useState({ pending_total: 0, refunded_total: 0, pending_count: 0, refunded_count: 0, data: [] });
+  const [refundingCancelId, setRefundingCancelId] = useState(null);
 
   // ── Added Fund State (Admin Capital Float) ──
   const [addedFundBalance, setAddedFundBalance] = useState(() => {
@@ -259,9 +263,10 @@ export default function CompanyWallet() {
           setLedgerPage(targetLedgerPage);
           setLedgerTotalPages(Math.max(1, Math.ceil(totalCount / ledgerPageSize)));
         } else if (activeTab === 'product_commission') {
-          const [res, codRes] = await Promise.all([
+          const [res, codRes, cancelRefundRes] = await Promise.all([
             fetchAdminProductCommissions(targetLedgerPage, ledgerPageSize),
             fetchAdminCodCommissions('ALL').catch(() => null),
+            fetchAdminCancelledOnlineRefunds().catch(() => null),
           ]);
           const list = Array.isArray(res?.data) ? res.data : [];
           const scoped = isSuperAdminUser ? list : [];
@@ -271,6 +276,7 @@ export default function CompanyWallet() {
           setProductCommPage(targetLedgerPage);
           setProductCommTotalPages(Math.max(1, res?.total_pages ?? Math.ceil(totalCount / ledgerPageSize)));
           if (codRes && isSuperAdminUser) setAdminCodComm(codRes);
+          if (cancelRefundRes && isSuperAdminUser) setCancelledRefunds(cancelRefundRes);
         } else {
           // activeTab === 'added_fund'
           const res = await fetchAdminWalletTransactions({
@@ -2347,6 +2353,91 @@ export default function CompanyWallet() {
               {prodCommFilter === 'PENDING_COD' && visibleCodReceivables.length === 0 && (
                 <div style={{ padding: 24, borderRadius: 12, background: '#F8FAFC', border: '1px solid #E2E8F0', textAlign: 'center', color: '#64748B', fontSize: 13 }}>
                   No pending COD commissions from sellers.
+                </div>
+              )}
+
+              {(cancelledRefunds?.data || []).length > 0 && (
+                <div style={{ marginBottom: 20, padding: 16, borderRadius: 12, background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                    <div>
+                      <strong style={{ fontSize: 14, color: '#1E3A8A' }}>
+                        Cancelled Online Orders — Razorpay Refunds to Customers ({cancelledRefunds.data.length})
+                      </strong>
+                      <div style={{ fontSize: 12, color: '#1D4ED8', marginTop: 2 }}>
+                        Pending Refund: <strong>₹{Number(cancelledRefunds.pending_total || 0).toFixed(2)}</strong> ({cancelledRefunds.pending_count || 0}) · Refunded via Razorpay: <strong>₹{Number(cancelledRefunds.refunded_total || 0).toFixed(2)}</strong> ({cancelledRefunds.refunded_count || 0})
+                      </div>
+                    </div>
+                  </div>
+                  <div className="table-container">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Order #</th>
+                          <th>Customer</th>
+                          <th>Seller</th>
+                          <th>Product</th>
+                          <th style={{ textAlign: 'right' }}>Amount</th>
+                          <th>Seller Notice</th>
+                          <th style={{ textAlign: 'center' }}>Action / Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {cancelledRefunds.data.map((row) => (
+                          <tr key={row.order_id}>
+                            <td style={{ fontWeight: 800 }}>#{row.order_code}</td>
+                            <td>
+                              <div style={{ fontWeight: 700 }}>{row.buyer_name || 'Customer'}</div>
+                              {row.buyer_phone && <div style={{ fontSize: 11, color: '#64748B' }}>{row.buyer_phone}</div>}
+                            </td>
+                            <td>
+                              <div style={{ fontWeight: 700 }}>{row.seller_name || `Seller #${row.seller_id}`}</div>
+                              {row.seller_phone && <div style={{ fontSize: 11, color: '#64748B' }}>{row.seller_phone}</div>}
+                            </td>
+                            <td>{row.product_name || 'Product'}</td>
+                            <td style={{ textAlign: 'right', fontWeight: 900, color: '#1E3A8A' }}>₹{Number(row.amount || 0).toFixed(2)}</td>
+                            <td>
+                              {row.admin_refund_requested ? (
+                                <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 999, background: '#DBEAFE', color: '#1D4ED8' }}>
+                                  Seller Requested Refund
+                                </span>
+                              ) : (
+                                <span style={{ fontSize: 11, color: '#64748B' }}>Cancelled by Buyer/Seller</span>
+                              )}
+                            </td>
+                            <td style={{ textAlign: 'center' }}>
+                              {row.payment_status === 'REFUNDED' ? (
+                                <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#DCFCE7', color: '#15803D' }}>
+                                  Refunded ✓ {row.razorpay_refund_id ? `(${row.razorpay_refund_id})` : ''}
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={refundingCancelId === row.order_id}
+                                  onClick={async () => {
+                                    if (!window.confirm(`Refund ₹${Number(row.amount || 0).toFixed(2)} for #${row.order_code} back to customer's original Razorpay account?`)) return;
+                                    setRefundingCancelId(row.order_id);
+                                    try {
+                                      const res = await adminRefundCancelledOrderRazorpay(row.order_id);
+                                      alert(res?.message || 'Refunded via Razorpay!');
+                                      const fresh = await fetchAdminCancelledOnlineRefunds().catch(() => null);
+                                      if (fresh) setCancelledRefunds(fresh);
+                                    } catch (err) {
+                                      alert(err?.message || 'Failed to refund via Razorpay');
+                                    } finally {
+                                      setRefundingCancelId(null);
+                                    }
+                                  }}
+                                  style={{ padding: '5px 11px', borderRadius: 8, border: 'none', background: '#2563EB', color: '#fff', fontSize: 11.5, fontWeight: 800, cursor: refundingCancelId === row.order_id ? 'wait' : 'pointer' }}
+                                >
+                                  {refundingCancelId === row.order_id ? 'Refunding...' : `Refund ₹${Number(row.amount || 0).toFixed(2)} via Razorpay`}
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
 

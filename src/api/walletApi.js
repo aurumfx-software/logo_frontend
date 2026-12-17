@@ -142,6 +142,26 @@ export async function verifyAdminCodCommission(orderId) {
   return data;
 }
 
+export async function fetchAdminCancelledOnlineRefunds() {
+  const response = await apiFetch('/api/v1/admin/cancelled-online-refunds');
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to fetch cancelled online refunds');
+  }
+  return data;
+}
+
+export async function adminRefundCancelledOrderRazorpay(orderId) {
+  const response = await apiFetch(`/api/v1/ecommerce/orders/${orderId}/refund-razorpay`, {
+    method: 'POST',
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to refund order via Razorpay');
+  }
+  return data;
+}
+
 /**
  * Admin Wallet Transactions (Full list and platform cash from wallet route)
  * GET /api/v1/wallet/admin/transactions?page=1&page_size=20&cash_page=1&cash_page_size=20
