@@ -774,11 +774,32 @@ export default function SellerOrdersPanel({
       }
     });
 
+    const activeOnlinePaid = (sellerOrders || []).reduce((acc, o) => {
+      const st = String(o.status || o.delivery_status || 'PLACED').toUpperCase();
+      const pSt = String(o.payment_status || '').toUpperCase();
+      const pm = getPaymentMeta(o);
+      if (st !== 'CANCELLED' && pSt !== 'REFUNDED' && (pm.isOnline || pSt === 'PAID')) {
+        return acc + Number(o.total_price ?? o.total_amount ?? 0);
+      }
+      return acc;
+    }, 0);
+    const activeCodPending = (sellerOrders || []).reduce((acc, o) => {
+      const st = String(o.status || o.delivery_status || 'PLACED').toUpperCase();
+      const pSt = String(o.payment_status || '').toUpperCase();
+      const pm = getPaymentMeta(o);
+      if (st !== 'CANCELLED' && !pm.isOnline && pSt !== 'PAID' && pSt !== 'REFUNDED') {
+        return acc + Number(o.total_price ?? o.total_amount ?? 0);
+      }
+      return acc;
+    }, 0);
+
     if (serverAnalytics) {
       const sPipeline = serverAnalytics.pipeline || {};
       return {
         totalSales: Math.max(totalSales, Number(serverAnalytics.total_sales ?? 0)),
         activeSales,
+        activeOnlinePaid,
+        activeCodPending,
         onlinePaid: Math.max(onlinePaid, Number(serverAnalytics.online_paid ?? 0)),
         codPending: Math.max(codPending, Number(serverAnalytics.cod_to_collect ?? 0)),
         totalOrders: sellerOrders.length,
@@ -798,6 +819,8 @@ export default function SellerOrdersPanel({
     return {
       totalSales,
       activeSales,
+      activeOnlinePaid,
+      activeCodPending,
       onlinePaid,
       codPending,
       totalOrders: sellerOrders.length,
@@ -1159,7 +1182,7 @@ export default function SellerOrdersPanel({
                   ₹{displayedSellerBalance.toFixed(2)}
                 </div>
                 <div style={{ fontSize: 11.5, opacity: 0.95, marginTop: 4 }}>
-                  Online/Paid: ₹{analytics.onlinePaid.toFixed(2)} · COD Pending Collection: ₹{analytics.codPending.toFixed(2)} · Total Sales: ₹{analytics.totalSales.toFixed(2)}
+                  Active Online: ₹{Number(analytics.activeOnlinePaid ?? 0).toFixed(2)} · Active COD: ₹{Number(analytics.activeCodPending ?? 0).toFixed(2)} · Cancelled/Refunded: ₹{Number(analytics.cancelledAmt ?? 0).toFixed(2)}
                 </div>
                 <div style={{ fontSize: 12, opacity: 0.9, marginTop: 4 }}>
                   {bankDetails
@@ -1329,7 +1352,7 @@ export default function SellerOrdersPanel({
                   All Wallet &amp; Order Payment Transactions (Online + COD)
                 </h3>
                 <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
-                  Online Paid: ₹{analytics.onlinePaid.toFixed(2)} ({analytics.onlineCount} orders) · COD: ₹{analytics.codPending.toFixed(2)} ({analytics.codCount} orders)
+                  Active Online: ₹{Number(analytics.activeOnlinePaid ?? 0).toFixed(2)} · Active COD: ₹{Number(analytics.activeCodPending ?? 0).toFixed(2)} · Cancelled/Refunded: ₹{Number(analytics.cancelledAmt ?? 0).toFixed(2)} ({analytics.cancelledO} orders)
                 </p>
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -1364,7 +1387,7 @@ export default function SellerOrdersPanel({
               const filteredTxns = sellerWalletEntries.filter((e) => {
                 if (walletFilter === 'CREDIT') return e.direction === 'CREDIT';
                 if (walletFilter === 'COD') return e.paymentMethod === 'COD';
-                if (walletFilter === 'DEBIT') return e.direction === 'DEBIT';
+                if (walletFilter === 'DEBIT') return e.direction === 'DEBIT' || e.direction === 'HISTORY' || e.paymentStatus === 'REFUNDED';
                 return true;
               });
 
@@ -1385,6 +1408,8 @@ export default function SellerOrdersPanel({
                     const isCredit = entry.direction === 'CREDIT';
                     const isDebit = entry.direction === 'DEBIT';
                     const isPendingCod = entry.direction === 'PENDING_COD';
+                    const isEscrow = entry.direction === 'ESCROW';
+                    const isHistoryRefund = entry.direction === 'HISTORY' || entry.paymentStatus === 'REFUNDED' || String(entry.order?.status || '').toUpperCase() === 'CANCELLED';
                     return (
                       <div key={entry.key} style={{ padding: '12px 14px', background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                         <div style={{ flex: 1, minWidth: 220 }}>
@@ -1395,18 +1420,24 @@ export default function SellerOrdersPanel({
                                 fontWeight: 800,
                                 padding: '2px 8px',
                                 borderRadius: 999,
-                                background: isDebit ? '#fef2f2' : isPendingCod ? '#fffbeb' : '#ecfdf5',
-                                color: isDebit ? '#dc2626' : isPendingCod ? '#b45309' : '#047857',
+                                background: isDebit || isHistoryRefund ? '#fef2f2' : isPendingCod ? '#fffbeb' : isEscrow ? '#eff6ff' : '#ecfdf5',
+                                color: isDebit || isHistoryRefund ? '#dc2626' : isPendingCod ? '#b45309' : isEscrow ? '#1d4ed8' : '#047857',
                               }}
                             >
-                              {entry.badge}
+                              {entry.paymentStatus === 'REFUNDED' ? 'REFUNDED TO CUSTOMER · NO PAYOUT' : entry.badge}
                             </span>
                             <span style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>{entry.title}</span>
                           </div>
                           <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
                             {entry.order?.buyer_name ? `${entry.order.buyer_name} · ` : ''}
                             {entry.referenceId ? `Ref: ${entry.referenceId} · ` : ''}
-                            {(Number(entry.order?.commission_amount || 0) > 0 || Number(entry.order?.commission_percent || 0) > 0) && (
+                            {isHistoryRefund ? (
+                              <span style={{ color: '#dc2626', fontWeight: 700 }}>
+                                {entry.paymentStatus === 'REFUNDED'
+                                  ? 'Refunded via Razorpay to customer (amount will not be credited to Seller) · '
+                                  : 'Order cancelled (amount will not be credited to Seller) · '}
+                              </span>
+                            ) : (Number(entry.order?.commission_amount || 0) > 0 || Number(entry.order?.commission_percent || 0) > 0) && (
                               <span style={{ color: '#b45309', fontWeight: 700 }}>
                                 Admin Commission ({Number(entry.order.commission_percent || 0)}%): -₹{Number(entry.order.commission_amount || 0).toFixed(2)} ·{' '}
                               </span>
@@ -1415,8 +1446,8 @@ export default function SellerOrdersPanel({
                           </div>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <div style={{ fontSize: 16, fontWeight: 900, color: isDebit ? '#dc2626' : isPendingCod ? '#b45309' : '#059669' }}>
-                            {isDebit ? '-' : isCredit ? '+' : ''}₹{entry.amount.toFixed(2)}
+                          <div style={{ fontSize: 16, fontWeight: 900, color: isDebit || isHistoryRefund ? '#dc2626' : isPendingCod ? '#b45309' : isEscrow ? '#1d4ed8' : '#059669' }}>
+                            {isDebit || isHistoryRefund ? '-' : isCredit ? '+' : ''}₹{entry.amount.toFixed(2)}
                           </div>
                           <button
                             type="button"
