@@ -2497,7 +2497,7 @@ export default function CompanyWallet() {
                                       alert(res?.message || 'Refunded via Razorpay!');
                                       const fresh = await fetchAdminCancelledOnlineRefunds().catch(() => null);
                                       if (fresh) setCancelledRefunds(fresh);
-                                      await Promise.all([loadSummary?.(), loadTableData?.()]);
+                                      await Promise.all([loadSummary(), loadWalletData()]);
                                     } catch (err) {
                                       alert(err?.message || 'Failed to refund via Razorpay');
                                     } finally {
