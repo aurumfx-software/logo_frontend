@@ -151,13 +151,13 @@ export default function CheckoutPage() {
   const totalMrp = originalUnitPrice * quantity;
   const totalSavings = Math.max(0, totalMrp - subtotal);
 
-  // 1. Delivery Fee: Free above 499, else 40
-  const isFreeDelivery = subtotal >= Number(checkoutRules.free_delivery_above ?? 499.0);
-  const deliveryCharge = isFreeDelivery ? 0 : Number(checkoutRules.delivery_fee ?? 40.0);
+  // 1. Free Delivery for all orders (Online & COD)
+  const isFreeDelivery = true;
+  const deliveryCharge = 0;
 
-  // 2. COD Extra Fee: If COD selected and subtotal < 500, add 40
-  const isFreeCod = subtotal >= Number(checkoutRules.free_cod_above ?? 500.0);
-  const codFee = paymentMethod === 'cod' && !isFreeCod ? Number(checkoutRules.cod_fee ?? 40.0) : 0;
+  // 2. COD Extra Fee: ₹40 extra when COD selected, ₹0 for Online Payment
+  const isFreeCod = false;
+  const codFee = paymentMethod === 'cod' ? Number(checkoutRules.cod_fee ?? 40.0) : 0;
 
   // Final Payable
   const finalPayable = Math.max(0, subtotal + deliveryCharge + codFee);
@@ -718,8 +718,7 @@ export default function CheckoutPage() {
                           )}
                         </div>
                         <p style={{ margin: 0, fontSize: '12.5px', color: '#64748b', lineHeight: 1.4 }}>
-                          Pay with cash or scan delivery partner's UPI QR code at your doorstep upon receiving the package.
-                          {!isFreeCod && ' Note: COD handling fee of ₹40 applies (Free above ₹500).'}
+                          Pay with cash or scan delivery partner's UPI QR code at your doorstep upon receiving the package. Note: COD handling fee of ₹40 applies.
                         </p>
                       </div>
                     </label>

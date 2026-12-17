@@ -415,46 +415,11 @@ export default function MyProductsPanel({
                   </span>
                 </div>
 
-                {/* Stock Management Stepper Strip (matches Mobile MyProductsModal) */}
+                {/* Stock Status Strip */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingTop: 6, borderTop: '1px solid #f1f5f9' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <span style={{ fontSize: 11.5, fontWeight: 700, color: '#475569', marginRight: 2 }}>Stock:</span>
-                    <button
-                      type="button"
-                      onClick={() => handleAdjustStock(p, -1)}
-                      disabled={isProcessing || currentStock <= 0}
-                      style={{ width: 26, height: 26, borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-                    >
-                      <HiMinus size={12} />
-                    </button>
-                    <span style={{ minWidth: 28, textAlign: 'center', fontSize: 12.5, fontWeight: 800, color: '#0f172a' }}>
-                      {currentStock}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleAdjustStock(p, 1)}
-                      disabled={isProcessing}
-                      style={{ width: 26, height: 26, borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-                    >
-                      <HiPlus size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleAdjustStock(p, 5)}
-                      disabled={isProcessing}
-                      style={{ padding: '3px 7px', borderRadius: 6, border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}
-                    >
-                      +5
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleAdjustStock(p, 10)}
-                      disabled={isProcessing}
-                      style={{ padding: '3px 7px', borderRadius: 6, border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}
-                    >
-                      +10
-                    </button>
-                  </div>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>
+                    Stock: <strong style={{ color: '#0f172a' }}>{currentStock}</strong>
+                  </span>
 
                   <button
                     type="button"

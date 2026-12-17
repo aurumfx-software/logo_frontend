@@ -676,44 +676,40 @@ export default function ProductDetailPage() {
             )}
 
             {/* Size Selector */}
-            {product.sizes && product.sizes.length > 0 && (
-              <div>
-                <h4 className="mkt-size-section-title">Select Size / Variant</h4>
-                <div className="mkt-size-chips-row">
-                  {product.sizes.map((sz) => {
-                    const hasSzStock = hasPerSizeStocks && sz in sizeStocksMap;
-                    const szStockCount = hasSzStock ? Number(sizeStocksMap[sz] || 0) : null;
-                    const szOut = isProductOutOfStock || (hasSzStock && szStockCount <= 0);
-                    return (
-                      <button
-                        key={sz}
-                        type="button"
-                        onClick={() => {
-                          setSelectedSize(sz);
-                          if (hasSzStock && szStockCount > 0 && quantity > szStockCount) {
-                            setQuantity(Math.max(minRequiredQty, szStockCount));
-                          }
-                        }}
-                        className={`mkt-size-chip ${selectedSize === sz ? 'is-active' : ''}`}
-                        style={
-                          szOut
-                            ? {
-                                opacity: 0.65,
-                                borderColor: selectedSize === sz ? '#dc2626' : '#fca5a5',
-                                background: selectedSize === sz ? '#fef2f2' : '#f8fafc',
-                                color: '#991b1b',
-                                textDecoration: 'line-through',
-                              }
-                            : undefined
-                        }
-                      >
-                        {sz}{szOut ? ' (Out of Stock)' : hasSzStock && szStockCount <= 5 ? ` (${szStockCount} left)` : ''}
-                      </button>
-                    );
-                  })}
+            {(() => {
+              const visibleSizes = (product.sizes || []).filter((sz) => {
+                const hasSzStock = hasPerSizeStocks && sz in sizeStocksMap;
+                return !hasSzStock || Number(sizeStocksMap[sz] || 0) > 0;
+              });
+              if (visibleSizes.length === 0) return null;
+              return (
+                <div>
+                  <h4 className="mkt-size-section-title">Select Size / Variant</h4>
+                  <div className="mkt-size-chips-row">
+                    {visibleSizes.map((sz) => {
+                      const hasSzStock = hasPerSizeStocks && sz in sizeStocksMap;
+                      const szStockCount = hasSzStock ? Number(sizeStocksMap[sz] || 0) : null;
+                      const szOut = isProductOutOfStock;
+                      return (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() => {
+                            setSelectedSize(sz);
+                            if (hasSzStock && szStockCount > 0 && quantity > szStockCount) {
+                              setQuantity(Math.max(minRequiredQty, szStockCount));
+                            }
+                          }}
+                          className={`mkt-size-chip ${selectedSize === sz ? 'is-active' : ''}`}
+                        >
+                          {sz}{hasSzStock && szStockCount <= 5 ? ` (${szStockCount} left)` : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Quantity Selector */}
             {!isOutOfStock && (
