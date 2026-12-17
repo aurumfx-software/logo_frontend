@@ -1405,7 +1405,7 @@ export default function SellerOrdersPanel({
 
             {(() => {
               const filteredTxns = sellerWalletEntries.filter((e) => {
-                if (walletFilter === 'CREDIT') return e.direction === 'CREDIT';
+                if (walletFilter === 'CREDIT') return e.direction === 'CREDIT' || e.direction === 'ESCROW';
                 if (walletFilter === 'COD') return e.paymentMethod === 'COD';
                 if (walletFilter === 'DEBIT') return e.direction === 'DEBIT' || e.direction === 'HISTORY' || e.paymentStatus === 'REFUNDED';
                 return true;
