@@ -2049,7 +2049,7 @@ export default function SellerOrdersPanel({
                             ✓ Stock Restored
                           </span>
                         </div>
-                        {pm.isOnline && ['PAID', 'REFUND_PENDING'].includes(pSt) && (
+                        {pMeta.isOnline && ['PAID', 'REFUND_PENDING'].includes(String(ord.payment_status || '').toUpperCase()) && (
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 12px', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, fontSize: 12 }}>
                             <span style={{ color: '#1e40af', fontWeight: 700 }}>
                               Customer paid ₹{totalAmt.toFixed(2)} online (Razorpay) before dispatch. Refund back to customer&apos;s original Razorpay account:
@@ -2064,7 +2064,7 @@ export default function SellerOrdersPanel({
                             </button>
                           </div>
                         )}
-                        {pm.isOnline && pSt === 'REFUNDED' && (
+                        {pMeta.isOnline && String(ord.payment_status || '').toUpperCase() === 'REFUNDED' && (
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 12px', background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 10, fontSize: 12 }}>
                             <span style={{ color: '#047857', fontWeight: 800 }}>
                               ✓ Refunded ₹{totalAmt.toFixed(2)} via Razorpay to customer&apos;s original account
