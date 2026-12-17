@@ -102,10 +102,7 @@ export default function OrderConfirmedPage() {
   }
 
   const prodTitle = product?.name || buyerOrder?.product_name || 'Kerala Marketplace Item';
-  const prodImg =
-    product?.image ||
-    buyerOrder?.product_image ||
-    'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=300';
+  const prodImg = product?.image || buyerOrder?.product_image || '';
   const customerName = deliveryAddress?.name || buyerOrder?.buyer_name || 'Customer';
   const customerPhone = deliveryAddress?.phone || buyerOrder?.buyer_phone || '';
   const fullAddress =
@@ -232,11 +229,17 @@ export default function OrderConfirmedPage() {
               </div>
 
               <div style={{ padding: '20px', display: 'flex', gap: '18px', alignItems: 'flex-start' }}>
-                <img
-                  src={prodImg}
-                  alt={prodTitle}
-                  style={{ width: '90px', height: '90px', borderRadius: '12px', objectFit: 'cover', background: '#f8fafc', border: '1px solid #e2e8f0', flexShrink: 0 }}
-                />
+                {prodImg ? (
+                  <img
+                    src={prodImg}
+                    alt={prodTitle}
+                    style={{ width: '90px', height: '90px', borderRadius: '12px', objectFit: 'cover', background: '#f8fafc', border: '1px solid #e2e8f0', flexShrink: 0 }}
+                  />
+                ) : (
+                  <div style={{ width: '90px', height: '90px', borderRadius: '12px', background: '#f1f5f9', border: '1px solid #e2e8f0', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: '11px', fontWeight: 700 }}>
+                    No Image
+                  </div>
+                )}
                 <div style={{ flex: 1 }}>
                   <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>{prodTitle}</h4>
                   <div style={{ display: 'flex', gap: '12px', fontSize: '12.5px', color: '#64748b', marginBottom: '8px' }}>

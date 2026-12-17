@@ -1200,15 +1200,17 @@ export default function OrderTrackingPage() {
               </div>
 
               <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-                <img
-                  src={formatMediaUrl(order.product_image) || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200'}
-                  alt={order.product_name}
-                  onError={(e) => {
-                    e.currentTarget.onerror = null;
-                    e.currentTarget.src = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200';
-                  }}
-                  style={{ width: '84px', height: '84px', borderRadius: '12px', objectFit: 'cover', background: '#f8fafc', border: '1px solid #e2e8f0', flexShrink: 0 }}
-                />
+                {formatMediaUrl(order.product_image) ? (
+                  <img
+                    src={formatMediaUrl(order.product_image)}
+                    alt={order.product_name}
+                    style={{ width: '84px', height: '84px', borderRadius: '12px', objectFit: 'cover', background: '#f8fafc', border: '1px solid #e2e8f0', flexShrink: 0 }}
+                  />
+                ) : (
+                  <div style={{ width: '84px', height: '84px', borderRadius: '12px', background: '#f1f5f9', border: '1px solid #e2e8f0', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: '11px', fontWeight: 700 }}>
+                    No Image
+                  </div>
+                )}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <h4 style={{ margin: '0 0 6px', fontSize: '14.5px', fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>
                     {order.product_name || 'Kerala Marketplace Item'}

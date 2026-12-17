@@ -286,11 +286,17 @@ export default function EcommerceOrdersAdmin() {
                   <HiCube size={17} color="#2563eb" /> Product Details
                 </h3>
                 <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <img
-                    src={prod.images?.[0] ? formatMediaUrl(prod.images[0]) : 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=120'}
-                    alt={prod.name || 'Product'}
-                    style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', border: '1px solid #e2e8f0' }}
-                  />
+                  {prod.images?.[0] ? (
+                    <img
+                      src={formatMediaUrl(prod.images[0])}
+                      alt={prod.name || 'Product'}
+                      style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', border: '1px solid #e2e8f0' }}
+                    />
+                  ) : (
+                    <div style={{ width: 64, height: 64, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: 10, fontWeight: 700 }}>
+                      No Img
+                    </div>
+                  )}
                   <div style={{ flex: 1, minWidth: 200, fontSize: 12.5 }}>
                     <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{prod.name || 'Product'}</div>
                     <div style={{ color: '#64748b', marginTop: 2 }}>

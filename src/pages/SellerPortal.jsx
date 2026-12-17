@@ -590,12 +590,16 @@ export default function SellerPortal() {
                           flexDirection: 'column',
                         }}
                       >
-                        <div style={{ height: 180, position: 'relative', overflow: 'hidden' }}>
-                          <img
-                            src={p.images?.[0] || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
-                            alt={p.name}
-                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          />
+                        <div style={{ height: 180, position: 'relative', overflow: 'hidden', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          {p.images?.[0] ? (
+                            <img
+                              src={p.images[0]}
+                              alt={p.name}
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            />
+                          ) : (
+                            <span style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8' }}>No Image</span>
+                          )}
                           <div style={{ position: 'absolute', top: 10, left: 10 }}>
                             <span
                               style={{

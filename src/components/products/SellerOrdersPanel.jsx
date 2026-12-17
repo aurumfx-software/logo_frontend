@@ -2094,11 +2094,17 @@ export default function SellerOrdersPanel({
                         style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', padding: 10, background: '#f8fafc', borderRadius: 10, cursor: 'pointer', border: '1px solid #e2e8f0' }}
                       >
                         <div style={{ display: 'flex', gap: 12, alignItems: 'center', minWidth: 0 }}>
-                          <img
-                            src={ord.product_image ? formatMediaUrl(ord.product_image) : 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=120'}
-                            alt={ord.product_name}
-                            style={{ width: 60, height: 60, borderRadius: 8, objectFit: 'cover', flexShrink: 0, background: '#e2e8f0' }}
-                          />
+                          {ord.product_image ? (
+                            <img
+                              src={formatMediaUrl(ord.product_image)}
+                              alt={ord.product_name}
+                              style={{ width: 60, height: 60, borderRadius: 8, objectFit: 'cover', flexShrink: 0, background: '#e2e8f0' }}
+                            />
+                          ) : (
+                            <div style={{ width: 60, height: 60, borderRadius: 8, flexShrink: 0, background: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontSize: 10, fontWeight: 700 }}>
+                              No Img
+                            </div>
+                          )}
                           <div style={{ minWidth: 0 }}>
                             <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>{ord.product_name || 'Product'}</div>
                             <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
@@ -2777,11 +2783,17 @@ export default function SellerOrdersPanel({
 
               <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 14 }}>
                 <div style={{ width: 120, flexShrink: 0 }}>
-                  <img
-                    src={activeImg ? formatMediaUrl(activeImg) : 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=240'}
-                    alt={prod?.name || ord?.product_name || 'Product'}
-                    style={{ width: 120, height: 120, borderRadius: 12, objectFit: 'cover', background: '#f1f5f9', border: '1px solid #e2e8f0' }}
-                  />
+                  {activeImg ? (
+                    <img
+                      src={formatMediaUrl(activeImg)}
+                      alt={prod?.name || ord?.product_name || 'Product'}
+                      style={{ width: 120, height: 120, borderRadius: 12, objectFit: 'cover', background: '#f1f5f9', border: '1px solid #e2e8f0' }}
+                    />
+                  ) : (
+                    <div style={{ width: 120, height: 120, borderRadius: 12, background: '#f1f5f9', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: 12, fontWeight: 700 }}>
+                      No Image
+                    </div>
+                  )}
                   {rawImages.length > 1 && (
                     <div style={{ display: 'flex', gap: 4, marginTop: 6, flexWrap: 'wrap' }}>
                       {rawImages.slice(0, 4).map((imgUrl, i) => (

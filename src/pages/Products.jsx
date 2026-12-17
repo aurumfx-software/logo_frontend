@@ -967,7 +967,7 @@ export default function Products() {
 
               const renderProductCard = (p) => {
                 const isLive = Boolean(p.is_active && p.approval_status === 'APPROVED');
-                const mainImg = p.images?.[0] ? formatMediaUrl(p.images[0]) : 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
+                const mainImg = p.images?.[0] ? formatMediaUrl(p.images[0]) : '';
 
                 return (
                   <div
@@ -984,12 +984,16 @@ export default function Products() {
                     }}
                   >
                     {/* Image & Badges Header */}
-                    <div style={{ height: 190, position: 'relative', overflow: 'hidden' }}>
-                      <img
-                        src={mainImg}
-                        alt={p.name}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      />
+                    <div style={{ height: 190, position: 'relative', overflow: 'hidden', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      {mainImg ? (
+                        <img
+                          src={mainImg}
+                          alt={p.name}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                      ) : (
+                        <span style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8' }}>No Image</span>
+                      )}
                       {/* Live On/Off Badge */}
                       <div style={{ position: 'absolute', top: 10, left: 10 }}>
                         <span

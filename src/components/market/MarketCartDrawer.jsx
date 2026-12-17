@@ -283,11 +283,17 @@ export default function MarketCartDrawer({
                         alignItems: 'center',
                       }}
                     >
-                      <img
-                        src={p.image || p.images?.[0] || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200'}
-                        alt={p.name}
-                        style={{ width: '64px', height: '64px', borderRadius: '8px', objectFit: 'cover' }}
-                      />
+                      {p.image || p.images?.[0] ? (
+                        <img
+                          src={p.image || p.images?.[0]}
+                          alt={p.name}
+                          style={{ width: '64px', height: '64px', borderRadius: '8px', objectFit: 'cover', background: '#f1f5f9' }}
+                        />
+                      ) : (
+                        <div style={{ width: '64px', height: '64px', borderRadius: '8px', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: '10px', fontWeight: 700, flexShrink: 0 }}>
+                          No Img
+                        </div>
+                      )}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <h4
                           onClick={() => {
@@ -394,11 +400,17 @@ export default function MarketCartDrawer({
 
                     return (
                       <div key={`${item.product?.id}-${item.size}-${idx}`} className="mkt-cart-item">
-                        <img
-                          src={item.product?.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200'}
-                          alt={item.product?.name}
-                          className="mkt-cart-item-img"
-                        />
+                        {item.product?.image ? (
+                          <img
+                            src={item.product.image}
+                            alt={item.product?.name}
+                            className="mkt-cart-item-img"
+                          />
+                        ) : (
+                          <div className="mkt-cart-item-img" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f1f5f9', color: '#94a3b8', fontSize: '10px', fontWeight: 700 }}>
+                            No Img
+                          </div>
+                        )}
                         <div className="mkt-cart-item-details">
                           <div>
                             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
@@ -511,15 +523,17 @@ export default function MarketCartDrawer({
                       </div>
 
                       <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                        <img
-                          src={formatMediaUrl(ord.product_image) || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200'}
-                          alt={ord.product_name}
-                          onError={(e) => {
-                            e.currentTarget.onerror = null;
-                            e.currentTarget.src = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200';
-                          }}
-                          style={{ width: '48px', height: '48px', borderRadius: '6px', objectFit: 'cover', background: '#f1f5f9' }}
-                        />
+                        {formatMediaUrl(ord.product_image) ? (
+                          <img
+                            src={formatMediaUrl(ord.product_image)}
+                            alt={ord.product_name}
+                            style={{ width: '48px', height: '48px', borderRadius: '6px', objectFit: 'cover', background: '#f1f5f9' }}
+                          />
+                        ) : (
+                          <div style={{ width: '48px', height: '48px', borderRadius: '6px', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: '9px', fontWeight: 700, flexShrink: 0 }}>
+                            No Img
+                          </div>
+                        )}
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <h6 style={{ margin: 0, fontSize: '12px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {ord.product_name}

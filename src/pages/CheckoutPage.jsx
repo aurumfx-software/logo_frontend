@@ -334,7 +334,8 @@ export default function CheckoutPage() {
     );
   }
 
-  const thumbImg = product.image || product.images?.[0] || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=300';
+  const thumbImg = product.image || product.images?.[0] || '';
+  const retDays = Number(product.return_days ?? 7);
 
   return (
     <div className="mkt-page-wrapper">
@@ -507,11 +508,17 @@ export default function CheckoutPage() {
                   </div>
 
                   <div style={{ padding: '20px', display: 'flex', gap: '18px', alignItems: 'flex-start' }}>
-                    <img
-                      src={thumbImg}
-                      alt={product.name}
-                      style={{ width: '90px', height: '90px', borderRadius: '12px', objectFit: 'cover', background: '#f1f5f9', border: '1px solid #e2e8f0', flexShrink: 0 }}
-                    />
+                    {thumbImg ? (
+                      <img
+                        src={thumbImg}
+                        alt={product.name}
+                        style={{ width: '90px', height: '90px', borderRadius: '12px', objectFit: 'cover', background: '#f1f5f9', border: '1px solid #e2e8f0', flexShrink: 0 }}
+                      />
+                    ) : (
+                      <div style={{ width: '90px', height: '90px', borderRadius: '12px', background: '#f1f5f9', border: '1px solid #e2e8f0', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: '11px', fontWeight: 700 }}>
+                        No Image
+                      </div>
+                    )}
                     <div style={{ flex: 1 }}>
                       <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>{product.name}</h4>
                       <div style={{ display: 'flex', gap: '10px', fontSize: '12px', color: '#64748b', marginBottom: '12px' }}>
@@ -578,8 +585,12 @@ export default function CheckoutPage() {
                   <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <HiSparkles size={24} color="#2563eb" />
                     <div>
-                      <h5 style={{ margin: 0, fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>Easy 7-Day Returns</h5>
-                      <span style={{ fontSize: '11px', color: '#64748b' }}>Hassle-free replacement policy</span>
+                      <h5 style={{ margin: 0, fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>
+                        {retDays > 0 ? `Easy ${retDays}-Day Returns` : 'No Return Policy'}
+                      </h5>
+                      <span style={{ fontSize: '11px', color: '#64748b' }}>
+                        {retDays > 0 ? 'Hassle-free replacement policy' : 'This item is non-returnable'}
+                      </span>
                     </div>
                   </div>
                 </div>

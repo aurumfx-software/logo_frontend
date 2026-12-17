@@ -225,9 +225,7 @@ export default function LandingProductsSection({
               const unitP = Number(item.price) || 0;
               const origP = item.original_price ? Number(item.original_price) : 0;
               const discount = origP > unitP ? Math.round(((origP - unitP) / origP) * 100) : 0;
-              const mainImg =
-                item.images?.[0] ||
-                'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
+              const mainImg = item.images?.[0] || '';
 
               return (
                 <div
@@ -256,19 +254,23 @@ export default function LandingProductsSection({
                   }}
                 >
                   {/* Image container */}
-                  <div style={{ position: 'relative', width: '100%', height: 210, overflow: 'hidden' }}>
-                    <img
-                      src={mainImg}
-                      alt={item.name}
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                        transition: 'transform 0.4s ease',
-                      }}
-                      onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.05)')}
-                      onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1.0)')}
-                    />
+                  <div style={{ position: 'relative', width: '100%', height: 210, overflow: 'hidden', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {mainImg ? (
+                      <img
+                        src={mainImg}
+                        alt={item.name}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover',
+                          transition: 'transform 0.4s ease',
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.05)')}
+                        onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1.0)')}
+                      />
+                    ) : (
+                      <span style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8' }}>No Image</span>
+                    )}
 
                     {/* Discount Badge */}
                     {discount > 0 && (
