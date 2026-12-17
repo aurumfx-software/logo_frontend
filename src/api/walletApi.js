@@ -191,6 +191,15 @@ export async function adminRefundReturnRazorpay(returnId) {
   return data;
 }
 
+export async function fetchAdminEarnedCommissions() {
+  const response = await apiFetch('/api/v1/admin/earned-commissions');
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to fetch earned commissions');
+  }
+  return data;
+}
+
 /**
  * Admin Wallet Transactions (Full list and platform cash from wallet route)
  * GET /api/v1/wallet/admin/transactions?page=1&page_size=20&cash_page=1&cash_page_size=20

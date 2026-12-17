@@ -45,6 +45,7 @@ import {
   fetchAdminOnlineEscrow,
   fetchAdminReturnRazorpayRefunds,
   adminRefundReturnRazorpay,
+  fetchAdminEarnedCommissions,
   adminSendFunds,
   fetchAdminWithdrawals,
   sendAdminWithdrawal,
@@ -63,6 +64,7 @@ export default function CompanyWallet() {
   const [refundingCancelId, setRefundingCancelId] = useState(null);
   const [adminOnlineEscrow, setAdminOnlineEscrow] = useState({ held_gross_total: 0, held_net_total: 0, held_commission_total: 0, data: [] });
   const [returnRazorpayRefunds, setReturnRazorpayRefunds] = useState({ pending_total: 0, refunded_total: 0, pending_count: 0, refunded_count: 0, data: [] });
+  const [earnedCommData, setEarnedCommData] = useState({ total_earned: 0, cod_earned: 0, online_earned: 0, count: 0, data: [] });
 
   // ── Added Fund State (Admin Capital Float) ──
   const [addedFundBalance, setAddedFundBalance] = useState(() => {
@@ -268,12 +270,13 @@ export default function CompanyWallet() {
           setLedgerPage(targetLedgerPage);
           setLedgerTotalPages(Math.max(1, Math.ceil(totalCount / ledgerPageSize)));
         } else if (activeTab === 'product_commission') {
-          const [res, codRes, cancelRefundRes, escrowRes, returnRefundRes] = await Promise.all([
+          const [res, codRes, cancelRefundRes, escrowRes, returnRefundRes, earnedRes] = await Promise.all([
             fetchAdminProductCommissions(targetLedgerPage, ledgerPageSize),
             fetchAdminCodCommissions('ALL').catch(() => null),
             fetchAdminCancelledOnlineRefunds().catch(() => null),
             fetchAdminOnlineEscrow().catch(() => null),
             fetchAdminReturnRazorpayRefunds().catch(() => null),
+            fetchAdminEarnedCommissions().catch(() => null),
           ]);
           const list = Array.isArray(res?.data) ? res.data : [];
           const scoped = isSuperAdminUser ? list : [];
@@ -286,6 +289,7 @@ export default function CompanyWallet() {
           if (cancelRefundRes && isSuperAdminUser) setCancelledRefunds(cancelRefundRes);
           if (escrowRes && isSuperAdminUser) setAdminOnlineEscrow(escrowRes);
           if (returnRefundRes && isSuperAdminUser) setReturnRazorpayRefunds(returnRefundRes);
+          if (earnedRes && isSuperAdminUser) setEarnedCommData(earnedRes);
         } else {
           // activeTab === 'added_fund'
           const res = await fetchAdminWalletTransactions({
@@ -2223,7 +2227,7 @@ export default function CompanyWallet() {
               : [];
 
           const visibleLedgerRows =
-            prodCommFilter === 'PENDING_COD' || prodCommFilter === 'ONLINE_ESCROW' || prodCommFilter === 'CANCELLED_REFUNDS'
+            prodCommFilter === 'PENDING_COD' || prodCommFilter === 'ONLINE_ESCROW' || prodCommFilter === 'CANCELLED_REFUNDS' || prodCommFilter === 'EARNED_COMMISSIONS'
               ? []
               : prodCommFilter === 'COD'
               ? codLedgerRows
@@ -2238,6 +2242,7 @@ export default function CompanyWallet() {
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
                 {[
                   { key: 'ALL', label: `All (${allCodRows.length + productCommData.length})` },
+                  { key: 'EARNED_COMMISSIONS', label: `Earned Commissions (${earnedCommData.count || 0}) · ₹${Number(earnedCommData.total_earned || 0).toFixed(2)}` },
                   { key: 'ONLINE_ESCROW', label: `Escrow & Payout Countdown (${escrowRows.length}) · ₹${Number(adminOnlineEscrow.held_gross_total || 0).toFixed(2)}` },
                   { key: 'CANCELLED_REFUNDS', label: `Cancelled & Return Refunds (${(cancelledRefunds?.data || []).length + (returnRazorpayRefunds?.data || []).length}) · ₹${(Number(cancelledRefunds.pending_total || 0) + Number(returnRazorpayRefunds.pending_total || 0)).toFixed(2)}` },
                   { key: 'PENDING_COD', label: `Pending COD (${pendingCodRows.length}) · ₹${Number(adminCodComm.pending_total || 0).toFixed(2)}` },
@@ -2366,6 +2371,75 @@ export default function CompanyWallet() {
               {prodCommFilter === 'PENDING_COD' && visibleCodReceivables.length === 0 && (
                 <div style={{ padding: 24, borderRadius: 12, background: '#F8FAFC', border: '1px solid #E2E8F0', textAlign: 'center', color: '#64748B', fontSize: 13 }}>
                   No pending COD commissions from sellers.
+                </div>
+              )}
+
+              {prodCommFilter === 'EARNED_COMMISSIONS' && (
+                <div style={{ marginBottom: 20, padding: 16, borderRadius: 12, background: '#ECFDF5', border: '1px solid #A7F3D0' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                    <div>
+                      <strong style={{ fontSize: 14, color: '#065F46' }}>
+                        Commissions Received from Sellers ({earnedCommData.count || 0})
+                      </strong>
+                      <div style={{ fontSize: 12, color: '#047857', marginTop: 2 }}>
+                        Total Earned: <strong>₹{Number(earnedCommData.total_earned || 0).toFixed(2)}</strong> · From COD: <strong>₹{Number(earnedCommData.cod_earned || 0).toFixed(2)}</strong> · From Online (Razorpay): <strong>₹{Number(earnedCommData.online_earned || 0).toFixed(2)}</strong>
+                      </div>
+                    </div>
+                  </div>
+                  {(earnedCommData.data || []).length === 0 ? (
+                    <div style={{ padding: 20, textAlign: 'center', color: '#64748B', fontSize: 13 }}>No commissions received from sellers yet.</div>
+                  ) : (
+                    <div className="table-container">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Order #</th>
+                            <th>Source / Mode</th>
+                            <th>Seller</th>
+                            <th>Product</th>
+                            <th style={{ textAlign: 'right' }}>Sale Amount</th>
+                            <th style={{ textAlign: 'right' }}>Rate</th>
+                            <th style={{ textAlign: 'right' }}>Commission Received</th>
+                            <th>Razorpay ID</th>
+                            <th>Date &amp; Time</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {earnedCommData.data.map((row) => (
+                            <tr key={row.order_id}>
+                              <td style={{ fontWeight: 800 }}>#{row.order_code}</td>
+                              <td>
+                                <span style={{
+                                  fontSize: 10.5,
+                                  fontWeight: 800,
+                                  padding: '3px 8px',
+                                  borderRadius: 999,
+                                  background: row.payment_mode === 'COD' ? '#FEF3C7' : '#DBEAFE',
+                                  color: row.payment_mode === 'COD' ? '#B45309' : '#1D4ED8',
+                                }}>
+                                  {row.payment_source}
+                                </span>
+                              </td>
+                              <td>
+                                <div style={{ fontWeight: 700 }}>{row.seller_name || `Seller #${row.seller_id}`}</div>
+                                {row.seller_phone && <div style={{ fontSize: 11, color: '#64748B' }}>{row.seller_phone}</div>}
+                              </td>
+                              <td>{row.product_name || 'Product'}</td>
+                              <td style={{ textAlign: 'right', fontWeight: 700 }}>₹{Number(row.sale_amount || 0).toFixed(2)}</td>
+                              <td style={{ textAlign: 'right' }}>{Number(row.commission_percent || 0)}%</td>
+                              <td style={{ textAlign: 'right', fontWeight: 900, color: '#047857' }}>+₹{Number(row.commission_amount || 0).toFixed(2)}</td>
+                              <td style={{ fontSize: 11 }}>
+                                {row.razorpay_payment_id ? <code>{row.razorpay_payment_id}</code> : '—'}
+                              </td>
+                              <td style={{ fontSize: 11.5, color: '#475569' }}>
+                                {row.earned_at ? new Date(row.earned_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               )}
 
