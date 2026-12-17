@@ -445,10 +445,12 @@ export default function SellerOrdersPanel({
               ? 'ONLINE REFUNDED (HISTORY)'
               : 'ONLINE CANCELLED (HISTORY)'
             : 'COD CANCELLED (HISTORY)';
+        } else if (pm.isOnline || pSt === 'PAID') {
+          badge = 'HELD IN ADMIN ESCROW (RETURN WINDOW)';
         }
         return {
           key: `ord-${ord.id}`,
-          direction: isCanc ? 'HISTORY' : pm.isOnline || pSt === 'PAID' ? 'CREDIT' : 'PENDING_COD',
+          direction: isCanc ? 'HISTORY' : pm.isOnline || pSt === 'PAID' ? 'ESCROW' : 'PENDING_COD',
           badge,
           title: `${ord.product_name || 'Order'} (#${ord.order_code || ord.id})`,
           amount: Number(ord.total_price ?? ord.total_amount ?? 0),
@@ -467,16 +469,17 @@ export default function SellerOrdersPanel({
   }, [walletTransactions, sellerOrders, isMerchantPortal]);
 
   const displayedSellerBalance = useMemo(() => {
-    if (isMerchantPortal) {
-      return Number(walletSummary?.balance ?? 0);
+    if (walletSummary && walletSummary.balance !== undefined && walletSummary.balance !== null) {
+      return Math.max(0, Number(walletSummary.balance || 0));
     }
     const net = sellerWalletEntries.reduce((sum, entry) => {
+      if (!entry.rawTxn) return sum;
       if (entry.direction === 'CREDIT') return sum + Number(entry.amount || 0);
       if (entry.direction === 'DEBIT') return sum - Number(entry.amount || 0);
       return sum;
     }, 0);
     return Math.max(0, net);
-  }, [isMerchantPortal, walletSummary, sellerWalletEntries]);
+  }, [walletSummary, sellerWalletEntries]);
 
   useEffect(() => {
     if (isSellerSubscribed) {
