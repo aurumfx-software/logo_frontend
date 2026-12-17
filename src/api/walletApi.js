@@ -131,6 +131,17 @@ export async function fetchAdminCodCommissions(status = 'ALL') {
   return data;
 }
 
+export async function verifyAdminCodCommission(orderId) {
+  const response = await apiFetch(`/api/v1/admin/cod-commissions/${orderId}/verify`, {
+    method: 'POST',
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to verify COD commission');
+  }
+  return data;
+}
+
 /**
  * Admin Wallet Transactions (Full list and platform cash from wallet route)
  * GET /api/v1/wallet/admin/transactions?page=1&page_size=20&cash_page=1&cash_page_size=20

@@ -44,6 +44,11 @@ import {
   fetchSellerCodCommissions,
   paySellerCodCommission,
   payAllSellerCodCommissions,
+  createCodCommissionRazorpayOrder,
+  verifyCodCommissionRazorpay,
+  createAllCodCommissionRazorpayOrder,
+  verifyAllCodCommissionRazorpay,
+  refundCancelledOrderRazorpay,
   formatMediaUrl,
 } from '../../api/productApi';
 
@@ -179,6 +184,8 @@ export default function SellerOrdersPanel({
   const [payingCodOrderId, setPayingCodOrderId] = useState(null);
   const [payingAllCod, setPayingAllCod] = useState(false);
   const [codConfirmModal, setCodConfirmModal] = useState(null); // { mode: 'single', item } | { mode: 'all' }
+  const [refundingOrderId, setRefundingOrderId] = useState(null);
+  const [refundConfirmOrder, setRefundConfirmOrder] = useState(null);
   const [returnActionLoadingId, setReturnActionLoadingId] = useState(null);
   const [returnedToSellerIds, setReturnedToSellerIds] = useState(() => {
     try {
@@ -218,16 +225,62 @@ export default function SellerOrdersPanel({
     } catch (_) {}
   };
 
+  const ensureRazorpayScript = () =>
+    new Promise((resolve) => {
+      if (window.Razorpay) {
+        resolve(true);
+        return;
+      }
+      const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(true));
+        existing.addEventListener('error', () => resolve(false));
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+
   const handlePaySingleCodCommission = async (item) => {
+    if (!item?.can_send_to_admin) {
+      setErrorMsg(item?.return_lock_reason || 'Return window must complete before sending COD commission to Admin.');
+      return;
+    }
     setPayingCodOrderId(item.order_id);
     setErrorMsg('');
     try {
-      const res = await paySellerCodCommission(item.order_id);
-      setNoticeMsg(res?.message || `₹${Number(item.commission_amount || 0).toFixed(2)} sent to Admin!`);
-      await loadBankAndWallet();
+      const ok = await ensureRazorpayScript();
+      if (!ok || !window.Razorpay) throw new Error('Unable to load Razorpay Checkout. Please check your internet connection.');
+      const rz = await createCodCommissionRazorpayOrder(item.order_id);
+      const rzp = new window.Razorpay({
+        key: rz.key_id,
+        amount: rz.amount,
+        currency: rz.currency || 'INR',
+        name: 'Logo Platform',
+        description: `COD Admin Commission for Order #${item.order_code}`,
+        order_id: rz.razorpay_order_id,
+        handler: async (response) => {
+          try {
+            const vRes = await verifyCodCommissionRazorpay(item.order_id, response);
+            setNoticeMsg(vRes?.message || `₹${Number(item.commission_amount || 0).toFixed(2)} sent to Admin via Razorpay!`);
+            await loadBankAndWallet();
+          } catch (err) {
+            setErrorMsg(err?.message || 'Razorpay verification failed');
+          } finally {
+            setPayingCodOrderId(null);
+          }
+        },
+        modal: {
+          ondismiss: () => setPayingCodOrderId(null),
+        },
+        theme: { color: '#059669' },
+      });
+      rzp.open();
     } catch (err) {
-      setErrorMsg(err?.message || 'Failed to send COD commission to Admin');
-    } finally {
+      setErrorMsg(err?.message || 'Failed to initiate Razorpay COD commission payment');
       setPayingCodOrderId(null);
     }
   };
@@ -236,13 +289,52 @@ export default function SellerOrdersPanel({
     setPayingAllCod(true);
     setErrorMsg('');
     try {
-      const res = await payAllSellerCodCommissions();
-      setNoticeMsg(res?.message || 'All pending COD commissions sent to Admin!');
+      const ok = await ensureRazorpayScript();
+      if (!ok || !window.Razorpay) throw new Error('Unable to load Razorpay Checkout.');
+      const rz = await createAllCodCommissionRazorpayOrder();
+      const rzp = new window.Razorpay({
+        key: rz.key_id,
+        amount: rz.amount,
+        currency: rz.currency || 'INR',
+        name: 'Logo Platform',
+        description: `Bulk COD Admin Commission (${rz.count} orders)`,
+        order_id: rz.razorpay_order_id,
+        handler: async (response) => {
+          try {
+            const vRes = await verifyAllCodCommissionRazorpay(response);
+            setNoticeMsg(vRes?.message || 'Eligible COD commissions sent to Admin via Razorpay!');
+            await loadBankAndWallet();
+          } catch (err) {
+            setErrorMsg(err?.message || 'Razorpay bulk verification failed');
+          } finally {
+            setPayingAllCod(false);
+          }
+        },
+        modal: {
+          ondismiss: () => setPayingAllCod(false),
+        },
+        theme: { color: '#d97706' },
+      });
+      rzp.open();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to initiate Razorpay COD commission payment');
+      setPayingAllCod(false);
+    }
+  };
+
+  const handleRefundCancelledOnlineOrder = async (ord) => {
+    if (!ord) return;
+    setRefundingOrderId(ord.id);
+    setErrorMsg('');
+    try {
+      const res = await refundCancelledOrderRazorpay(ord.id);
+      setNoticeMsg(res?.message || `Refunded ₹${Number(ord.total_price ?? ord.total_amount ?? 0).toFixed(2)} via Razorpay!`);
+      if (onReload) await onReload();
       await loadBankAndWallet();
     } catch (err) {
-      setErrorMsg(err?.message || 'Failed to send COD commissions to Admin');
+      setErrorMsg(err?.message || 'Failed to refund cancelled order via Razorpay');
     } finally {
-      setPayingAllCod(false);
+      setRefundingOrderId(null);
     }
   };
 
@@ -340,14 +432,24 @@ export default function SellerOrdersPanel({
     );
 
     const orderEntries = (sellerOrders || [])
-      .filter((o) => String(o.status || '').toUpperCase() !== 'CANCELLED' && !ledgerOrderRefs.has(String(o.id)))
+      .filter((o) => !ledgerOrderRefs.has(String(o.id)))
       .map((ord) => {
         const pm = getPaymentMeta(ord);
+        const ordSt = String(ord.status || '').toUpperCase();
+        const isCanc = ordSt === 'CANCELLED';
         const pSt = String(ord.payment_status || (pm.isOnline ? 'PAID' : 'PENDING')).toUpperCase();
+        let badge = pm.isOnline ? 'ONLINE PAYMENT' : pSt === 'PAID' ? 'COD PAID' : 'COD TO COLLECT';
+        if (isCanc) {
+          badge = pm.isOnline
+            ? pSt === 'REFUNDED'
+              ? 'ONLINE REFUNDED (HISTORY)'
+              : 'ONLINE CANCELLED (HISTORY)'
+            : 'COD CANCELLED (HISTORY)';
+        }
         return {
           key: `ord-${ord.id}`,
-          direction: pm.isOnline || pSt === 'PAID' ? 'CREDIT' : 'PENDING_COD',
-          badge: pm.isOnline ? 'ONLINE PAYMENT' : pSt === 'PAID' ? 'COD PAID' : 'COD TO COLLECT',
+          direction: isCanc ? 'HISTORY' : pm.isOnline || pSt === 'PAID' ? 'CREDIT' : 'PENDING_COD',
+          badge,
           title: `${ord.product_name || 'Order'} (#${ord.order_code || ord.id})`,
           amount: Number(ord.total_price ?? ord.total_amount ?? 0),
           referenceId: `PRODUCT_ORDER:${ord.id}`,
@@ -609,15 +711,13 @@ export default function SellerOrdersPanel({
     setSearchQuery('');
   }, [mode]);
 
-  // Real-time sync: reload seller orders when buyer cancels/updates or every 30s
+  // Event-driven sync only (no automatic 30s page refresh)
   useEffect(() => {
     if (!isSellerSubscribed || !onReload) return;
     const handleSync = () => onReload();
     window.addEventListener('logo-seller-orders-changed', handleSync);
-    const timer = setInterval(handleSync, 30000);
     return () => {
       window.removeEventListener('logo-seller-orders-changed', handleSync);
-      clearInterval(timer);
     };
   }, [isSellerSubscribed, onReload]);
 
@@ -1083,25 +1183,28 @@ export default function SellerOrdersPanel({
             </div>
 
             {/* COD Commission Due to Admin Card */}
-            {(codCommData?.items || []).length > 0 && (
+            {(codCommData?.items || []).length > 0 && (() => {
+              const eligibleItems = (codCommData.items || []).filter((i) => !i.cod_commission_settled && i.can_send_to_admin);
+              const eligibleTotal = eligibleItems.reduce((acc, i) => acc + Number(i.commission_amount || 0), 0);
+              return (
               <div style={{ padding: 16, borderRadius: 14, background: '#fffbeb', border: '1px solid #fde68a', display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                   <div>
                     <div style={{ fontSize: 14, fontWeight: 900, color: '#92400e' }}>
-                      COD Commission Payable to Admin
+                      COD Commission Payable to Admin (via Razorpay)
                     </div>
                     <div style={{ fontSize: 12, color: '#b45309', marginTop: 2 }}>
-                      Pending to Send: <strong>₹{Number(codCommData.pending_total || 0).toFixed(2)}</strong> ({codCommData.pending_count || 0} orders) · Sent to Admin: <strong>₹{Number(codCommData.settled_total || 0).toFixed(2)}</strong> ({codCommData.settled_count || 0} orders)
+                      Pending: <strong>₹{Number(codCommData.pending_total || 0).toFixed(2)}</strong> ({codCommData.pending_count || 0} orders) · Ready after Return Window: <strong>₹{eligibleTotal.toFixed(2)}</strong> ({eligibleItems.length}) · Sent: <strong>₹{Number(codCommData.settled_total || 0).toFixed(2)}</strong> ({codCommData.settled_count || 0})
                     </div>
                   </div>
-                  {Number(codCommData.pending_total || 0) > 0 && (
+                  {eligibleTotal > 0 && (
                     <button
                       type="button"
                       disabled={payingAllCod}
-                      onClick={() => setCodConfirmModal({ mode: 'all' })}
+                      onClick={() => setCodConfirmModal({ mode: 'all', eligibleTotal, eligibleCount: eligibleItems.length })}
                       style={{ padding: '8px 14px', borderRadius: 10, border: 'none', background: '#d97706', color: '#fff', fontSize: 12.5, fontWeight: 800, cursor: payingAllCod ? 'wait' : 'pointer' }}
                     >
-                      {payingAllCod ? 'Sending...' : `Send All to Admin (₹${Number(codCommData.pending_total || 0).toFixed(2)})`}
+                      {payingAllCod ? 'Opening Razorpay...' : `Pay Ready via Razorpay (₹${eligibleTotal.toFixed(2)})`}
                     </button>
                   )}
                 </div>
@@ -1112,27 +1215,56 @@ export default function SellerOrdersPanel({
                         <strong style={{ color: '#0f172a' }}>#{item.order_code}</strong> · {item.product_name || 'Product'}
                         <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
                           Sale: ₹{Number(item.sale_amount || 0).toFixed(2)} · Admin Fee ({Number(item.commission_percent || 0)}%): <strong style={{ color: '#b45309' }}>₹{Number(item.commission_amount || 0).toFixed(2)}</strong>
+                          {item.return_days > 0 && (
+                            <span style={{ marginLeft: 8, color: item.return_window_passed ? '#15803d' : '#b45309', fontWeight: 700 }}>
+                              · Return Window: {item.return_days}d {item.return_window_passed ? '(Completed)' : ''}
+                            </span>
+                          )}
                         </div>
+                        {!item.cod_commission_settled && item.return_lock_reason && (
+                          <div style={{ fontSize: 11, color: '#b45309', fontWeight: 700, marginTop: 3 }}>
+                            🔒 {item.return_lock_reason}
+                          </div>
+                        )}
+                        {item.cod_razorpay_payment_id && (
+                          <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                            Razorpay ID: <code>{item.cod_razorpay_payment_id}</code> · {item.cod_admin_verified ? 'Admin Verified ✓' : 'Awaiting Admin Verification'}
+                          </div>
+                        )}
                       </div>
                       {item.cod_commission_settled ? (
                         <span style={{ fontSize: 11.5, fontWeight: 800, padding: '5px 10px', borderRadius: 999, background: '#dcfce7', color: '#15803d' }}>
-                          Sent to Admin ✓
+                          {item.cod_admin_verified ? 'Admin Verified ✓' : 'Sent via Razorpay ✓'}
                         </span>
                       ) : (
                         <button
                           type="button"
-                          disabled={payingCodOrderId === item.order_id}
+                          disabled={payingCodOrderId === item.order_id || !item.can_send_to_admin}
                           onClick={() => setCodConfirmModal({ mode: 'single', item })}
-                          style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: '#059669', color: '#fff', fontSize: 12, fontWeight: 800, cursor: payingCodOrderId === item.order_id ? 'wait' : 'pointer' }}
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: 8,
+                            border: 'none',
+                            background: item.can_send_to_admin ? '#059669' : '#cbd5e1',
+                            color: item.can_send_to_admin ? '#fff' : '#475569',
+                            fontSize: 12,
+                            fontWeight: 800,
+                            cursor: !item.can_send_to_admin ? 'not-allowed' : payingCodOrderId === item.order_id ? 'wait' : 'pointer',
+                          }}
                         >
-                          {payingCodOrderId === item.order_id ? 'Sending...' : `Send ₹${Number(item.commission_amount || 0).toFixed(2)} to Admin`}
+                          {payingCodOrderId === item.order_id
+                            ? 'Opening Razorpay...'
+                            : !item.can_send_to_admin
+                            ? 'Locked (Return Window)'
+                            : `Pay ₹${Number(item.commission_amount || 0).toFixed(2)} via Razorpay`}
                         </button>
                       )}
                     </div>
                   ))}
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div>
@@ -1612,14 +1744,14 @@ export default function SellerOrdersPanel({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 18 }}>
               <div style={{ background: '#f8fafc', border: '1px solid #bfdbfe', borderRadius: 12, padding: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#1e3a8a' }}>Total Lifetime Sales</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#1e3a8a' }}>Total Sales History (Net Active)</span>
                   <HiCube size={16} color="#2563eb" />
                 </div>
                 <div style={{ fontSize: 20, fontWeight: 900, color: '#0f172a', margin: '4px 0' }}>
                   ₹{analytics.totalSales.toFixed(2)}
                 </div>
                 <div style={{ fontSize: 11, color: '#64748b' }}>
-                  Across {analytics.totalOrders} total orders
+                  History: {analytics.totalOrders} total orders
                   {analytics.cancelledO > 0 && (
                     <span style={{ color: '#dc2626', fontWeight: 700 }}>
                       {' '}· {analytics.cancelledO} cancelled (₹{analytics.cancelledAmt.toFixed(0)})
@@ -1630,27 +1762,27 @@ export default function SellerOrdersPanel({
 
               <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 12, padding: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#166534' }}>Online Paid (Prepaid)</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#166534' }}>Online Paid History (Active)</span>
                   <HiShieldCheck size={16} color="#15803d" />
                 </div>
                 <div style={{ fontSize: 20, fontWeight: 900, color: '#15803d', margin: '4px 0' }}>
                   ₹{analytics.onlinePaid.toFixed(2)}
                 </div>
                 <div style={{ fontSize: 11, color: '#15803d', fontWeight: 700 }}>
-                  {analytics.onlineCount} Online Order{analytics.onlineCount === 1 ? '' : 's'}
+                  {analytics.onlineCount} Active Online Order{analytics.onlineCount === 1 ? '' : 's'}
                 </div>
               </div>
 
               <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#92400e' }}>COD Cash to Collect</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 800, color: '#92400e' }}>COD History / To Collect</span>
                   <HiCash size={16} color="#b45309" />
                 </div>
                 <div style={{ fontSize: 20, fontWeight: 900, color: '#b45309', margin: '4px 0' }}>
                   ₹{analytics.codPending.toFixed(2)}
                 </div>
                 <div style={{ fontSize: 11, color: '#b45309', fontWeight: 700 }}>
-                  {analytics.codCount} COD Order{analytics.codCount === 1 ? '' : 's'}
+                  {analytics.codCount} Active COD Order{analytics.codCount === 1 ? '' : 's'}
                 </div>
               </div>
 
@@ -1917,6 +2049,29 @@ export default function SellerOrdersPanel({
                             ✓ Stock Restored
                           </span>
                         </div>
+                        {pm.isOnline && ['PAID', 'REFUND_PENDING'].includes(pSt) && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 12px', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, fontSize: 12 }}>
+                            <span style={{ color: '#1e40af', fontWeight: 700 }}>
+                              Customer paid ₹{totalAmt.toFixed(2)} online (Razorpay) before dispatch. Refund back to customer&apos;s original Razorpay account:
+                            </span>
+                            <button
+                              type="button"
+                              disabled={refundingOrderId === ord.id}
+                              onClick={() => setRefundConfirmOrder(ord)}
+                              style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 11.5, fontWeight: 800, cursor: refundingOrderId === ord.id ? 'wait' : 'pointer' }}
+                            >
+                              {refundingOrderId === ord.id ? 'Refunding...' : `Refund ₹${totalAmt.toFixed(2)} via Razorpay`}
+                            </button>
+                          </div>
+                        )}
+                        {pm.isOnline && pSt === 'REFUNDED' && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 12px', background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 10, fontSize: 12 }}>
+                            <span style={{ color: '#047857', fontWeight: 800 }}>
+                              ✓ Refunded ₹{totalAmt.toFixed(2)} via Razorpay to customer&apos;s original account
+                              {ord.razorpay_refund_id ? ` (Refund ID: ${ord.razorpay_refund_id})` : ''}
+                            </span>
+                          </div>
+                        )}
                         {(ord.courier_partner || ord.tracking_number) && (
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 12px', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, fontSize: 12 }}>
                             <span style={{ color: '#9a3412', fontWeight: 700 }}>
@@ -2897,26 +3052,26 @@ export default function SellerOrdersPanel({
             <p style={{ margin: '0 0 14px', fontSize: 13, color: '#475569', lineHeight: 1.5 }}>
               {codConfirmModal.mode === 'all' ? (
                 <>
-                  Send all pending COD commissions totaling{' '}
+                  Pay all eligible COD commissions (return window completed) totaling{' '}
                   <strong style={{ color: '#0f172a' }}>
-                    ₹{Number(codCommData.pending_total || 0).toFixed(2)}
+                    ₹{Number(codConfirmModal.eligibleTotal ?? codCommData.pending_total ?? 0).toFixed(2)}
                   </strong>{' '}
-                  ({codCommData.pending_count || 0} orders) to Admin?
+                  ({codConfirmModal.eligibleCount ?? codCommData.pending_count ?? 0} orders) to Admin via Razorpay?
                 </>
               ) : (
                 <>
-                  Send COD commission of{' '}
+                  Pay COD commission of{' '}
                   <strong style={{ color: '#0f172a' }}>
                     ₹{Number(codConfirmModal.item?.commission_amount || 0).toFixed(2)}
                   </strong>{' '}
                   for order{' '}
                   <strong>#{codConfirmModal.item?.order_code}</strong> (
-                  {codConfirmModal.item?.product_name || 'Product'}) to Admin?
+                  {codConfirmModal.item?.product_name || 'Product'}) to Admin via Razorpay?
                 </>
               )}
             </p>
             <div style={{ padding: '10px 12px', borderRadius: 10, background: '#fffbeb', border: '1px solid #fde68a', fontSize: 12, color: '#92400e', marginBottom: 16 }}>
-              This amount will be deducted from your Seller Wallet and credited to Admin&apos;s E-Commerce Product Commissions wallet.
+              Razorpay Checkout will open to pay Admin&apos;s E-Commerce Product Commissions account directly. Admin can verify the Razorpay payment ID.
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button
@@ -2959,10 +3114,72 @@ export default function SellerOrdersPanel({
                   cursor: 'pointer',
                 }}
               >
-                Confirm &amp; Send ₹
+                Confirm &amp; Open Razorpay ₹
                 {codConfirmModal.mode === 'all'
-                  ? Number(codCommData.pending_total || 0).toFixed(2)
+                  ? Number(codConfirmModal.eligibleTotal ?? codCommData.pending_total ?? 0).toFixed(2)
                   : Number(codConfirmModal.item?.commission_amount || 0).toFixed(2)}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {refundConfirmOrder && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: 16,
+          }}
+        >
+          <div
+            style={{
+              background: '#fff',
+              borderRadius: 16,
+              padding: 22,
+              width: '100%',
+              maxWidth: 420,
+              boxShadow: '0 20px 50px rgba(0,0,0,0.2)',
+            }}
+          >
+            <h3 style={{ margin: '0 0 8px', fontSize: 17, fontWeight: 900, color: '#0f172a' }}>
+              Confirm Razorpay Refund to Customer
+            </h3>
+            <p style={{ margin: '0 0 14px', fontSize: 13, color: '#475569', lineHeight: 1.5 }}>
+              Refund{' '}
+              <strong style={{ color: '#0f172a' }}>
+                ₹{Number(refundConfirmOrder.total_price ?? refundConfirmOrder.total_amount ?? 0).toFixed(2)}
+              </strong>{' '}
+              for cancelled order <strong>#{refundConfirmOrder.order_code}</strong> back to the customer&apos;s original Razorpay payment account?
+            </p>
+            <div style={{ padding: '10px 12px', borderRadius: 10, background: '#eff6ff', border: '1px solid #bfdbfe', fontSize: 12, color: '#1e40af', marginBottom: 16 }}>
+              This triggers an official Razorpay refund to the source account used at checkout and reverses any seller/commission wallet credits for this order.
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                disabled={Boolean(refundingOrderId)}
+                onClick={() => setRefundConfirmOrder(null)}
+                style={{ padding: '9px 16px', borderRadius: 10, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(refundingOrderId)}
+                onClick={async () => {
+                  const target = refundConfirmOrder;
+                  setRefundConfirmOrder(null);
+                  await handleRefundCancelledOnlineOrder(target);
+                }}
+                style={{ padding: '9px 16px', borderRadius: 10, border: 'none', background: '#2563eb', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}
+              >
+                Confirm Razorpay Refund
               </button>
             </div>
           </div>

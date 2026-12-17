@@ -2109,3 +2109,60 @@ export async function payAllSellerCodCommissions() {
   if (!res.ok) throw new Error(data.detail || data.message || 'Failed to send COD commissions to Admin');
   return data;
 }
+
+export async function createCodCommissionRazorpayOrder(orderId) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in first.');
+  const res = await apiFetch(`/api/v1/seller/cod-commissions/${orderId}/razorpay/order`, {
+    method: 'POST',
+    headers: _getActorHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to initialize Razorpay order');
+  return data;
+}
+
+export async function verifyCodCommissionRazorpay(orderId, payload) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in first.');
+  const res = await apiFetch(`/api/v1/seller/cod-commissions/${orderId}/razorpay/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ..._getActorHeaders() },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to verify Razorpay COD payment');
+  return data;
+}
+
+export async function createAllCodCommissionRazorpayOrder() {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in first.');
+  const res = await apiFetch('/api/v1/seller/cod-commissions/razorpay/order-all', {
+    method: 'POST',
+    headers: _getActorHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to initialize Razorpay bulk order');
+  return data;
+}
+
+export async function verifyAllCodCommissionRazorpay(payload) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in first.');
+  const res = await apiFetch('/api/v1/seller/cod-commissions/razorpay/verify-all', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ..._getActorHeaders() },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to verify Razorpay COD bulk payment');
+  return data;
+}
+
+export async function refundCancelledOrderRazorpay(orderId) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in first.');
+  const res = await apiFetch(`/api/v1/ecommerce/orders/${orderId}/refund-razorpay`, {
+    method: 'POST',
+    headers: _getActorHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to refund order via Razorpay');
+  return data;
+}

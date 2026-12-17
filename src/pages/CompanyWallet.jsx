@@ -39,6 +39,7 @@ import {
   fetchPlatformLedgerTransactions,
   fetchAdminProductCommissions,
   fetchAdminCodCommissions,
+  verifyAdminCodCommission,
   adminSendFunds,
   fetchAdminWithdrawals,
   sendAdminWithdrawal,
@@ -52,6 +53,7 @@ export default function CompanyWallet() {
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryData, setSummaryData] = useState(null);
   const [summaryError, setSummaryError] = useState('');
+  const [verifyingCodOrderId, setVerifyingCodOrderId] = useState(null);
 
   // ── Added Fund State (Admin Capital Float) ──
   const [addedFundBalance, setAddedFundBalance] = useState(() => {
@@ -2272,7 +2274,8 @@ export default function CompanyWallet() {
                           <th style={{ textAlign: 'right' }}>Sale Amount</th>
                           <th style={{ textAlign: 'right' }}>Rate</th>
                           <th style={{ textAlign: 'right' }}>Commission Due</th>
-                          <th style={{ textAlign: 'center' }}>Status</th>
+                          <th style={{ textAlign: 'center' }}>Razorpay / Return Window</th>
+                          <th style={{ textAlign: 'center' }}>Status / Verify</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -2289,11 +2292,44 @@ export default function CompanyWallet() {
                             <td style={{ textAlign: 'right', fontWeight: 900, color: row.cod_commission_settled ? '#15803D' : '#B45309' }}>
                               ₹{Number(row.commission_amount || 0).toFixed(2)}
                             </td>
+                            <td style={{ textAlign: 'center', fontSize: 11 }}>
+                              {row.cod_razorpay_payment_id ? (
+                                <code style={{ fontSize: 11, color: '#0F172A' }}>{row.cod_razorpay_payment_id}</code>
+                              ) : row.return_window_passed ? (
+                                <span style={{ color: '#15803D', fontWeight: 700 }}>Return Window Passed</span>
+                              ) : (
+                                <span style={{ color: '#B45309', fontWeight: 700 }}>
+                                  🔒 {row.days_remaining ?? row.return_days ?? 7}d Return Lock
+                                </span>
+                              )}
+                            </td>
                             <td style={{ textAlign: 'center' }}>
                               {row.cod_commission_settled ? (
-                                <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#DCFCE7', color: '#15803D' }}>
-                                  Successfully Credited ✓
-                                </span>
+                                row.cod_admin_verified ? (
+                                  <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#DCFCE7', color: '#15803D' }}>
+                                    Verified by Admin ✓
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={verifyingCodOrderId === row.order_id}
+                                    onClick={async () => {
+                                      setVerifyingCodOrderId(row.order_id);
+                                      try {
+                                        await verifyAdminCodCommission(row.order_id);
+                                        const codRes = await fetchAdminCodCommissions('ALL').catch(() => null);
+                                        if (codRes) setAdminCodComm(codRes);
+                                      } catch (err) {
+                                        alert(err?.message || 'Failed to verify COD commission');
+                                      } finally {
+                                        setVerifyingCodOrderId(null);
+                                      }
+                                    }}
+                                    style={{ padding: '4px 10px', borderRadius: 8, border: 'none', background: '#2563EB', color: '#fff', fontSize: 11, fontWeight: 800, cursor: verifyingCodOrderId === row.order_id ? 'wait' : 'pointer' }}
+                                  >
+                                    {verifyingCodOrderId === row.order_id ? 'Verifying...' : 'Verify Amount ✓'}
+                                  </button>
+                                )
                               ) : (
                                 <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#FEF3C7', color: '#B45309' }}>
                                   Pending from Seller
