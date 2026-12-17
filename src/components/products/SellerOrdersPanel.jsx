@@ -49,6 +49,7 @@ import {
   createAllCodCommissionRazorpayOrder,
   verifyAllCodCommissionRazorpay,
   requestAdminRefundForCancelledOrder,
+  fetchSellerOnlineEscrow,
   formatMediaUrl,
 } from '../../api/productApi';
 
@@ -181,6 +182,7 @@ export default function SellerOrdersPanel({
   const [sellerReturns, setSellerReturns] = useState([]);
   const [refreshingWallet, setRefreshingWallet] = useState(false);
   const [codCommData, setCodCommData] = useState({ pending_total: 0, settled_total: 0, pending_count: 0, settled_count: 0, items: [] });
+  const [onlineEscrowData, setOnlineEscrowData] = useState({ held_gross_total: 0, held_net_total: 0, released_net_total: 0, items: [] });
   const [payingCodOrderId, setPayingCodOrderId] = useState(null);
   const [payingAllCod, setPayingAllCod] = useState(false);
   const [codConfirmModal, setCodConfirmModal] = useState(null); // { mode: 'single', item } | { mode: 'all' }
@@ -198,14 +200,16 @@ export default function SellerOrdersPanel({
 
   const loadBankAndWallet = async () => {
     try {
-      const [bank, wallet, retList, txns, codComms] = await Promise.all([
+      const [bank, wallet, retList, txns, codComms, escrowRes] = await Promise.all([
         fetchSellerBankDetails().catch(() => null),
         fetchMyWalletSummary().catch(() => null),
         fetchSellerReturns().catch(() => []),
         fetchMyWalletTransactions(1, 50).catch(() => []),
         fetchSellerCodCommissions().catch(() => null),
+        fetchSellerOnlineEscrow().catch(() => null),
       ]);
       if (codComms) setCodCommData(codComms);
+      if (escrowRes) setOnlineEscrowData(escrowRes);
       if (Array.isArray(txns)) setWalletTransactions(txns);
       if (Array.isArray(retList)) {
         const orderIdSet = new Set((sellerOrders || []).map((o) => String(o.id)));
@@ -1197,6 +1201,44 @@ export default function SellerOrdersPanel({
               </div>
             </div>
 
+            {/* Online Orders Held in Admin Escrow (Releases After Return Days) */}
+            {(onlineEscrowData?.items || []).length > 0 && (
+              <div style={{ padding: 16, borderRadius: 14, background: '#eff6ff', border: '1px solid #bfdbfe', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 900, color: '#1e3a8a' }}>
+                      Online Orders Held in Admin Wallet (Return-Window Escrow)
+                    </div>
+                    <div style={{ fontSize: 12, color: '#1d4ed8', marginTop: 2 }}>
+                      Held in Admin Wallet: <strong>₹{Number(onlineEscrowData.held_gross_total || 0).toFixed(2)}</strong> · Your Net After Return Days: <strong>₹{Number(onlineEscrowData.held_net_total || 0).toFixed(2)}</strong> · Released to Wallet: <strong>₹{Number(onlineEscrowData.released_net_total || 0).toFixed(2)}</strong>
+                    </div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {onlineEscrowData.items.map((item) => (
+                    <div key={item.order_id} style={{ padding: '10px 12px', borderRadius: 10, background: '#fff', border: '1px solid #dbeafe', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <div style={{ fontSize: 12.5 }}>
+                        <strong style={{ color: '#0f172a' }}>#{item.order_code}</strong> · {item.product_name || 'Product'}
+                        <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                          Paid: ₹{Number(item.gross_amount || 0).toFixed(2)} · Admin Fee ({Number(item.commission_percent || 0)}%): -₹{Number(item.commission_amount || 0).toFixed(2)} · Your Net: <strong style={{ color: '#059669' }}>₹{Number(item.seller_net_amount || 0).toFixed(2)}</strong> · Return Window: <strong>{item.return_days}d</strong>
+                        </div>
+                      </div>
+                      <span style={{
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                        padding: '5px 10px',
+                        borderRadius: 999,
+                        background: item.released_to_seller ? '#dcfce7' : '#fef3c7',
+                        color: item.released_to_seller ? '#15803d' : '#92400e',
+                      }}>
+                        {item.status_label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* COD Commission Due to Admin Card */}
             {(codCommData?.items || []).length > 0 && (() => {
               const eligibleItems = (codCommData.items || []).filter((i) => !i.cod_commission_settled && i.can_send_to_admin);
@@ -1983,6 +2025,11 @@ export default function SellerOrdersPanel({
                             {(Number(ord.commission_amount || 0) > 0 || Number(ord.commission_percent || 0) > 0) && (
                               <div style={{ fontSize: 11, fontWeight: 700, color: '#b45309', marginTop: 3 }}>
                                 Admin Commission ({Number(ord.commission_percent || 0)}%): -₹{Number(ord.commission_amount || 0).toFixed(2)} · Your Net: ₹{Math.max(0, totalAmt - Number(ord.commission_amount || 0)).toFixed(2)}
+                              </div>
+                            )}
+                            {pMeta.isOnline && ord.payout_status_label && !isCancelled && (
+                              <div style={{ fontSize: 11, fontWeight: 800, color: ord.payout_status === 'RELEASED_TO_SELLER' ? '#15803d' : '#1d4ed8', marginTop: 3 }}>
+                                ⏳ {ord.payout_status_label}
                               </div>
                             )}
                           </div>

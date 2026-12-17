@@ -42,6 +42,7 @@ import {
   verifyAdminCodCommission,
   fetchAdminCancelledOnlineRefunds,
   adminRefundCancelledOrderRazorpay,
+  fetchAdminOnlineEscrow,
   adminSendFunds,
   fetchAdminWithdrawals,
   sendAdminWithdrawal,
@@ -58,6 +59,7 @@ export default function CompanyWallet() {
   const [verifyingCodOrderId, setVerifyingCodOrderId] = useState(null);
   const [cancelledRefunds, setCancelledRefunds] = useState({ pending_total: 0, refunded_total: 0, pending_count: 0, refunded_count: 0, data: [] });
   const [refundingCancelId, setRefundingCancelId] = useState(null);
+  const [adminOnlineEscrow, setAdminOnlineEscrow] = useState({ held_gross_total: 0, held_net_total: 0, held_commission_total: 0, data: [] });
 
   // ── Added Fund State (Admin Capital Float) ──
   const [addedFundBalance, setAddedFundBalance] = useState(() => {
@@ -263,10 +265,11 @@ export default function CompanyWallet() {
           setLedgerPage(targetLedgerPage);
           setLedgerTotalPages(Math.max(1, Math.ceil(totalCount / ledgerPageSize)));
         } else if (activeTab === 'product_commission') {
-          const [res, codRes, cancelRefundRes] = await Promise.all([
+          const [res, codRes, cancelRefundRes, escrowRes] = await Promise.all([
             fetchAdminProductCommissions(targetLedgerPage, ledgerPageSize),
             fetchAdminCodCommissions('ALL').catch(() => null),
             fetchAdminCancelledOnlineRefunds().catch(() => null),
+            fetchAdminOnlineEscrow().catch(() => null),
           ]);
           const list = Array.isArray(res?.data) ? res.data : [];
           const scoped = isSuperAdminUser ? list : [];
@@ -277,6 +280,7 @@ export default function CompanyWallet() {
           setProductCommTotalPages(Math.max(1, res?.total_pages ?? Math.ceil(totalCount / ledgerPageSize)));
           if (codRes && isSuperAdminUser) setAdminCodComm(codRes);
           if (cancelRefundRes && isSuperAdminUser) setCancelledRefunds(cancelRefundRes);
+          if (escrowRes && isSuperAdminUser) setAdminOnlineEscrow(escrowRes);
         } else {
           // activeTab === 'added_fund'
           const res = await fetchAdminWalletTransactions({
@@ -1258,7 +1262,7 @@ export default function CompanyWallet() {
                 )}
               </div>
               <div style={{ fontSize: 12.5, color: '#CCFBF1', fontWeight: 600 }}>
-                E-Commerce Product Commissions
+                E-Commerce Product Commissions &amp; Escrow
               </div>
               <div
                 style={{
@@ -1276,7 +1280,7 @@ export default function CompanyWallet() {
                 {summaryLoading ? '—' : productCommissionBalance}
               </div>
               <div style={{ fontSize: 11.5, color: '#99F6E4', marginTop: 6 }}>
-                Platform commission earned from e-commerce product orders
+                Earned: ₹{Number(summaryData?.earned_product_commissions || 0).toFixed(2)} · Held Escrow: ₹{Number(summaryData?.online_escrow_held || 0).toFixed(2)}
               </div>
             </div>
             <div
@@ -2214,7 +2218,7 @@ export default function CompanyWallet() {
               : [];
 
           const visibleLedgerRows =
-            prodCommFilter === 'PENDING_COD'
+            prodCommFilter === 'PENDING_COD' || prodCommFilter === 'ONLINE_ESCROW' || prodCommFilter === 'CANCELLED_REFUNDS'
               ? []
               : prodCommFilter === 'COD'
               ? codLedgerRows
@@ -2222,11 +2226,15 @@ export default function CompanyWallet() {
               ? onlineLedgerRows
               : productCommData;
 
+          const escrowRows = adminOnlineEscrow?.data || [];
+
           return (
             <>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
                 {[
                   { key: 'ALL', label: `All (${allCodRows.length + productCommData.length})` },
+                  { key: 'ONLINE_ESCROW', label: `Escrow & Payout Countdown (${escrowRows.length}) · ₹${Number(adminOnlineEscrow.held_gross_total || 0).toFixed(2)}` },
+                  { key: 'CANCELLED_REFUNDS', label: `Cancelled Refunds (${(cancelledRefunds?.data || []).length}) · ₹${Number(cancelledRefunds.pending_total || 0).toFixed(2)}` },
                   { key: 'PENDING_COD', label: `Pending COD (${pendingCodRows.length}) · ₹${Number(adminCodComm.pending_total || 0).toFixed(2)}` },
                   { key: 'COD', label: `COD Credited (${codLedgerRows.length})` },
                   { key: 'ONLINE', label: `Online Payment (${onlineLedgerRows.length})` },
@@ -2356,7 +2364,72 @@ export default function CompanyWallet() {
                 </div>
               )}
 
-              {(cancelledRefunds?.data || []).length > 0 && (
+              {prodCommFilter === 'ONLINE_ESCROW' && (
+                <div style={{ marginBottom: 20, padding: 16, borderRadius: 12, background: '#F0FDFA', border: '1px solid #99F6E4' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                    <div>
+                      <strong style={{ fontSize: 14, color: '#0F766E' }}>
+                        Online Orders Held in Admin Escrow — Seller Payout Countdown ({escrowRows.length})
+                      </strong>
+                      <div style={{ fontSize: 12, color: '#0D9488', marginTop: 2 }}>
+                        Held Gross: <strong>₹{Number(adminOnlineEscrow.held_gross_total || 0).toFixed(2)}</strong> · Seller Share Pending: <strong>₹{Number(adminOnlineEscrow.held_net_total || 0).toFixed(2)}</strong> · Admin Commission: <strong>₹{Number(adminOnlineEscrow.held_commission_total || 0).toFixed(2)}</strong>
+                      </div>
+                    </div>
+                  </div>
+                  {escrowRows.length === 0 ? (
+                    <div style={{ padding: 20, textAlign: 'center', color: '#64748B', fontSize: 13 }}>No online orders found in escrow.</div>
+                  ) : (
+                    <div className="table-container">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Order #</th>
+                            <th>Seller</th>
+                            <th>Customer</th>
+                            <th>Product</th>
+                            <th style={{ textAlign: 'right' }}>Paid</th>
+                            <th style={{ textAlign: 'right' }}>Admin Fee</th>
+                            <th style={{ textAlign: 'right' }}>Seller Net</th>
+                            <th style={{ textAlign: 'center' }}>Return Window</th>
+                            <th style={{ textAlign: 'center' }}>Payout Countdown</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {escrowRows.map((row) => (
+                            <tr key={row.order_id}>
+                              <td style={{ fontWeight: 800 }}>#{row.order_code}</td>
+                              <td>
+                                <div style={{ fontWeight: 700 }}>{row.seller_name || `Seller #${row.seller_id}`}</div>
+                                {row.seller_phone && <div style={{ fontSize: 11, color: '#64748B' }}>{row.seller_phone}</div>}
+                              </td>
+                              <td>{row.buyer_name || 'Customer'}</td>
+                              <td>{row.product_name || 'Product'}</td>
+                              <td style={{ textAlign: 'right', fontWeight: 700 }}>₹{Number(row.gross_amount || 0).toFixed(2)}</td>
+                              <td style={{ textAlign: 'right', color: '#0F766E', fontWeight: 700 }}>₹{Number(row.commission_amount || 0).toFixed(2)} ({Number(row.commission_percent || 0)}%)</td>
+                              <td style={{ textAlign: 'right', fontWeight: 900, color: '#1E3A8A' }}>₹{Number(row.seller_net_amount || 0).toFixed(2)}</td>
+                              <td style={{ textAlign: 'center', fontWeight: 700 }}>{row.return_days}d</td>
+                              <td style={{ textAlign: 'center' }}>
+                                <span style={{
+                                  fontSize: 11,
+                                  fontWeight: 800,
+                                  padding: '3px 9px',
+                                  borderRadius: 999,
+                                  background: row.released_to_seller ? '#DCFCE7' : '#FEF3C7',
+                                  color: row.released_to_seller ? '#15803D' : '#92400E',
+                                }}>
+                                  {row.status_label}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {prodCommFilter === 'CANCELLED_REFUNDS' && (
                 <div style={{ marginBottom: 20, padding: 16, borderRadius: 12, background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
                     <div>
@@ -2368,6 +2441,9 @@ export default function CompanyWallet() {
                       </div>
                     </div>
                   </div>
+                  {cancelledRefunds.data.length === 0 ? (
+                    <div style={{ padding: 20, textAlign: 'center', color: '#64748B', fontSize: 13 }}>No cancelled online orders awaiting refund.</div>
+                  ) : (
                   <div className="table-container">
                     <table className="data-table">
                       <thead>
@@ -2438,6 +2514,7 @@ export default function CompanyWallet() {
                       </tbody>
                     </table>
                   </div>
+                  )}
                 </div>
               )}
 

@@ -2177,3 +2177,12 @@ export async function requestAdminRefundForCancelledOrder(orderId) {
   if (!res.ok) throw new Error(data.detail || data.message || 'Failed to send cancellation notice to Admin');
   return data;
 }
+
+export async function fetchSellerOnlineEscrow() {
+  if (!_isActorAuthenticated()) return { held_gross_total: 0, held_net_total: 0, released_net_total: 0, items: [] };
+  const res = await apiFetch('/api/v1/seller/online-escrow', {
+    headers: _getActorHeaders(),
+  });
+  if (!res.ok) return { held_gross_total: 0, held_net_total: 0, released_net_total: 0, items: [] };
+  return await res.json().catch(() => ({ held_gross_total: 0, held_net_total: 0, released_net_total: 0, items: [] }));
+}
