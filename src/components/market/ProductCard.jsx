@@ -49,13 +49,17 @@ export default function ProductCard({
         className="mkt-card mkt-card-horiz"
         style={{ width: '200px', flexShrink: 0 }}
       >
-        <div className="mkt-card-img-wrap" style={{ height: '150px', aspectRatio: 'unset' }}>
-          <img
-            src={product.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400'}
-            alt={product.name}
-            className="mkt-card-img"
-            loading="lazy"
-          />
+        <div className="mkt-card-img-wrap" style={{ height: '150px', aspectRatio: 'unset', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f1f5f9' }}>
+          {product.image ? (
+            <img
+              src={product.image}
+              alt={product.name}
+              className="mkt-card-img"
+              loading="lazy"
+            />
+          ) : (
+            <span style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8' }}>No Image</span>
+          )}
 
           {isOutOfStock ? (
             <span className="mkt-badge-stockout">OUT OF STOCK</span>
@@ -117,13 +121,17 @@ export default function ProductCard({
   return (
     <div onClick={handleCardClick} className="mkt-card">
       {/* Product Image Container */}
-      <div className="mkt-card-img-wrap">
-        <img
-          src={product.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500'}
-          alt={product.name}
-          className="mkt-card-img"
-          loading="lazy"
-        />
+      <div className="mkt-card-img-wrap" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f1f5f9' }}>
+        {product.image ? (
+          <img
+            src={product.image}
+            alt={product.name}
+            className="mkt-card-img"
+            loading="lazy"
+          />
+        ) : (
+          <span style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8' }}>No Image</span>
+        )}
 
         {/* Badges */}
         {isOutOfStock ? (

@@ -173,9 +173,7 @@ export function normalizeProduct(p) {
         discountPercent: sDiscount,
         discount_percent: sDiscount,
         images: sImgs,
-        image:
-          sImgs[0] ||
-          'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=300',
+        image: sImgs[0] || '',
         sizes: Array.isArray(s.sizes) ? s.sizes : [],
         size_stocks: s.size_stocks && typeof s.size_stocks === 'object' ? s.size_stocks : {},
         sizeStocks: s.size_stocks && typeof s.size_stocks === 'object' ? s.size_stocks : {},
@@ -212,13 +210,8 @@ export function normalizeProduct(p) {
     original_price: originalPrice,
     discountPercent,
     discount_percent: discountPercent,
-    images:
-      images.length > 0
-        ? images
-        : ['https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500'],
-    image:
-      images[0] ||
-      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500',
+    images: images.length > 0 ? images : [],
+    image: images[0] || '',
     sizes,
     size_stocks: p.size_stocks && typeof p.size_stocks === 'object' ? p.size_stocks : {},
     sizeStocks: p.size_stocks && typeof p.size_stocks === 'object' ? p.size_stocks : {},

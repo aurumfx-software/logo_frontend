@@ -284,7 +284,7 @@ export default function MyProductsPanel({
             const currentStock =
               p.stockQuantity !== null && p.stockQuantity !== undefined ? Number(p.stockQuantity) : 10;
             const isProcessing = actionLoadingId === p.id;
-            const thumb = p.image || p.images?.[0] || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=300';
+            const thumb = p.image || p.images?.[0] || '';
             const hlCount = Array.isArray(p.highlights) ? p.highlights.length : 0;
             const detCount = Array.isArray(p.additional_details) ? p.additional_details.length : 0;
 
@@ -304,12 +304,16 @@ export default function MyProductsPanel({
               >
                 {/* Top Row: Thumbnail + Info */}
                 <div style={{ display: 'flex', gap: 14 }}>
-                  <div style={{ position: 'relative', width: 92, height: 92, borderRadius: 10, overflow: 'hidden', flexShrink: 0, background: '#f1f5f9', border: '1px solid #e2e8f0' }}>
-                    <img
-                      src={thumb}
-                      alt={p.name}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
+                  <div style={{ position: 'relative', width: 92, height: 92, borderRadius: 10, overflow: 'hidden', flexShrink: 0, background: '#f1f5f9', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {thumb ? (
+                      <img
+                        src={thumb}
+                        alt={p.name}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <span style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textAlign: 'center', padding: 4 }}>No Image</span>
+                    )}
                     {isOutOfStock && (
                       <div style={{ position: 'absolute', inset: 0, background: 'rgba(15, 23, 42, 0.72)', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 4 }}>
                         <span style={{ color: '#fff', fontSize: 10, fontWeight: 900, letterSpacing: 0.5 }}>OUT OF STOCK</span>

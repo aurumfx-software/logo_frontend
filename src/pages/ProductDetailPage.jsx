@@ -321,7 +321,9 @@ export default function ProductDetailPage() {
   const images =
     Array.isArray(product.images) && product.images.length > 0
       ? product.images
-      : [product.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600'];
+      : product.image
+      ? [product.image]
+      : [];
 
   const sizePricesMap = product.size_prices || product.sizePrices || {};
   const activeSizePrice =
@@ -427,16 +429,22 @@ export default function ProductDetailPage() {
                 setTouchStartX(null);
               }}
             >
-              <img
-                src={images[activeImageIdx] || images[0]}
-                alt={product.name}
-                style={{
-                  transformOrigin: `${zoomPos.x}% ${zoomPos.y}%`,
-                  transform: zoomPos.active ? 'scale(2.15)' : 'scale(1)',
-                  transition: zoomPos.active ? 'transform 0.04s ease-out' : 'transform 0.22s ease',
-                  cursor: zoomPos.active ? 'zoom-out' : 'zoom-in',
-                }}
-              />
+              {images[activeImageIdx] || images[0] ? (
+                <img
+                  src={images[activeImageIdx] || images[0]}
+                  alt={product.name}
+                  style={{
+                    transformOrigin: `${zoomPos.x}% ${zoomPos.y}%`,
+                    transform: zoomPos.active ? 'scale(2.15)' : 'scale(1)',
+                    transition: zoomPos.active ? 'transform 0.04s ease-out' : 'transform 0.22s ease',
+                    cursor: zoomPos.active ? 'zoom-out' : 'zoom-in',
+                  }}
+                />
+              ) : (
+                <div style={{ width: '100%', height: '100%', minHeight: 280, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f1f5f9', color: '#94a3b8', fontSize: 14, fontWeight: 700 }}>
+                  No Image Uploaded
+                </div>
+              )}
               {isOutOfStock ? (
                 <span className="mkt-badge-stockout">OUT OF STOCK</span>
               ) : discount > 0 ? (
@@ -549,11 +557,17 @@ export default function ProductDetailPage() {
                       className={`mkt-subthumb-btn ${isCurrent ? 'is-active' : ''}`}
                       title={`${sub.name} — ₹${Number(sub.price || 0).toLocaleString('en-IN')}`}
                     >
-                      <img
-                        src={sub.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=120'}
-                        alt={sub.name}
-                        className="mkt-subthumb-img"
-                      />
+                      {sub.image ? (
+                        <img
+                          src={sub.image}
+                          alt={sub.name}
+                          className="mkt-subthumb-img"
+                        />
+                      ) : (
+                        <div className="mkt-subthumb-img" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f1f5f9', color: '#94a3b8', fontSize: 9, fontWeight: 700 }}>
+                          No Img
+                        </div>
+                      )}
                       <div className="mkt-subthumb-meta">
                         <div className="mkt-subthumb-name">{sub.name}</div>
                         <div className="mkt-subthumb-price" style={subOut ? { color: '#dc2626' } : undefined}>
