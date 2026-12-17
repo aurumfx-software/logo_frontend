@@ -43,6 +43,8 @@ import {
   fetchAdminCancelledOnlineRefunds,
   adminRefundCancelledOrderRazorpay,
   fetchAdminOnlineEscrow,
+  fetchAdminReturnRazorpayRefunds,
+  adminRefundReturnRazorpay,
   adminSendFunds,
   fetchAdminWithdrawals,
   sendAdminWithdrawal,
@@ -60,6 +62,7 @@ export default function CompanyWallet() {
   const [cancelledRefunds, setCancelledRefunds] = useState({ pending_total: 0, refunded_total: 0, pending_count: 0, refunded_count: 0, data: [] });
   const [refundingCancelId, setRefundingCancelId] = useState(null);
   const [adminOnlineEscrow, setAdminOnlineEscrow] = useState({ held_gross_total: 0, held_net_total: 0, held_commission_total: 0, data: [] });
+  const [returnRazorpayRefunds, setReturnRazorpayRefunds] = useState({ pending_total: 0, refunded_total: 0, pending_count: 0, refunded_count: 0, data: [] });
 
   // ── Added Fund State (Admin Capital Float) ──
   const [addedFundBalance, setAddedFundBalance] = useState(() => {
@@ -265,11 +268,12 @@ export default function CompanyWallet() {
           setLedgerPage(targetLedgerPage);
           setLedgerTotalPages(Math.max(1, Math.ceil(totalCount / ledgerPageSize)));
         } else if (activeTab === 'product_commission') {
-          const [res, codRes, cancelRefundRes, escrowRes] = await Promise.all([
+          const [res, codRes, cancelRefundRes, escrowRes, returnRefundRes] = await Promise.all([
             fetchAdminProductCommissions(targetLedgerPage, ledgerPageSize),
             fetchAdminCodCommissions('ALL').catch(() => null),
             fetchAdminCancelledOnlineRefunds().catch(() => null),
             fetchAdminOnlineEscrow().catch(() => null),
+            fetchAdminReturnRazorpayRefunds().catch(() => null),
           ]);
           const list = Array.isArray(res?.data) ? res.data : [];
           const scoped = isSuperAdminUser ? list : [];
@@ -281,6 +285,7 @@ export default function CompanyWallet() {
           if (codRes && isSuperAdminUser) setAdminCodComm(codRes);
           if (cancelRefundRes && isSuperAdminUser) setCancelledRefunds(cancelRefundRes);
           if (escrowRes && isSuperAdminUser) setAdminOnlineEscrow(escrowRes);
+          if (returnRefundRes && isSuperAdminUser) setReturnRazorpayRefunds(returnRefundRes);
         } else {
           // activeTab === 'added_fund'
           const res = await fetchAdminWalletTransactions({
@@ -2234,7 +2239,7 @@ export default function CompanyWallet() {
                 {[
                   { key: 'ALL', label: `All (${allCodRows.length + productCommData.length})` },
                   { key: 'ONLINE_ESCROW', label: `Escrow & Payout Countdown (${escrowRows.length}) · ₹${Number(adminOnlineEscrow.held_gross_total || 0).toFixed(2)}` },
-                  { key: 'CANCELLED_REFUNDS', label: `Cancelled Refunds (${(cancelledRefunds?.data || []).length}) · ₹${Number(cancelledRefunds.pending_total || 0).toFixed(2)}` },
+                  { key: 'CANCELLED_REFUNDS', label: `Cancelled & Return Refunds (${(cancelledRefunds?.data || []).length + (returnRazorpayRefunds?.data || []).length}) · ₹${(Number(cancelledRefunds.pending_total || 0) + Number(returnRazorpayRefunds.pending_total || 0)).toFixed(2)}` },
                   { key: 'PENDING_COD', label: `Pending COD (${pendingCodRows.length}) · ₹${Number(adminCodComm.pending_total || 0).toFixed(2)}` },
                   { key: 'COD', label: `COD Credited (${codLedgerRows.length})` },
                   { key: 'ONLINE', label: `Online Payment (${onlineLedgerRows.length})` },
@@ -2430,6 +2435,98 @@ export default function CompanyWallet() {
               )}
 
               {prodCommFilter === 'CANCELLED_REFUNDS' && (
+                <div style={{ marginBottom: 20, padding: 16, borderRadius: 12, background: '#FAF5FF', border: '1px solid #DDD6FE' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                    <div>
+                      <strong style={{ fontSize: 14, color: '#5B21B6' }}>
+                        Returned Online Orders — Razorpay Refunds to Customers ({(returnRazorpayRefunds?.data || []).length})
+                      </strong>
+                      <div style={{ fontSize: 12, color: '#6D28D9', marginTop: 2 }}>
+                        Pending Return Refund: <strong>₹{Number(returnRazorpayRefunds.pending_total || 0).toFixed(2)}</strong> ({returnRazorpayRefunds.pending_count || 0}) · Refunded via Razorpay: <strong>₹{Number(returnRazorpayRefunds.refunded_total || 0).toFixed(2)}</strong> ({returnRazorpayRefunds.refunded_count || 0})
+                      </div>
+                    </div>
+                  </div>
+                  {(returnRazorpayRefunds?.data || []).length === 0 ? (
+                    <div style={{ padding: 20, textAlign: 'center', color: '#64748B', fontSize: 13 }}>No returned online orders awaiting Razorpay refund.</div>
+                  ) : (
+                    <div className="table-container">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Return #</th>
+                            <th>Order #</th>
+                            <th>Customer</th>
+                            <th>Seller</th>
+                            <th>Product</th>
+                            <th style={{ textAlign: 'right' }}>Amount</th>
+                            <th>Seller Notice</th>
+                            <th style={{ textAlign: 'center' }}>Action / Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {returnRazorpayRefunds.data.map((row) => (
+                            <tr key={row.return_id}>
+                              <td style={{ fontWeight: 800, color: '#5B21B6' }}>{row.return_number}</td>
+                              <td style={{ fontWeight: 700 }}>#{row.order_code}</td>
+                              <td>
+                                <div style={{ fontWeight: 700 }}>{row.buyer_name || 'Customer'}</div>
+                                {row.buyer_phone && <div style={{ fontSize: 11, color: '#64748B' }}>{row.buyer_phone}</div>}
+                              </td>
+                              <td>
+                                <div style={{ fontWeight: 700 }}>{row.seller_name || `Seller #${row.seller_id}`}</div>
+                                {row.seller_phone && <div style={{ fontSize: 11, color: '#64748B' }}>{row.seller_phone}</div>}
+                              </td>
+                              <td>{row.product_name || 'Product'}</td>
+                              <td style={{ textAlign: 'right', fontWeight: 900, color: '#5B21B6' }}>₹{Number(row.amount || 0).toFixed(2)}</td>
+                              <td>
+                                {row.admin_refund_requested ? (
+                                  <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 999, background: '#EDE9FE', color: '#5B21B6' }}>
+                                    Seller Received &amp; Requested Refund
+                                  </span>
+                                ) : (
+                                  <span style={{ fontSize: 11, color: '#64748B' }}>{row.return_status}</span>
+                                )}
+                              </td>
+                              <td style={{ textAlign: 'center' }}>
+                                {row.refund_status === 'REFUNDED' ? (
+                                  <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#DCFCE7', color: '#15803D' }}>
+                                    Refunded ✓ {row.razorpay_refund_id ? `(${row.razorpay_refund_id})` : ''}
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={refundingCancelId === `ret-${row.return_id}`}
+                                    onClick={async () => {
+                                      if (!window.confirm(`Refund ₹${Number(row.amount || 0).toFixed(2)} for return ${row.return_number} (#${row.order_code}) via Razorpay and deduct from escrow/seller wallet?`)) return;
+                                      setRefundingCancelId(`ret-${row.return_id}`);
+                                      try {
+                                        const res = await adminRefundReturnRazorpay(row.return_id);
+                                        alert(res?.message || 'Return refunded via Razorpay!');
+                                        const fresh = await fetchAdminReturnRazorpayRefunds().catch(() => null);
+                                        if (fresh) setReturnRazorpayRefunds(fresh);
+                                        await Promise.all([loadSummary(), loadWalletData()]);
+                                      } catch (err) {
+                                        alert(err?.message || 'Failed to refund return via Razorpay');
+                                      } finally {
+                                        setRefundingCancelId(null);
+                                      }
+                                    }}
+                                    style={{ padding: '5px 11px', borderRadius: 8, border: 'none', background: '#6D28D9', color: '#fff', fontSize: 11.5, fontWeight: 800, cursor: refundingCancelId === `ret-${row.return_id}` ? 'wait' : 'pointer' }}
+                                  >
+                                    {refundingCancelId === `ret-${row.return_id}` ? 'Refunding...' : `Refund ₹${Number(row.amount || 0).toFixed(2)} via Razorpay`}
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {prodCommFilter === 'CANCELLED_REFUNDS' && (
                 <div style={{ marginBottom: 20, padding: 16, borderRadius: 12, background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
                     <div>
@@ -2515,6 +2612,98 @@ export default function CompanyWallet() {
                       </tbody>
                     </table>
                   </div>
+                  )}
+                </div>
+              )}
+
+              {prodCommFilter === 'CANCELLED_REFUNDS' && (
+                <div style={{ marginBottom: 20, padding: 16, borderRadius: 12, background: '#FAF5FF', border: '1px solid #DDD6FE' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                    <div>
+                      <strong style={{ fontSize: 14, color: '#5B21B6' }}>
+                        Returned Online Orders — Razorpay Refunds to Customers ({(returnRazorpayRefunds?.data || []).length})
+                      </strong>
+                      <div style={{ fontSize: 12, color: '#6D28D9', marginTop: 2 }}>
+                        Pending Return Refund: <strong>₹{Number(returnRazorpayRefunds.pending_total || 0).toFixed(2)}</strong> ({returnRazorpayRefunds.pending_count || 0}) · Refunded via Razorpay: <strong>₹{Number(returnRazorpayRefunds.refunded_total || 0).toFixed(2)}</strong> ({returnRazorpayRefunds.refunded_count || 0})
+                      </div>
+                    </div>
+                  </div>
+                  {(returnRazorpayRefunds?.data || []).length === 0 ? (
+                    <div style={{ padding: 20, textAlign: 'center', color: '#64748B', fontSize: 13 }}>No returned online orders awaiting Razorpay refund.</div>
+                  ) : (
+                    <div className="table-container">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Return #</th>
+                            <th>Order #</th>
+                            <th>Customer</th>
+                            <th>Seller</th>
+                            <th>Product</th>
+                            <th style={{ textAlign: 'right' }}>Amount</th>
+                            <th>Seller Notice</th>
+                            <th style={{ textAlign: 'center' }}>Action / Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {returnRazorpayRefunds.data.map((row) => (
+                            <tr key={row.return_id}>
+                              <td style={{ fontWeight: 800, color: '#5B21B6' }}>{row.return_number}</td>
+                              <td style={{ fontWeight: 700 }}>#{row.order_code}</td>
+                              <td>
+                                <div style={{ fontWeight: 700 }}>{row.buyer_name || 'Customer'}</div>
+                                {row.buyer_phone && <div style={{ fontSize: 11, color: '#64748B' }}>{row.buyer_phone}</div>}
+                              </td>
+                              <td>
+                                <div style={{ fontWeight: 700 }}>{row.seller_name || `Seller #${row.seller_id}`}</div>
+                                {row.seller_phone && <div style={{ fontSize: 11, color: '#64748B' }}>{row.seller_phone}</div>}
+                              </td>
+                              <td>{row.product_name || 'Product'}</td>
+                              <td style={{ textAlign: 'right', fontWeight: 900, color: '#5B21B6' }}>₹{Number(row.amount || 0).toFixed(2)}</td>
+                              <td>
+                                {row.admin_refund_requested ? (
+                                  <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 999, background: '#EDE9FE', color: '#5B21B6' }}>
+                                    Seller Received &amp; Requested Refund
+                                  </span>
+                                ) : (
+                                  <span style={{ fontSize: 11, color: '#64748B' }}>{row.return_status}</span>
+                                )}
+                              </td>
+                              <td style={{ textAlign: 'center' }}>
+                                {row.refund_status === 'REFUNDED' ? (
+                                  <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: '#DCFCE7', color: '#15803D' }}>
+                                    Refunded ✓ {row.razorpay_refund_id ? `(${row.razorpay_refund_id})` : ''}
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={refundingCancelId === `ret-${row.return_id}`}
+                                    onClick={async () => {
+                                      if (!window.confirm(`Refund ₹${Number(row.amount || 0).toFixed(2)} for return ${row.return_number} (#${row.order_code}) via Razorpay and deduct from escrow/seller wallet?`)) return;
+                                      setRefundingCancelId(`ret-${row.return_id}`);
+                                      try {
+                                        const res = await adminRefundReturnRazorpay(row.return_id);
+                                        alert(res?.message || 'Return refunded via Razorpay!');
+                                        const fresh = await fetchAdminReturnRazorpayRefunds().catch(() => null);
+                                        if (fresh) setReturnRazorpayRefunds(fresh);
+                                        await Promise.all([loadSummary(), loadWalletData()]);
+                                      } catch (err) {
+                                        alert(err?.message || 'Failed to refund return via Razorpay');
+                                      } finally {
+                                        setRefundingCancelId(null);
+                                      }
+                                    }}
+                                    style={{ padding: '5px 11px', borderRadius: 8, border: 'none', background: '#6D28D9', color: '#fff', fontSize: 11.5, fontWeight: 800, cursor: refundingCancelId === `ret-${row.return_id}` ? 'wait' : 'pointer' }}
+                                  >
+                                    {refundingCancelId === `ret-${row.return_id}` ? 'Refunding...' : `Refund ₹${Number(row.amount || 0).toFixed(2)} via Razorpay`}
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   )}
                 </div>
               )}

@@ -2178,6 +2178,17 @@ export async function requestAdminRefundForCancelledOrder(orderId) {
   return data;
 }
 
+export async function requestAdminReturnRefund(returnId) {
+  if (!_isActorAuthenticated()) throw new Error('Please sign in first.');
+  const res = await apiFetch(`/api/v1/returns/${returnId}/request-admin-refund`, {
+    method: 'POST',
+    headers: _getActorHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.message || 'Failed to send return refund request to Admin');
+  return data;
+}
+
 export async function fetchSellerOnlineEscrow() {
   if (!_isActorAuthenticated()) return { held_gross_total: 0, held_net_total: 0, released_net_total: 0, items: [] };
   const res = await apiFetch('/api/v1/seller/online-escrow', {

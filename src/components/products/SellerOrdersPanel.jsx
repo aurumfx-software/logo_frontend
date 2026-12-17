@@ -49,6 +49,7 @@ import {
   createAllCodCommissionRazorpayOrder,
   verifyAllCodCommissionRazorpay,
   requestAdminRefundForCancelledOrder,
+  requestAdminReturnRefund,
   fetchSellerOnlineEscrow,
   formatMediaUrl,
 } from '../../api/productApi';
@@ -611,6 +612,25 @@ export default function SellerOrdersPanel({
     const amt = Number(ret.refund_amount ?? ord?.total_price ?? ord?.total_amount ?? 0);
     if (!amt || amt <= 0) {
       setErrorMsg('No refundable amount found for this order.');
+      return;
+    }
+    const isOnline = getPaymentMeta(ord).isOnline;
+    if (isOnline) {
+      if (!window.confirm(`Send return refund request (₹${amt.toFixed(2)}) for ${ret.return_number} to Admin? Admin will refund directly to customer's original Razorpay account and deduct from escrow/seller wallet.`)) {
+        return;
+      }
+      setReturnActionLoadingId(ret.id);
+      setErrorMsg('');
+      try {
+        const res = await requestAdminReturnRefund(ret.id);
+        setNoticeMsg(res?.message || `Return refund request for ${ret.return_number} sent to Admin!`);
+        await loadBankAndWallet();
+        if (onReload) onReload();
+      } catch (err) {
+        setErrorMsg(err?.message || 'Failed to send return refund request to Admin');
+      } finally {
+        setReturnActionLoadingId(null);
+      }
       return;
     }
     if (!window.confirm(`Refund ₹${amt.toFixed(2)} to customer (${ord?.buyer_name || ret.customer_name || 'Buyer'}) wallet? This will debit ₹${amt.toFixed(2)} from your seller wallet.`)) {
@@ -1739,17 +1759,52 @@ export default function SellerOrdersPanel({
                             Confirm Return Received
                           </button>
                         )}
-                        {['APPROVED', 'PICKUP_SCHEDULED', 'PICKUP_COMPLETED', 'RETURN_SHIPPED', 'RECEIVED', 'COMPLETED'].includes(retStatus) &&
-                          String(ret.refund_status || '').toUpperCase() !== 'SUCCESS' && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleSellerRefundCustomer(ret, ord)}
-                            style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#059669', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
-                          >
-                            {isBusy ? 'Refunding...' : `Refund Customer (₹${Number(ret.refund_amount ?? ord.total_price ?? ord.total_amount ?? 0).toFixed(2)})`}
-                          </button>
-                        )}
+                        {(() => {
+                          const isOnlineRet = getPaymentMeta(ord).isOnline;
+                          const isRefunded = String(ret.refund_status || '').toUpperCase() === 'SUCCESS' || String(ord?.payment_status || '').toUpperCase() === 'REFUNDED';
+                          if (isRefunded) {
+                            return (
+                              <span style={{ fontSize: 11.5, fontWeight: 800, padding: '6px 12px', borderRadius: 8, background: '#dcfce7', color: '#15803d' }}>
+                                ✓ Refunded via Razorpay {ret.razorpay_refund_id ? `(${ret.razorpay_refund_id})` : ''}
+                              </span>
+                            );
+                          }
+                          if (isOnlineRet) {
+                            if (ret.admin_refund_requested) {
+                              return (
+                                <span style={{ fontSize: 11.5, fontWeight: 800, padding: '6px 12px', borderRadius: 8, background: '#dbeafe', color: '#1d4ed8' }}>
+                                  ✓ Sent to Admin for Razorpay Refund
+                                </span>
+                              );
+                            }
+                            if (['RECEIVED', 'COMPLETED'].includes(retStatus)) {
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleSellerRefundCustomer(ret, ord)}
+                                  style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                                >
+                                  {isBusy ? 'Sending...' : `Request Admin Razorpay Refund (₹${Number(ret.refund_amount ?? ord.total_price ?? ord.total_amount ?? 0).toFixed(2)})`}
+                                </button>
+                              );
+                            }
+                            return null;
+                          }
+                          if (['APPROVED', 'PICKUP_SCHEDULED', 'PICKUP_COMPLETED', 'RETURN_SHIPPED', 'RECEIVED', 'COMPLETED'].includes(retStatus)) {
+                            return (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleSellerRefundCustomer(ret, ord)}
+                                style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#059669', color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}
+                              >
+                                {isBusy ? 'Refunding...' : `Refund Customer (₹${Number(ret.refund_amount ?? ord.total_price ?? ord.total_amount ?? 0).toFixed(2)})`}
+                              </button>
+                            );
+                          }
+                          return null;
+                        })()}
                       </div>
                     </div>
                   );

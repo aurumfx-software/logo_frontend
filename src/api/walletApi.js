@@ -171,6 +171,26 @@ export async function fetchAdminOnlineEscrow() {
   return data;
 }
 
+export async function fetchAdminReturnRazorpayRefunds() {
+  const response = await apiFetch('/api/v1/admin/return-razorpay-refunds');
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to fetch return Razorpay refunds');
+  }
+  return data;
+}
+
+export async function adminRefundReturnRazorpay(returnId) {
+  const response = await apiFetch(`/api/v1/returns/${returnId}/refund-razorpay`, {
+    method: 'POST',
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to refund return via Razorpay');
+  }
+  return data;
+}
+
 /**
  * Admin Wallet Transactions (Full list and platform cash from wallet route)
  * GET /api/v1/wallet/admin/transactions?page=1&page_size=20&cash_page=1&cash_page_size=20
