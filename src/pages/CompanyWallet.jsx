@@ -46,6 +46,7 @@ import {
   fetchAdminReturnRazorpayRefunds,
   adminRefundReturnRazorpay,
   fetchAdminEarnedCommissions,
+  adminReleaseOnlineEscrowPayout,
   adminSendFunds,
   fetchAdminWithdrawals,
   sendAdminWithdrawal,
@@ -65,6 +66,7 @@ export default function CompanyWallet() {
   const [adminOnlineEscrow, setAdminOnlineEscrow] = useState({ held_gross_total: 0, held_net_total: 0, held_commission_total: 0, data: [] });
   const [returnRazorpayRefunds, setReturnRazorpayRefunds] = useState({ pending_total: 0, refunded_total: 0, pending_count: 0, refunded_count: 0, data: [] });
   const [earnedCommData, setEarnedCommData] = useState({ total_earned: 0, cod_earned: 0, online_earned: 0, count: 0, data: [] });
+  const [releasingPayoutId, setReleasingPayoutId] = useState(null);
 
   // ── Added Fund State (Admin Capital Float) ──
   const [addedFundBalance, setAddedFundBalance] = useState(() => {
@@ -2488,16 +2490,64 @@ export default function CompanyWallet() {
                               <td style={{ textAlign: 'right', fontWeight: 900, color: '#1E3A8A' }}>₹{Number(row.seller_net_amount || 0).toFixed(2)}</td>
                               <td style={{ textAlign: 'center', fontWeight: 700 }}>{row.return_days}d</td>
                               <td style={{ textAlign: 'center' }}>
-                                <span style={{
-                                  fontSize: 11,
-                                  fontWeight: 800,
-                                  padding: '3px 9px',
-                                  borderRadius: 999,
-                                  background: row.released_to_seller ? '#DCFCE7' : '#FEF3C7',
-                                  color: row.released_to_seller ? '#15803D' : '#92400E',
-                                }}>
-                                  {row.status_label}
-                                </span>
+                                {row.released_to_seller ? (
+                                  <span style={{
+                                    fontSize: 11,
+                                    fontWeight: 800,
+                                    padding: '3px 9px',
+                                    borderRadius: 999,
+                                    background: '#DCFCE7',
+                                    color: '#15803D',
+                                  }}>
+                                    {row.status_label}
+                                  </span>
+                                ) : row.payout_status === 'READY_FOR_ADMIN_PAYOUT' ? (
+                                  <button
+                                    type="button"
+                                    disabled={releasingPayoutId === row.order_id}
+                                    onClick={async () => {
+                                      const net = Number(row.seller_net_amount || 0).toFixed(2);
+                                      if (!window.confirm(`Confirm & Pay ₹${net} to ${row.seller_name || `Seller #${row.seller_id}`} for #${row.order_code}? Return window (${row.return_days}d) has completed.`)) return;
+                                      setReleasingPayoutId(row.order_id);
+                                      try {
+                                        const res = await adminReleaseOnlineEscrowPayout(row.order_id);
+                                        alert(res?.message || `₹${net} released to Seller wallet!`);
+                                        const fresh = await fetchAdminOnlineEscrow().catch(() => null);
+                                        if (fresh) setAdminOnlineEscrow(fresh);
+                                        await Promise.all([loadSummary(), loadWalletData()]);
+                                      } catch (err) {
+                                        alert(err?.message || 'Failed to release payout to seller');
+                                      } finally {
+                                        setReleasingPayoutId(null);
+                                      }
+                                    }}
+                                    style={{
+                                      padding: '5px 11px',
+                                      borderRadius: 8,
+                                      border: 'none',
+                                      background: '#059669',
+                                      color: '#fff',
+                                      fontSize: 11.5,
+                                      fontWeight: 800,
+                                      cursor: releasingPayoutId === row.order_id ? 'wait' : 'pointer',
+                                    }}
+                                  >
+                                    {releasingPayoutId === row.order_id
+                                      ? 'Releasing...'
+                                      : `Confirm & Pay ₹${Number(row.seller_net_amount || 0).toFixed(2)}`}
+                                  </button>
+                                ) : (
+                                  <span style={{
+                                    fontSize: 11,
+                                    fontWeight: 800,
+                                    padding: '3px 9px',
+                                    borderRadius: 999,
+                                    background: '#FEF3C7',
+                                    color: '#92400E',
+                                  }}>
+                                    {row.status_label}
+                                  </span>
+                                )}
                               </td>
                             </tr>
                           ))}

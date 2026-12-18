@@ -200,6 +200,17 @@ export async function fetchAdminEarnedCommissions() {
   return data;
 }
 
+export async function adminReleaseOnlineEscrowPayout(orderId) {
+  const response = await apiFetch(`/api/v1/admin/online-escrow/${orderId}/release-payout`, {
+    method: 'POST',
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to release seller payout');
+  }
+  return data;
+}
+
 /**
  * Admin Wallet Transactions (Full list and platform cash from wallet route)
  * GET /api/v1/wallet/admin/transactions?page=1&page_size=20&cash_page=1&cash_page_size=20

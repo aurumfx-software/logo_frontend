@@ -2399,7 +2399,7 @@ export default function SellerOrdersPanel({
                             Confirm Order
                           </button>
                         )}
-                        {!isDelivered && (
+                        {!isDelivered && normStatus !== 'PLACED' && (
                           <button
                             type="button"
                             onClick={() => openDispatchModal(ord)}
