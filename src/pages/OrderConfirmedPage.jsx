@@ -29,12 +29,6 @@ export default function OrderConfirmedPage() {
   const productId = searchParams.get('product_id');
   const quantity = Number(searchParams.get('quantity') || 1);
   const size = searchParams.get('size') || 'Standard';
-  const totalAmount =
-    Number(searchParams.get('total_amount')) ||
-    Number(buyerOrder?.total_price) ||
-    Number(buyerOrder?.total_amount) ||
-    Number(buyerOrder?.unit_price) ||
-    0;
   const paymentMethod = searchParams.get('payment_method') || 'cod';
 
   const [product, setProduct] = useState(null);
@@ -42,6 +36,13 @@ export default function OrderConfirmedPage() {
   const [deliveryAddress, setDeliveryAddress] = useState(null);
   const [recommendedProducts, setRecommendedProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  const totalAmount =
+    Number(buyerOrder?.total_price) ||
+    Number(buyerOrder?.total_amount) ||
+    Number(searchParams.get('total_amount')) ||
+    Number(buyerOrder?.unit_price) ||
+    0;
 
   const getDeliveryDate = () => {
     const d = new Date();
